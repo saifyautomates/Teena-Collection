@@ -309,17 +309,6 @@ function StorefrontContent() {
                   </a>
                 </div>
               </div>
-
-              <div className="pt-2 flex flex-wrap items-center justify-center md:justify-start gap-3">
-                <Link
-                  href="/admin"
-                  className="inline-flex items-center gap-2 rounded-full bg-[#1E1418] px-7 py-3 text-xs font-semibold uppercase tracking-[0.18em] text-[#FAF6F0] hover:bg-[#8B2020] transition-colors"
-                >
-                  <Store className="size-3.5" />
-                  <span>Open Admin Panel</span>
-                  <ArrowRight className="size-3.5" />
-                </Link>
-              </div>
             </div>
           </FadeIn>
         </main>

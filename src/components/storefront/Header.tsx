@@ -29,21 +29,6 @@ export function Header() {
           </span>
         </Link>
 
-        <nav className="hidden md:flex items-center gap-7 text-sm font-medium text-[#5C4750]">
-          <Link href="/#collections" className="hover:text-[#9D4E4E] transition-colors">
-            Collections
-          </Link>
-          <Link href="/#craft" className="hover:text-[#9D4E4E] transition-colors">
-            Our Craft
-          </Link>
-          <Link href="/#visit" className="hover:text-[#9D4E4E] transition-colors">
-            Visit Shop
-          </Link>
-          <Link href="/policies/shipping" className="hover:text-[#9D4E4E] transition-colors">
-            Boutique Policies
-          </Link>
-        </nav>
-
         <div className="flex items-center gap-2">
           <Link
             href="/#visit"
