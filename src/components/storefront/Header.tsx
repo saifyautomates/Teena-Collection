@@ -44,9 +44,13 @@ export function Header() {
         >
           <span
             onClick={handleLogoTap}
-            className="w-8 h-8 rounded-full bg-[#9D4E4E] text-white flex items-center justify-center font-serif text-lg font-semibold cursor-pointer select-none"
+            className="w-9 h-9 rounded-full overflow-hidden border border-[#D4B475]/60 bg-[#FAF6F0] flex items-center justify-center shrink-0 cursor-pointer select-none"
           >
-            {brandName.slice(0, 1).toUpperCase()}
+            <img
+              src="/logo.jpg"
+              alt={brandName}
+              className="size-full object-cover"
+            />
           </span>
           <span className="font-serif text-xl sm:text-2xl font-semibold tracking-tight text-[#9D4E4E]">
             {brandName}
