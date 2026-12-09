@@ -3,8 +3,8 @@ import type { AdminRole, AdminUser, StoreDatabase } from "./types";
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-export const SESSION_IDLE_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
-export const SESSION_ABSOLUTE_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
+export const SESSION_IDLE_TTL_MS = 365 * 24 * 60 * 60 * 1000; // 365 days
+export const SESSION_ABSOLUTE_TTL_MS = 365 * 24 * 60 * 60 * 1000; // 365 days
 
 export type AdminPermission =
   | "pos:read"
