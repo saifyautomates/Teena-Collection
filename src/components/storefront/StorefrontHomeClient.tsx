@@ -252,63 +252,74 @@ function StorefrontContent() {
           <MaintenanceGate />
         </main>
       ) : (
-        <main className="flex-1 flex items-center justify-center px-4 py-20 sm:py-28">
-          <FadeIn className="max-w-xl w-full rounded-2xl border border-[#E6DDD3] bg-white p-8 sm:p-12 text-center shadow-[0_24px_60px_-24px_rgba(30,20,24,0.12)] space-y-8">
-            <div className="space-y-3">
-              <p className="text-[11px] font-semibold uppercase tracking-[0.26em] text-[#8B2020]">
-                Flagship Boutique
-              </p>
-              <h1 className="font-serif text-4xl sm:text-5xl font-medium tracking-tight text-[#1E1418]">
-                {settings?.brandName || "Teena Collection"}
-              </h1>
+        <main className="flex-1 flex items-center justify-center px-4 py-12 sm:py-20">
+          <FadeIn className="max-w-4xl w-full rounded-2xl border border-[#E6DDD3] bg-white overflow-hidden shadow-[0_24px_60px_-24px_rgba(30,20,24,0.14)] grid md:grid-cols-2">
+            <div className="relative aspect-[4/5] md:aspect-auto bg-[#F7EFEA] overflow-hidden">
+              <img
+                src="/boutique-hero.jpg"
+                alt="Teena Collection — Designer Suits, Sarees & Lehengas"
+                className="size-full object-cover"
+              />
             </div>
 
-            <div className="h-px w-16 mx-auto bg-[#D4B475]/60" />
-
-            <div className="space-y-4 text-sm text-[#4A373E]">
-              <div className="flex items-start justify-center gap-2.5">
-                <MapPin className="size-4 text-[#8B2020] shrink-0 mt-0.5" />
-                <span>
-                  {settings?.storeAddress ||
-                    "Teena Collection Boutique — Add your shop address in Admin Settings"}
-                </span>
+            <div className="p-8 sm:p-12 flex flex-col justify-center text-center md:text-left space-y-7">
+              <div className="space-y-2.5">
+                <p className="text-[11px] font-semibold uppercase tracking-[0.26em] text-[#8B2020]">
+                  Flagship Boutique · Kota
+                </p>
+                <h1 className="font-serif text-4xl sm:text-5xl font-medium tracking-tight text-[#1E1418]">
+                  {settings?.brandName || "Teena Collection"}
+                </h1>
               </div>
 
-              <div className="flex items-center justify-center gap-2.5">
-                <Phone className="size-4 text-[#8B2020] shrink-0" />
-                <a
-                  href={`tel:${(settings?.whatsappNumber || "+919876543210").replace(/\s+/g, "")}`}
-                  className="hover:text-[#8B2020] transition-colors font-medium"
-                >
-                  {settings?.whatsappNumber || "+91 98765 43210"}
-                </a>
-              </div>
+              <div className="h-px w-16 mx-auto md:mx-0 bg-[#D4B475]/60" />
 
-              <div className="flex items-center justify-center gap-2.5">
-                <AtSign className="size-4 text-[#8B2020] shrink-0" />
+              <div className="space-y-4 text-sm text-[#4A373E]">
                 <a
-                  href={sanitizeSafeHref(
-                    data?.marketing?.instagramUrl || "https://instagram.com",
-                    "https://instagram.com",
-                  )}
+                  href="https://www.google.com/maps/place/teena+collection/data=!4m2!3m1!1s0x396f855242e1a0f9:0xab9b993982f3888f?sa=X&ved=1t:242&ictx=111"
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="hover:text-[#8B2020] transition-colors font-medium"
+                  className="flex items-start justify-center md:justify-start gap-2.5 hover:text-[#8B2020] transition-colors"
                 >
-                  @teenacollection
+                  <MapPin className="size-4 text-[#8B2020] shrink-0 mt-0.5" />
+                  <span>
+                    {settings?.storeAddress || "Teena Collection, Kota, Rajasthan — View on Google Maps"}
+                  </span>
                 </a>
-              </div>
-            </div>
 
-            <div className="pt-2 flex flex-wrap items-center justify-center gap-3">
-              <Link
-                href="/admin"
-                className="inline-flex items-center gap-2 rounded-full bg-[#1E1418] px-7 py-3 text-xs font-semibold uppercase tracking-[0.18em] text-[#FAF6F0] hover:bg-[#8B2020] transition-colors"
-              >
-                <Store className="size-3.5" />
-                <span>Open Admin Panel</span>
-                <ArrowRight className="size-3.5" />
-              </Link>
+                <div className="flex items-center justify-center md:justify-start gap-2.5">
+                  <Phone className="size-4 text-[#8B2020] shrink-0" />
+                  <a
+                    href={`tel:${(settings?.whatsappNumber || "+919876543210").replace(/\s+/g, "")}`}
+                    className="hover:text-[#8B2020] transition-colors font-medium"
+                  >
+                    {settings?.whatsappNumber || "+91 98765 43210"}
+                  </a>
+                </div>
+
+                <div className="flex items-center justify-center md:justify-start gap-2.5">
+                  <AtSign className="size-4 text-[#8B2020] shrink-0" />
+                  <a
+                    href="https://www.instagram.com/teena_collection_kota/?hl=en"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="hover:text-[#8B2020] transition-colors font-medium"
+                  >
+                    @teena_collection_kota
+                  </a>
+                </div>
+              </div>
+
+              <div className="pt-2 flex flex-wrap items-center justify-center md:justify-start gap-3">
+                <Link
+                  href="/admin"
+                  className="inline-flex items-center gap-2 rounded-full bg-[#1E1418] px-7 py-3 text-xs font-semibold uppercase tracking-[0.18em] text-[#FAF6F0] hover:bg-[#8B2020] transition-colors"
+                >
+                  <Store className="size-3.5" />
+                  <span>Open Admin Panel</span>
+                  <ArrowRight className="size-3.5" />
+                </Link>
+              </div>
             </div>
           </FadeIn>
         </main>
