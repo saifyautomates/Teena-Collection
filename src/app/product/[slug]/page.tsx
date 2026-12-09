@@ -1,46 +1,76 @@
-import React, { Suspense } from "react";
+import React from "react";
 import type { Metadata } from "next";
-import { ProductDetailClient } from "@/components/storefront/ProductDetailClient";
+import Link from "next/link";
+import { ArrowLeft, MapPin, Store } from "lucide-react";
 
 export const metadata: Metadata = {
-  title: "Product Details | Teena Collection",
+  title: "Available Exclusively In-Store | Teena Collection",
   description:
-    "Explore fabric details, sizing, customer reviews, and express delivery options at Teena Collection.",
+    "Teena Collection does not sell online. Visit our physical boutique in Jaipur to explore designer suits and handloom sarees.",
+  robots: {
+    index: false,
+    follow: false,
+  },
 };
 
-function ProductPageFallback() {
+export default function ProductBoutiqueNoticePage() {
   return (
-    <div className="min-h-screen flex flex-col bg-[#FAF8F5] text-[#2C1E24] animate-pulse">
-      <div className="h-16 border-b border-[#EAE4DC] bg-[#FAF8F5]" />
-      <div className="max-w-6xl w-full mx-auto px-4 sm:px-8 py-12 grid grid-cols-1 lg:grid-cols-2 gap-8">
-        <div className="aspect-[4/5] rounded-3xl bg-[#EFEAE3]" />
-        <div className="space-y-4">
-          <div className="h-6 w-32 rounded bg-[#EFEAE3]" />
-          <div className="h-10 w-3/4 rounded bg-[#EFEAE3]" />
-          <div className="h-24 w-full rounded bg-[#EFEAE3]" />
+    <div className="min-h-screen flex flex-col bg-[#FAF8F5] text-[#2C1E24]">
+      <header className="border-b border-[#EAE4DC] bg-[#FAF8F5]/95">
+        <div className="max-w-6xl mx-auto px-4 sm:px-8 h-16 flex items-center justify-between">
+          <Link href="/" className="flex items-center gap-2.5">
+            <span className="w-8 h-8 rounded-full bg-[#9D4E4E] text-white flex items-center justify-center font-serif text-lg font-semibold">
+              T
+            </span>
+            <span className="font-serif text-xl sm:text-2xl font-semibold tracking-tight text-[#9D4E4E]">
+              Teena Collection
+            </span>
+          </Link>
+          <Link
+            href="/"
+            className="inline-flex items-center gap-1.5 text-xs font-bold text-[#6E565F] hover:text-[#8B2020]"
+          >
+            <ArrowLeft className="size-3.5" />
+            <span>Back to Home</span>
+          </Link>
         </div>
-      </div>
+      </header>
+
+      <main className="flex-1 flex items-center justify-center px-4 py-16">
+        <div className="max-w-lg w-full rounded-[2rem] border border-[#EADFD8] bg-white p-8 sm:p-10 text-center shadow-sm space-y-5">
+          <div className="mx-auto size-14 rounded-full bg-[#F7E8E4] text-[#8B2020] flex items-center justify-center">
+            <Store className="size-7" />
+          </div>
+
+          <div className="space-y-2">
+            <p className="text-xs font-bold uppercase tracking-widest text-[#9A5B4F]">
+              Physical Boutique Exclusively
+            </p>
+            <h1 className="font-serif text-3xl sm:text-4xl font-semibold text-[#2C1E24]">
+              Available Only at Our Shop
+            </h1>
+            <p className="text-sm text-[#5C4750] leading-relaxed">
+              Teena Collection no longer offers online product listings or online checkout. Every designer suit and handloom saree is curated exclusively for in-person shopping at our physical boutique.
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
+            <Link
+              href="/#visit"
+              className="inline-flex items-center gap-2 rounded-full bg-[#8B2020] px-6 py-3 text-xs font-bold text-white hover:bg-[#721919] transition"
+            >
+              <MapPin className="size-4" />
+              <span>Visit Our Boutique</span>
+            </Link>
+            <Link
+              href="/"
+              className="inline-flex items-center gap-2 rounded-full border border-[#EAE4DC] bg-[#FAF8F5] px-5 py-3 text-xs font-bold text-[#2C1E24] hover:bg-[#EFEAE3] transition"
+            >
+              <span>Return to Brand Page</span>
+            </Link>
+          </div>
+        </div>
+      </main>
     </div>
-  );
-}
-
-async function ProductContent({
-  params,
-}: {
-  params: Promise<{ slug: string }>;
-}) {
-  const { slug } = await params;
-  return <ProductDetailClient slug={slug} />;
-}
-
-export default function ProductPage({
-  params,
-}: {
-  params: Promise<{ slug: string }>;
-}) {
-  return (
-    <Suspense fallback={<ProductPageFallback />}>
-      <ProductContent params={params} />
-    </Suspense>
   );
 }

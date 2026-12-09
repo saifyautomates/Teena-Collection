@@ -1,12 +1,33 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import dynamic from "next/dynamic";
 import { Printer, Receipt, RotateCcw, Scan, Users } from "lucide-react";
 import { POSTab } from "@/components/admin/POSTab";
-import { POSReturnsTab } from "@/components/admin/POSReturnsTab";
-import { LabelPrintEngine } from "@/components/admin/LabelPrintEngine";
-import { OfflineAnalyticsTab } from "@/components/admin/OfflineAnalyticsTab";
-import { CustomerHistoryPanel } from "@/components/admin/CustomerHistoryPanel";
+import { ChunkErrorBoundary } from "@/components/admin/ui/ChunkErrorBoundary";
+
+const SubtabLoader = () => (
+  <div className="flex items-center justify-center py-16 text-xs font-medium text-muted-foreground">
+    Loading...
+  </div>
+);
+
+const POSReturnsTab = dynamic(
+  () => import("@/components/admin/POSReturnsTab").then((m) => m.POSReturnsTab),
+  { ssr: false, loading: SubtabLoader },
+);
+const LabelPrintEngine = dynamic(
+  () => import("@/components/admin/LabelPrintEngine").then((m) => m.LabelPrintEngine),
+  { ssr: false, loading: SubtabLoader },
+);
+const OfflineAnalyticsTab = dynamic(
+  () => import("@/components/admin/OfflineAnalyticsTab").then((m) => m.OfflineAnalyticsTab),
+  { ssr: false, loading: SubtabLoader },
+);
+const CustomerHistoryPanel = dynamic(
+  () => import("@/components/admin/CustomerHistoryPanel").then((m) => m.CustomerHistoryPanel),
+  { ssr: false, loading: SubtabLoader },
+);
 
 type BillingSubtab = "pos" | "returns" | "labels" | "sales" | "customers";
 
@@ -118,20 +139,25 @@ export function BillingCenterTab({
 
       {/* Active Subtab Content */}
       <div className="p-3 sm:p-5 bg-background/40">
-        {activeSubtab === "pos" && (
-          <POSTab
-            incomingVoucherCode={handoffVoucherCode}
-            onConsumeIncomingVoucher={() => setHandoffVoucherCode(undefined)}
-          />
-        )}
-        {activeSubtab === "returns" && (
-          <POSReturnsTab onUseCreditInPOS={handleUseCreditInPOS} />
-        )}
-        {activeSubtab === "labels" && <LabelPrintEngine />}
-        {activeSubtab === "sales" && (
-          <OfflineAnalyticsTab initialSaleId={initialEntityId} />
-        )}
-        {activeSubtab === "customers" && <CustomerHistoryPanel />}
+        <ChunkErrorBoundary
+          resetKey={activeSubtab}
+          title="Unable to load billing module"
+        >
+          {activeSubtab === "pos" && (
+            <POSTab
+              incomingVoucherCode={handoffVoucherCode}
+              onConsumeIncomingVoucher={() => setHandoffVoucherCode(undefined)}
+            />
+          )}
+          {activeSubtab === "returns" && (
+            <POSReturnsTab onUseCreditInPOS={handleUseCreditInPOS} />
+          )}
+          {activeSubtab === "labels" && <LabelPrintEngine />}
+          {activeSubtab === "sales" && (
+            <OfflineAnalyticsTab initialSaleId={initialEntityId} />
+          )}
+          {activeSubtab === "customers" && <CustomerHistoryPanel />}
+        </ChunkErrorBoundary>
       </div>
     </div>
   );

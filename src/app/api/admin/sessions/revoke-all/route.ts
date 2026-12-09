@@ -1,7 +1,7 @@
-import { withDbWrite, requireAdminAuth, jsonOk, jsonError } from "@/lib/db";
+import { withDbWrite, requireSuperAdmin, jsonOk, jsonError } from "@/lib/db";
 
 export async function POST(req: Request) {
-  const auth = await requireAdminAuth(req);
+  const auth = await requireSuperAdmin(req);
   if (!auth.ok) return auth.response;
 
   try {

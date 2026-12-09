@@ -9,15 +9,33 @@ export async function DELETE(
 
   const { id } = await params;
 
-  const removed = await withDbWrite((db) => {
-    const idx = db.sessions.findIndex((s) => s.id === id);
-    if (idx === -1) return false;
+  const result = await withDbWrite((db) => {
+    const idx = db.sessions.findIndex((s) =>
+      s.publicId ? s.publicId === id : s.id === id,
+    );
+    if (idx === -1) {
+      return { error: "Session not found.", status: 404 as const };
+    }
+
+    const target = db.sessions[idx];
+    const isOwnSession =
+      target.id === auth.session.id ||
+      (target.role === "admin" && target.userId === auth.admin.id);
+
+    if (auth.admin.role !== "super_admin" && !isOwnSession) {
+      return {
+        error: "Forbidden: Super Admin permission required to revoke other users' sessions.",
+        status: 403 as const,
+      };
+    }
+
+    const currentRevoked = target.id === auth.session.id;
     db.sessions.splice(idx, 1);
-    return true;
+    return { currentRevoked, status: 200 as const };
   });
 
-  if (!removed) {
-    return jsonError("Session not found.", 404);
+  if ("error" in result && result.error) {
+    return jsonError(result.error, result.status);
   }
-  return jsonOk({ revokedId: id, currentRevoked: id === auth.session.id });
+  return jsonOk({ revokedId: id, currentRevoked: result.currentRevoked });
 }

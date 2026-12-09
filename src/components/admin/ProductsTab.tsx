@@ -1,13 +1,11 @@
 "use client";
 
 import React, { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
-import Link from "next/link";
 import {
   Archive,
   Camera,
   Check,
   Copy,
-  ExternalLink,
   Layers,
   Minus,
   Package,
@@ -918,16 +916,6 @@ export function ProductsTab({ initialFilter, initialProductId }: ProductsTabProp
                             >
                               {p.name}
                             </button>
-                            {!isOffline && (
-                              <Link
-                                href={`/product/${p.slug}`}
-                                target="_blank"
-                                title="View on live storefront"
-                                className="text-muted-foreground hover:text-primary shrink-0"
-                              >
-                                <ExternalLink className="size-3" />
-                              </Link>
-                            )}
                           </div>
                           <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
                             <span>{p.brand}</span>

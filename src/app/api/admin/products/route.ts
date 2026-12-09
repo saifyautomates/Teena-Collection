@@ -10,7 +10,8 @@ import {
 } from "@/lib/db";
 import { nowISO, slugify } from "@/lib/date-utils";
 import { resolveGstRateForHsn } from "@/lib/pricing";
-import type { Product, ProductVariant } from "@/lib/types";
+import { isSafeMediaUrl } from "@/lib/url-safety";
+import type { Product, ProductGalleryItem, ProductVariant } from "@/lib/types";
 
 export async function GET(req: Request) {
   const auth = await requireAdminAuth(req);
@@ -37,6 +38,117 @@ export async function POST(req: Request) {
       return jsonError("Selling price must be greater than ₹0.", 400);
     }
 
+    const mrp =
+      body?.mrp !== undefined && body?.mrp !== null && String(body.mrp).trim() !== ""
+        ? Number(body.mrp)
+        : price;
+    if (!Number.isFinite(mrp) || mrp < price) {
+      return jsonError("MRP must be a finite number greater than or equal to selling price.", 400);
+    }
+
+    const costPrice =
+      body?.costPrice !== undefined &&
+      body?.costPrice !== null &&
+      String(body.costPrice).trim() !== ""
+        ? Number(body.costPrice)
+        : 0;
+    if (!Number.isFinite(costPrice) || costPrice < 0) {
+      return jsonError("Cost price must be a non-negative finite number.", 400);
+    }
+
+    const hsnCode = String(body?.hsnCode || "6204").trim();
+    let gstRate: number;
+    if (
+      body?.gstRate !== undefined &&
+      body?.gstRate !== null &&
+      String(body.gstRate).trim() !== ""
+    ) {
+      gstRate = Number(body.gstRate);
+      if (!Number.isFinite(gstRate) || gstRate < 0 || gstRate > 100) {
+        return jsonError("GST rate must be a finite number between 0 and 100.", 400);
+      }
+    } else {
+      gstRate = resolveGstRateForHsn(hsnCode, price);
+    }
+
+    const deliveryFee =
+      body?.deliveryFee !== undefined &&
+      body?.deliveryFee !== null &&
+      String(body.deliveryFee).trim() !== ""
+        ? Number(body.deliveryFee)
+        : 0;
+    if (!Number.isFinite(deliveryFee) || deliveryFee < 0) {
+      return jsonError("Delivery fee must be a non-negative finite number.", 400);
+    }
+
+    const parsedStock =
+      body?.stock !== undefined && body?.stock !== null && String(body.stock).trim() !== ""
+        ? Number(body.stock)
+        : 0;
+    if (!Number.isFinite(parsedStock) || parsedStock < 0) {
+      return jsonError("Stock must be a non-negative finite number.", 400);
+    }
+
+    const parsedLowStockAt =
+      body?.lowStockAt !== undefined &&
+      body?.lowStockAt !== null &&
+      String(body.lowStockAt).trim() !== ""
+        ? Number(body.lowStockAt)
+        : 5;
+    if (!Number.isFinite(parsedLowStockAt) || parsedLowStockAt < 1) {
+      return jsonError("Low stock threshold must be a finite number >= 1.", 400);
+    }
+
+    if (body?.variants !== undefined && !Array.isArray(body.variants)) {
+      return jsonError("Variants must be an array.", 400);
+    }
+    const rawVariants = Array.isArray(body?.variants) ? body.variants : [];
+    for (const v of rawVariants) {
+      if (!v || typeof v !== "object") {
+        return jsonError("Each variant must be an object.", 400);
+      }
+      if (v.stock !== undefined && v.stock !== null && String(v.stock).trim() !== "") {
+        const vStock = Number(v.stock);
+        if (!Number.isFinite(vStock) || vStock < 0) {
+          return jsonError("Variant stock must be a non-negative finite number.", 400);
+        }
+      }
+      if (
+        v.priceOverride !== undefined &&
+        v.priceOverride !== null &&
+        String(v.priceOverride).trim() !== ""
+      ) {
+        const vPrice = Number(v.priceOverride);
+        if (!Number.isFinite(vPrice) || vPrice <= 0) {
+          return jsonError("Variant price override must be a finite number greater than 0.", 400);
+        }
+      }
+    }
+
+    if (body?.image !== undefined) {
+      const rawImage = String(body.image).trim();
+      if (rawImage !== "" && !isSafeMediaUrl(rawImage, { allowInlineSvg: true })) {
+        return jsonError("Invalid or unsafe product image URL.", 400);
+      }
+    }
+
+    let validatedGallery: ProductGalleryItem[] | undefined;
+    if (Array.isArray(body?.gallery)) {
+      validatedGallery = [];
+      for (const item of body.gallery) {
+        const gUrl = String(item?.url || "").trim();
+        if (!gUrl || !isSafeMediaUrl(gUrl, { allowInlineSvg: true })) {
+          return jsonError("Invalid or unsafe product gallery media URL.", 400);
+        }
+        validatedGallery.push({
+          url: gUrl,
+          color: item?.color ? String(item.color) : undefined,
+          alt: item?.alt ? String(item.alt) : undefined,
+          isVideo: item?.isVideo ? true : undefined,
+        });
+      }
+    }
+
     const result = await withDbWrite((db) => {
       if (db.products.some((p) => p.sku.toUpperCase() === sku)) {
         return { error: `A product with SKU "${sku}" already exists.`, status: 409 as const };
@@ -51,15 +163,6 @@ export async function POST(req: Request) {
             c.name.toLowerCase() === categoryInput.toLowerCase(),
         ) || db.categories[0];
 
-      const mrp = Math.max(price, Number(body?.mrp || price));
-      const costPrice = Math.max(0, Number(body?.costPrice ?? 0));
-      const hsnCode = String(body?.hsnCode || "6204").trim();
-      const gstRate =
-        body?.gstRate !== undefined && body?.gstRate !== null
-          ? Number(body.gstRate)
-          : resolveGstRateForHsn(hsnCode, price);
-
-      const rawVariants = Array.isArray(body?.variants) ? body.variants : [];
       const variants: ProductVariant[] = rawVariants.map((v: Partial<ProductVariant>, idx: number) => ({
         id: v.id || generateId("var"),
         size: String(v.size || "Free Size"),
@@ -69,7 +172,10 @@ export async function POST(req: Request) {
         barcode: String(v.barcode || generateBarcode13()),
         stock: Math.max(0, Math.floor(Number(v.stock ?? 0))),
         priceOverride:
-          v.priceOverride !== undefined && Number(v.priceOverride) > 0
+          v.priceOverride !== undefined &&
+          v.priceOverride !== null &&
+          String(v.priceOverride).trim() !== "" &&
+          Number(v.priceOverride) > 0
             ? Number(v.priceOverride)
             : undefined,
       }));
@@ -82,7 +188,7 @@ export async function POST(req: Request) {
 
       const defaultImage =
         String(body?.image || "").trim() ||
-        (Array.isArray(body?.gallery) && body.gallery[0]?.url) ||
+        (validatedGallery && validatedGallery[0]?.url) ||
         db.products[0]?.image ||
         "";
 
@@ -101,16 +207,16 @@ export async function POST(req: Request) {
         costPrice,
         gstRate,
         hsnCode,
-        deliveryFee: Math.max(0, Number(body?.deliveryFee ?? 0)),
-        stock: Math.max(0, Math.floor(Number(body?.stock ?? 0))),
-        lowStockAt: Math.max(1, Math.floor(Number(body?.lowStockAt ?? 5))),
+        deliveryFee,
+        stock: Math.max(0, Math.floor(parsedStock)),
+        lowStockAt: Math.max(1, Math.floor(parsedLowStockAt)),
         salesChannel:
           body?.salesChannel === "OFFLINE_ONLY" ? "OFFLINE_ONLY" : "ONLINE_AND_OFFLINE",
         isActive: body?.isActive !== false,
         isFeatured: Boolean(body?.isFeatured),
         image: defaultImage,
-        gallery: Array.isArray(body?.gallery)
-          ? body.gallery
+        gallery: validatedGallery
+          ? validatedGallery
           : defaultImage
             ? [{ url: defaultImage, alt: name }]
             : [],

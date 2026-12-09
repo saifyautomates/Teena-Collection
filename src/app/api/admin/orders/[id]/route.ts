@@ -5,9 +5,22 @@ import {
   jsonError,
   generateId,
   restoreCatalogStockForItems,
+  validateAndDecrementCatalogStock,
 } from "@/lib/db";
 import { nowISO } from "@/lib/date-utils";
-import { ORDER_STATUSES, type OrderStatus } from "@/lib/types";
+import {
+  ORDER_STATUSES,
+  type OrderShiprocketInfo,
+  type OrderStatus,
+  type PaymentStatus,
+} from "@/lib/types";
+
+const ALLOWED_PAYMENT_STATUSES: ReadonlySet<PaymentStatus> = new Set([
+  "paid",
+  "unpaid",
+  "refunded",
+  "partially_refunded",
+]);
 
 export async function PATCH(
   req: Request,
@@ -27,14 +40,38 @@ export async function PATCH(
 
       const ts = nowISO();
 
+      if (body.paymentStatus !== undefined) {
+        const nextPaymentStatus = String(body.paymentStatus) as PaymentStatus;
+        if (!ALLOWED_PAYMENT_STATUSES.has(nextPaymentStatus)) {
+          return {
+            error: `Invalid payment status "${nextPaymentStatus}".`,
+            status: 400 as const,
+          };
+        }
+        order.paymentStatus = nextPaymentStatus;
+      }
+
       if (body.status !== undefined) {
         const nextStatus = String(body.status) as OrderStatus;
         if (!ORDER_STATUSES.includes(nextStatus)) {
           return { error: `Invalid order status "${nextStatus}".`, status: 400 as const };
         }
+
+        const prevStatus = order.status;
+        const isInactiveStatus = nextStatus === "cancelled" || nextStatus === "refunded";
+        const wasInactiveStatus = prevStatus === "cancelled" || prevStatus === "refunded";
+
+        if (wasInactiveStatus && !isInactiveStatus && order.stockRestored === true) {
+          const stockCheck = validateAndDecrementCatalogStock(db.products, order.items);
+          if (!stockCheck.ok) {
+            return { error: stockCheck.error, status: 409 as const };
+          }
+          order.stockRestored = false;
+        }
+
         order.status = nextStatus;
 
-        if ((nextStatus === "cancelled" || nextStatus === "refunded") && !order.stockRestored) {
+        if (isInactiveStatus && !order.stockRestored) {
           restoreCatalogStockForItems(db.products, order.items);
           order.stockRestored = true;
           if (order.paymentStatus === "paid") {
@@ -53,10 +90,6 @@ export async function PATCH(
             createdAt: ts,
           });
         }
-      }
-
-      if (body.paymentStatus !== undefined) {
-        order.paymentStatus = body.paymentStatus;
       }
 
       if (body.notes !== undefined) {
@@ -111,15 +144,79 @@ export async function PATCH(
                 ? "IN_TRANSIT"
                 : order.shiprocket?.trackingStatus || "PICKUP_QUEUED",
         };
-      } else if (body.shiprocket) {
-        order.shiprocket = {
-          ...(order.shiprocket || { pushed: false }),
-          ...body.shiprocket,
+      } else if (body.shiprocket !== undefined && body.shiprocket !== null) {
+        if (typeof body.shiprocket !== "object" || Array.isArray(body.shiprocket)) {
+          return { error: "Invalid shiprocket metadata payload.", status: 400 as const };
+        }
+        const sr = body.shiprocket as Record<string, unknown>;
+        const existing = (order.shiprocket || { pushed: false }) as OrderShiprocketInfo & {
+          lastSyncedAt?: string;
         };
+        const nextShiprocket: OrderShiprocketInfo & { lastSyncedAt?: string } = {
+          pushed: sr.pushed !== undefined ? Boolean(sr.pushed) : Boolean(existing.pushed),
+          shipmentId:
+            sr.shipmentId !== undefined
+              ? sr.shipmentId
+                ? String(sr.shipmentId).trim()
+                : undefined
+              : existing.shipmentId,
+          awb:
+            sr.awb !== undefined
+              ? sr.awb
+                ? String(sr.awb).trim()
+                : undefined
+              : existing.awb,
+          courier:
+            sr.courier !== undefined
+              ? sr.courier
+                ? String(sr.courier).trim()
+                : undefined
+              : existing.courier,
+          trackingStatus:
+            sr.trackingStatus !== undefined
+              ? sr.trackingStatus
+                ? String(sr.trackingStatus).trim()
+                : undefined
+              : existing.trackingStatus,
+          pickupScheduledAt:
+            sr.pickupScheduledAt !== undefined
+              ? sr.pickupScheduledAt
+                ? String(sr.pickupScheduledAt).trim()
+                : undefined
+              : existing.pickupScheduledAt,
+        };
+        if (sr.lastSyncedAt !== undefined) {
+          nextShiprocket.lastSyncedAt = sr.lastSyncedAt
+            ? String(sr.lastSyncedAt).trim()
+            : undefined;
+        } else if (existing.lastSyncedAt !== undefined) {
+          nextShiprocket.lastSyncedAt = existing.lastSyncedAt;
+        }
+        order.shiprocket = nextShiprocket;
       }
 
       // Refund action
-      if (body.refundAction === "razorpay" || body.refundAction === "manual") {
+      if (body.refundAction !== undefined) {
+        const refundAction = String(body.refundAction);
+        if (refundAction !== "razorpay" && refundAction !== "manual") {
+          return {
+            error: `Invalid refund action "${refundAction}".`,
+            status: 400 as const,
+          };
+        }
+        if (order.paymentStatus === "unpaid") {
+          return {
+            error: `Cannot refund unpaid order ${order.orderNumber}.`,
+            status: 409 as const,
+          };
+        }
+        if (order.paymentStatus === "refunded") {
+          return {
+            error: `Order ${order.orderNumber} has already been refunded.`,
+            status: 409 as const,
+          };
+        }
+
         order.paymentStatus = "refunded";
         if (order.status !== "cancelled") {
           order.status = "refunded";
@@ -128,8 +225,8 @@ export async function PATCH(
           restoreCatalogStockForItems(db.products, order.items);
           order.stockRestored = true;
         }
-        const refNote = body.refundReference ? ` Ref: ${body.refundReference}` : "";
-        order.notes = `${order.notes ? order.notes + " | " : ""}Refund processed (${body.refundAction})${refNote}`;
+        const refNote = body.refundReference ? ` Ref: ${String(body.refundReference).trim()}` : "";
+        order.notes = `${order.notes ? order.notes + " | " : ""}Refund processed (${refundAction})${refNote}`;
       }
 
       // Retry SMS
@@ -181,9 +278,13 @@ export async function DELETE(
   const { id } = await params;
 
   const removed = await withDbWrite((db) => {
-    const before = db.orders.length;
+    const target = db.orders.find((o) => o.id === id);
+    if (!target) return false;
+    if (!target.stockRestored && target.status !== "cancelled" && target.status !== "refunded") {
+      restoreCatalogStockForItems(db.products, target.items);
+    }
     db.orders = db.orders.filter((o) => o.id !== id);
-    return db.orders.length < before;
+    return true;
   });
 
   if (!removed) return jsonError("Order not found.", 404);

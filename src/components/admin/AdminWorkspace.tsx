@@ -1,33 +1,59 @@
 "use client";
 
 import React, { useCallback, useMemo, useState } from "react";
+import dynamic from "next/dynamic";
 import { useRouter, useSearchParams } from "next/navigation";
 import { AdminDataProvider } from "@/lib/admin-store";
 import { ToastProvider } from "@/components/admin/ui/Toast";
+import { ChunkErrorBoundary } from "@/components/admin/ui/ChunkErrorBoundary";
 import {
   AdminShell,
   type AdminTabId,
   VALID_ADMIN_TABS,
 } from "@/components/admin/AdminShell";
 
-// M3 — Dashboard & Credits
+// M3 — Dashboard (eagerly loaded for instant first paint)
 import { DashboardTab } from "@/components/admin/DashboardTab";
-import { DashboardDrillDown } from "@/components/admin/DashboardDrillDown";
-import { CustomerCreditsDrillDown } from "@/components/admin/CustomerCreditsDrillDown";
 
-// M4 — POS & Billing Center
-import { BillingCenterTab } from "@/components/admin/BillingCenterTab";
+const TabLoader = () => (
+  <div className="flex items-center justify-center py-20 text-xs font-medium text-muted-foreground">
+    Loading...
+  </div>
+);
 
-// M5 — Catalog & Categories
-import { ProductsTab } from "@/components/admin/ProductsTab";
-import { CategoriesManager } from "@/components/admin/CategoriesManager";
-
-// M6 — Customers
-import { CustomersTab } from "@/components/admin/CustomersTab";
-
-// M7 — Settings & Admins
-import { SettingsTab } from "@/components/admin/SettingsTab";
-import { AdminsTab } from "@/components/admin/AdminsTab";
+// Lazy-loaded tabs & drilldowns so /admin only compiles & bundles what is active
+const DashboardDrillDown = dynamic(
+  () => import("@/components/admin/DashboardDrillDown").then((m) => m.DashboardDrillDown),
+  { ssr: false, loading: TabLoader },
+);
+const CustomerCreditsDrillDown = dynamic(
+  () => import("@/components/admin/CustomerCreditsDrillDown").then((m) => m.CustomerCreditsDrillDown),
+  { ssr: false, loading: TabLoader },
+);
+const BillingCenterTab = dynamic(
+  () => import("@/components/admin/BillingCenterTab").then((m) => m.BillingCenterTab),
+  { ssr: false, loading: TabLoader },
+);
+const ProductsTab = dynamic(
+  () => import("@/components/admin/ProductsTab").then((m) => m.ProductsTab),
+  { ssr: false, loading: TabLoader },
+);
+const CategoriesManager = dynamic(
+  () => import("@/components/admin/CategoriesManager").then((m) => m.CategoriesManager),
+  { ssr: false, loading: TabLoader },
+);
+const CustomersTab = dynamic(
+  () => import("@/components/admin/CustomersTab").then((m) => m.CustomersTab),
+  { ssr: false, loading: TabLoader },
+);
+const SettingsTab = dynamic(
+  () => import("@/components/admin/SettingsTab").then((m) => m.SettingsTab),
+  { ssr: false, loading: TabLoader },
+);
+const AdminsTab = dynamic(
+  () => import("@/components/admin/AdminsTab").then((m) => m.AdminsTab),
+  { ssr: false, loading: TabLoader },
+);
 
 export type DrillDownType =
   | "revenue"
@@ -219,7 +245,12 @@ function AdminWorkspaceInner({
       activeSubtab={activeSubtab}
       onNavigate={handleNavigate}
     >
-      {renderActiveContent()}
+      <ChunkErrorBoundary
+        resetKey={`${activeTab}:${activeSubtab ?? ""}:${activeDrillDown ?? ""}`}
+        title="Unable to load admin view"
+      >
+        {renderActiveContent()}
+      </ChunkErrorBoundary>
     </AdminShell>
   );
 }

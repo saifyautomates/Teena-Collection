@@ -1997,6 +1997,15 @@ export function createSeedDatabase(): StoreDatabase {
 
   const admins: AdminUser[] = [
     {
+      id: "adm-jack",
+      name: "Jack (Owner)",
+      email: "jackxparrowww@gmail.com",
+      phone: "",
+      role: "super_admin",
+      status: "active",
+      createdAt: daysAgo(90),
+    },
+    {
       id: "admin-teena",
       name: "Teena",
       email: "teena@teenacollection.com",
@@ -2018,21 +2027,8 @@ export function createSeedDatabase(): StoreDatabase {
 
   const sessions: UserSession[] = [
     {
-      id: "sess-demo-teena",
-      userId: "admin-teena",
-      userName: "Teena",
-      userEmail: "teena@teenacollection.com",
-      role: "admin",
-      deviceType: "desktop",
-      browser: "Chrome 131",
-      os: "Windows 11",
-      ip: "127.0.0.1",
-      location: "Jaipur, Rajasthan, IN",
-      isCurrentDevice: true,
-      lastActiveAt: hoursAgo(0.1),
-    },
-    {
       id: "sess-cust-1",
+      publicId: "pubsess-cust-1",
       userId: "c1",
       userName: "Ananya Sharma",
       userEmail: "ananya.sharma@example.com",
@@ -2047,6 +2043,7 @@ export function createSeedDatabase(): StoreDatabase {
     },
     {
       id: "sess-cust-2",
+      publicId: "pubsess-cust-2",
       userId: "c2",
       userName: "Priya Verma",
       userEmail: "priya.verma@example.com",

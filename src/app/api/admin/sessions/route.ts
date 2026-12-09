@@ -1,14 +1,20 @@
-import { readDb, requireAdminAuth, jsonOk } from "@/lib/db";
+import {
+  isSessionExpired,
+  jsonOk,
+  readDb,
+  requireAdminAuth,
+  sanitizeSessionForClient,
+} from "@/lib/db";
 
 export async function GET(req: Request) {
   const auth = await requireAdminAuth(req);
   if (!auth.ok) return auth.response;
 
   const db = await readDb();
-  const sessions = db.sessions.map((s) => ({
-    ...s,
-    isCurrentDevice: s.id === auth.session.id,
-  }));
+  const nowMs = Date.now();
+  const sessions = db.sessions
+    .filter((s) => s.role !== "admin" || !isSessionExpired(s, nowMs))
+    .map((s) => sanitizeSessionForClient(s, auth.session.id));
 
   return jsonOk({ sessions });
 }

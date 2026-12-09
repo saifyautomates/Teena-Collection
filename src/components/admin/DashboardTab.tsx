@@ -17,7 +17,6 @@ import {
   ExternalLink,
   Eye,
   FileText,
-  Globe,
   Mail,
   MapPin,
   Minus,
@@ -32,25 +31,22 @@ import {
   Settings,
   Shield,
   ShoppingBag,
-  Trash2,
   TrendingUp,
   Users,
 } from "lucide-react";
 import { useAdminStore } from "@/lib/admin-store";
 import { useToast } from "@/components/admin/ui/Toast";
-import { ConfirmDialog, Modal } from "@/components/admin/ui/Overlays";
+import { Modal } from "@/components/admin/ui/Overlays";
 import { DonutChartSVG, DualLineChartSVG } from "@/components/admin/ui/Charts";
 import { AdminOrderItemsList } from "@/components/admin/AdminOrderItemsList";
 import { ThermalReceipt } from "@/components/admin/ThermalReceipt";
 import { A4Invoice } from "@/components/admin/A4Invoice";
 import {
   build7DaySalesTrend,
-  build7DayTrafficTrend,
   buildChannelBreakdown,
   buildDashboardCsvReport,
   calculateFinancialMetrics,
   calculateISTDateBounds,
-  isValidOnlineOrder,
   isValidPOSSale,
 } from "@/lib/financial-reporting";
 import { formatINR, round2 } from "@/lib/pricing";
@@ -158,7 +154,7 @@ export function DashboardTab({
   const dateDropdownRef = useRef<HTMLDivElement>(null);
 
   // Table Filters & Search
-  const [salesChannelFilter, setSalesChannelFilter] = useState<"all" | "online" | "pos">("all");
+  const [salesChannelFilter, setSalesChannelFilter] = useState<"all" | "online" | "pos">("pos");
   const [salesSearchQuery, setSalesSearchQuery] = useState("");
   const [showAllTransactions, setShowAllTransactions] = useState(false);
 
@@ -183,10 +179,6 @@ export function DashboardTab({
   const [activitySearch, setActivitySearch] = useState("");
   const [selectedActivity, setSelectedActivity] = useState<ActivityLog | null>(null);
 
-  // Visitor Clear Confirmation Dialog
-  const [confirmClearVisitors, setConfirmClearVisitors] = useState(false);
-  const [clearingVisitors, setClearingVisitors] = useState(false);
-
   // Close date dropdown on outside click
   useEffect(() => {
     if (!isDateDropdownOpen) return;
@@ -210,7 +202,6 @@ export function DashboardTab({
   const onlineReturns = useMemo(() => db?.onlineReturns || [], [db?.onlineReturns]);
   const returnVouchers = useMemo(() => db?.returnVouchers || [], [db?.returnVouchers]);
   const products = useMemo(() => db?.products || [], [db?.products]);
-  const visitors = useMemo(() => db?.visitors || [], [db?.visitors]);
   const activities = useMemo(() => db?.activities || [], [db?.activities]);
 
   // Reconciled Financial Metrics
@@ -233,29 +224,15 @@ export function DashboardTab({
     [returnVouchers],
   );
 
-  const visitorsInPeriod = useMemo(
-    () => visitors.filter((v) => reportingBounds.inCurrentPeriod(v.createdAt)).length,
-    [visitors, reportingBounds],
-  );
-
-  // 3 Pure SVG Chart Datasets
+  // Pure SVG Chart Datasets
   const salesTrendData = useMemo(() => {
     const pts = build7DaySalesTrend(orders, posSales);
     return pts.map((pt) => ({
       label: pt.label,
-      value1: pt.onlineRevenue,
-      value2: pt.posRevenue,
+      value1: pt.posRevenue,
+      meta1: `${pt.posCount} ${pt.posCount === 1 ? "bill" : "bills"}`,
     }));
   }, [orders, posSales]);
-
-  const trafficTrendData = useMemo(() => {
-    const pts = build7DayTrafficTrend(visitors);
-    return pts.map((pt) => ({
-      label: pt.label,
-      value1: pt.pageviews,
-      value2: pt.uniqueVisitors,
-    }));
-  }, [visitors]);
 
   const channelSegments = useMemo(() => {
     const breakdown = buildChannelBreakdown(orders, posSales, reportingBounds.inCurrentPeriod);
@@ -413,19 +390,6 @@ export function DashboardTab({
     }
   };
 
-  const handleClearVisitors = async () => {
-    setClearingVisitors(true);
-    try {
-      await apiFetch("/api/admin/visitors", { method: "DELETE" });
-      toast.success("Website visitor logs cleared");
-      setConfirmClearVisitors(false);
-    } catch {
-      // apiFetch displays toast error
-    } finally {
-      setClearingVisitors(false);
-    }
-  };
-
   const handleActivityRowClick = (act: ActivityLog) => {
     const refText = `${act.title} ${act.detail}`;
     const ordMatch = orders.find((o) => refText.includes(o.orderNumber));
@@ -477,10 +441,6 @@ export function DashboardTab({
     ? allSalesHistory
     : allSalesHistory.slice(0, 15);
 
-  const validOnlineCount = useMemo(
-    () => orders.filter(isValidOnlineOrder).length,
-    [orders],
-  );
   const validPosCount = useMemo(
     () => posSales.filter(isValidPOSSale).length,
     [posSales],
@@ -1065,18 +1025,6 @@ export function DashboardTab({
             <ChevronRight className="size-3.5" />
           </button>
 
-          <button
-            type="button"
-            onClick={() => onDrillDown("visitors")}
-            className="inline-flex items-center gap-1.5 rounded-full border border-teal-500/30 bg-teal-500/12 px-3 py-1 font-bold text-teal-800 dark:text-teal-300 hover:bg-teal-500/20 transition cursor-pointer"
-          >
-            <span className="size-1.5 rounded-full bg-teal-500" />
-            <Globe className="size-3.5" />
-            <span>
-              Traffic: {visitorsInPeriod} visits ({visitors.length} total)
-            </span>
-            <ChevronRight className="size-3.5" />
-          </button>
         </div>
 
         <button
@@ -1089,15 +1037,15 @@ export function DashboardTab({
         </button>
       </div>
 
-      {/* 3 Pure SVG Charts Row */}
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
+      {/* Pure SVG Charts Row */}
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
         {/* 1. Sales Trend (Last 7 Days) */}
         <div className="rounded-2xl bg-card p-5 shadow-[var(--shadow-card)] border border-border flex flex-col">
           <div className="flex items-center justify-between mb-3">
             <div>
-              <h3 className="text-sm font-bold text-foreground">Sales Trend (Last 7 Days)</h3>
+              <h3 className="text-sm font-bold text-foreground">POS Sales Trend (Last 7 Days)</h3>
               <p className="text-[11px] text-muted-foreground">
-                Online Orders vs Offline POS Revenue (IST)
+                Offline POS Revenue (IST)
               </p>
             </div>
             <button
@@ -1110,44 +1058,14 @@ export function DashboardTab({
           </div>
           <DualLineChartSVG
             data={salesTrendData}
-            series1Label="Online"
-            series2Label="POS"
-            series1Color="var(--jewel-ruby)"
-            series2Color="var(--jewel-teal)"
+            series1Label="POS Revenue"
+            series1Color="var(--jewel-teal)"
             isCurrency={true}
             height={220}
           />
         </div>
 
-        {/* 2. Traffic Trend (Last 7 Days) */}
-        <div className="rounded-2xl bg-card p-5 shadow-[var(--shadow-card)] border border-border flex flex-col">
-          <div className="flex items-center justify-between mb-3">
-            <div>
-              <h3 className="text-sm font-bold text-foreground">Traffic Trend (Last 7 Days)</h3>
-              <p className="text-[11px] text-muted-foreground">
-                Pageviews &amp; Unique Visitors (IST)
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => onDrillDown("visitors")}
-              className="flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-semibold text-primary hover:bg-primary/10 transition cursor-pointer"
-            >
-              Traffic <ChevronRight className="size-3" />
-            </button>
-          </div>
-          <DualLineChartSVG
-            data={trafficTrendData}
-            series1Label="Pageviews"
-            series2Label="Unique Visitors"
-            series1Color="var(--jewel-indigo)"
-            series2Color="var(--jewel-teal)"
-            isCurrency={false}
-            height={220}
-          />
-        </div>
-
-        {/* 3. Sales by Channel */}
+        {/* 2. Sales by Channel */}
         <div className="rounded-2xl bg-card p-5 shadow-[var(--shadow-card)] border border-border flex flex-col">
           <div className="flex items-center justify-between mb-3">
             <div>
@@ -1175,7 +1093,7 @@ export function DashboardTab({
         </div>
       </div>
 
-      {/* Omnichannel Sales & Transactions History Table */}
+      {/* POS Sales & Transactions History Table */}
       <div className="rounded-2xl bg-card shadow-[var(--shadow-card)] border border-border overflow-hidden">
         <div className="flex flex-wrap items-center justify-between gap-3 p-5 border-b border-border">
           <div>
@@ -1183,7 +1101,7 @@ export function DashboardTab({
               <span className="flex size-7 items-center justify-center rounded-lg bg-primary/12 border border-primary/25 text-primary">
                 <ShoppingBag className="size-3.5" />
               </span>
-              <span>Omnichannel Sales &amp; Transactions History</span>
+              <span>POS Sales &amp; Transactions History</span>
             </h3>
             <p className="text-xs text-muted-foreground mt-0.5">
               Click any transaction row to inspect items, GST breakdown, and print Thermal / A4 receipts.
@@ -1205,34 +1123,8 @@ export function DashboardTab({
             <div className="flex bg-muted/80 p-1 rounded-xl border border-border text-xs font-bold">
               <button
                 type="button"
-                onClick={() => setSalesChannelFilter("all")}
-                className={`px-2.5 py-1 rounded-lg transition cursor-pointer ${
-                  salesChannelFilter === "all"
-                    ? "bg-card text-foreground shadow-xs border border-border/60"
-                    : "text-muted-foreground hover:text-foreground"
-                }`}
-              >
-                All ({orders.length + posSales.length})
-              </button>
-              <button
-                type="button"
-                onClick={() => setSalesChannelFilter("online")}
-                className={`px-2.5 py-1 rounded-lg transition cursor-pointer ${
-                  salesChannelFilter === "online"
-                    ? "bg-card text-foreground shadow-xs border border-border/60"
-                    : "text-muted-foreground hover:text-foreground"
-                }`}
-              >
-                Online ({validOnlineCount})
-              </button>
-              <button
-                type="button"
                 onClick={() => setSalesChannelFilter("pos")}
-                className={`px-2.5 py-1 rounded-lg transition cursor-pointer ${
-                  salesChannelFilter === "pos"
-                    ? "bg-card text-foreground shadow-xs border border-border/60"
-                    : "text-muted-foreground hover:text-foreground"
-                }`}
+                className="px-2.5 py-1 rounded-lg transition cursor-pointer bg-card text-foreground shadow-xs border border-border/60"
               >
                 POS ({validPosCount})
               </button>
@@ -1581,96 +1473,6 @@ export function DashboardTab({
           </div>
         </div>
       </div>
-
-      {/* Website Visitors Log Table */}
-      <div className="rounded-2xl bg-card shadow-[var(--shadow-card)] border border-border overflow-hidden">
-        <div className="flex flex-wrap items-center justify-between gap-3 p-5 border-b border-border">
-          <div>
-            <h3 className="text-sm font-bold text-foreground">Website Visitors</h3>
-            <p className="text-[11px] text-muted-foreground">
-              Total Recorded Visits:{" "}
-              <span className="font-bold text-foreground tabular-nums">{visitors.length}</span>
-            </p>
-          </div>
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => onDrillDown("visitors")}
-              className="flex items-center gap-1 rounded-xl border border-border bg-[var(--surface-subtle)] px-3 py-1.5 text-xs font-semibold text-primary hover:bg-[var(--surface-hover)] transition cursor-pointer"
-            >
-              <span>Full Analytics</span>
-              <ChevronRight className="size-3.5" />
-            </button>
-            {visitors.length > 0 && (
-              <button
-                type="button"
-                onClick={() => setConfirmClearVisitors(true)}
-                className="flex items-center gap-1.5 rounded-xl border border-rose-500/30 bg-rose-500/12 px-3 py-1.5 text-xs font-semibold text-rose-800 dark:text-rose-300 hover:bg-rose-500/20 transition cursor-pointer"
-              >
-                <Trash2 className="size-3.5" />
-                <span>Clear All Logs</span>
-              </button>
-            )}
-          </div>
-        </div>
-
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs">
-            <thead className="bg-[var(--surface-subtle)] border-b border-border text-[10.5px] font-bold uppercase tracking-wider text-muted-foreground">
-              <tr>
-                <th className="py-3 pl-5 pr-3">Page Path</th>
-                <th className="py-3 px-3">Device</th>
-                <th className="py-3 px-3">City</th>
-                <th className="py-3 px-3">Referrer</th>
-                <th className="py-3 px-3 text-right">Duration</th>
-                <th className="py-3 pl-3 pr-5 text-right">Time (IST)</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-border/70">
-              {visitors.length === 0 ? (
-                <tr>
-                  <td colSpan={6} className="py-8 text-center text-xs text-muted-foreground">
-                    No visitor logs recorded.
-                  </td>
-                </tr>
-              ) : (
-                visitors.slice(0, 10).map((v) => (
-                  <tr key={v.id} className="hover:bg-[var(--surface-hover)] transition-colors">
-                    <td className="py-2.5 pl-5 pr-3 font-mono text-[11px] font-semibold text-foreground">
-                      {v.path}
-                    </td>
-                    <td className="py-2.5 px-3 text-muted-foreground">{v.device}</td>
-                    <td className="py-2.5 px-3 text-muted-foreground">{v.city || "India"}</td>
-                    <td className="py-2.5 px-3">
-                      <span className="inline-flex items-center gap-1 rounded-full bg-indigo-500/12 border border-indigo-500/25 px-2.5 py-0.5 text-[10px] font-bold text-indigo-800 dark:text-indigo-300">
-                        {v.referrer || "Direct"}
-                      </span>
-                    </td>
-                    <td className="py-2.5 px-3 text-right text-muted-foreground tabular-nums">
-                      {v.durationSec}s
-                    </td>
-                    <td className="py-2.5 pl-3 pr-5 text-right text-muted-foreground whitespace-nowrap">
-                      {formatISTDateTime(v.createdAt)}
-                    </td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
-      </div>
-
-      {/* Confirm Clear Visitors Dialog */}
-      <ConfirmDialog
-        open={confirmClearVisitors}
-        variant="danger"
-        title="Clear All Visitor Logs?"
-        message="This will permanently remove all recorded storefront visitor telemetry logs."
-        confirmLabel="Clear All Logs"
-        loading={clearingVisitors}
-        onConfirm={() => void handleClearVisitors()}
-        onCancel={() => setConfirmClearVisitors(false)}
-      />
 
       {/* Full Recent Activity Modal */}
       <Modal

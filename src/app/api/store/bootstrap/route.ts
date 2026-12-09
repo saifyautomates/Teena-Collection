@@ -1,65 +1,78 @@
 import { readDb, jsonOk, jsonError } from "@/lib/db";
-import { toEpochMs } from "@/lib/date-utils";
+import { sanitizeSafeHref, sanitizeSafeMediaUrl } from "@/lib/url-safety";
+import {
+  SHOP_POLICIES,
+  sanitizeHeroSlidesForShopOnly,
+  sanitizeMarketingForShopOnly,
+  sanitizeSettingsForShopOnly,
+} from "@/lib/shop-copy";
 import type { PublicStoreSettings, StoreBootstrapPayload } from "@/lib/types";
 
 export async function GET() {
   try {
     const db = await readDb();
-    const nowMs = Date.now();
 
-    const products = db.products.filter(
-      (p) => p.isActive && p.salesChannel === "ONLINE_AND_OFFLINE",
-    );
+    const categories = [...db.categories]
+      .sort((a, b) => a.sortOrder - b.sortOrder)
+      .map((cat) => ({
+        ...cat,
+        image: sanitizeSafeMediaUrl(cat.image, { allowInlineSvg: true, fallback: "" }),
+      }));
 
-    const categories = [...db.categories].sort((a, b) => a.sortOrder - b.sortOrder);
-    const heroSlides = [...db.heroSlides].sort((a, b) => a.sortOrder - b.sortOrder);
+    const rawHeroSlides = [...db.heroSlides]
+      .sort((a, b) => a.sortOrder - b.sortOrder)
+      .map((slide) => ({
+        ...slide,
+        url: sanitizeSafeMediaUrl(slide.url, {
+          allowInlineSvg: slide.type !== "video",
+          fallback: "",
+        }),
+        ctaHref: slide.ctaHref ? sanitizeSafeHref(slide.ctaHref, "#collections") : slide.ctaHref,
+      }));
+    const heroSlides = sanitizeHeroSlidesForShopOnly(rawHeroSlides);
 
-    const homepageSections = [...db.homepageSections]
-      .filter((sec) => {
-        if (!sec.isVisible) return false;
-        if (sec.startsAt) {
-          const s = toEpochMs(sec.startsAt);
-          if (!Number.isNaN(s) && nowMs < s) return false;
-        }
-        if (sec.endsAt) {
-          const e = toEpochMs(sec.endsAt);
-          if (!Number.isNaN(e) && nowMs > e) return false;
-        }
-        return true;
-      })
-      .sort((a, b) => a.sortOrder - b.sortOrder);
-
-    // Mask sensitive secrets before sending to public storefront
+    // Mask sensitive secrets and disable online-payment/shipping flags before sending to public site
     const {
       razorpayKeySecret: _secret,
       razorpayWebhookSecret: _whSecret,
       ...restSettings
     } = db.settings;
+    void _secret;
+    void _whSecret;
 
-    const publicSettings: PublicStoreSettings = {
+    const publicSettings: PublicStoreSettings = sanitizeSettingsForShopOnly({
       ...restSettings,
-      razorpayConfigured: Boolean(db.settings.razorpayKeyId && _secret && _whSecret),
-    };
+      mapsUrl: sanitizeSafeHref(restSettings.mapsUrl, ""),
+      razorpayConfigured: false,
+    });
 
-    const reviews = db.reviews.filter((r) => r.status === "approved");
-    const coupons = db.coupons.filter(
-      (c) => c.isActive && c.isPublic && (c.channel === "all" || c.channel === "online"),
-    );
+    const marketing = sanitizeMarketingForShopOnly({
+      ...db.marketing,
+      announcementLink: db.marketing.announcementLink
+        ? sanitizeSafeHref(db.marketing.announcementLink, "")
+        : "",
+      instagramUrl: db.marketing.instagramUrl
+        ? sanitizeSafeHref(db.marketing.instagramUrl, "")
+        : "",
+      facebookUrl: db.marketing.facebookUrl
+        ? sanitizeSafeHref(db.marketing.facebookUrl, "")
+        : "",
+    });
 
     const payload: StoreBootstrapPayload = {
-      products,
+      products: [],
       categories,
       heroSlides,
-      homepageSections,
-      marketing: db.marketing,
+      homepageSections: [],
+      marketing,
       settings: publicSettings,
-      reviews,
-      coupons,
-      policies: db.policies,
+      reviews: [],
+      coupons: [],
+      policies: SHOP_POLICIES,
     };
 
     return jsonOk(payload);
   } catch (err) {
-    return jsonError((err as Error).message || "Failed to load storefront data", 500);
+    return jsonError((err as Error).message || "Failed to load boutique data", 500);
   }
 }

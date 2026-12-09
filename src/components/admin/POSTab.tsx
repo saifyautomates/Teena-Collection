@@ -664,7 +664,7 @@ export function POSTab({
         discountAmount: number;
         coupon: Coupon | null;
         message: string;
-      }>("/api/store/coupons/validate", {
+      }>("/api/admin/coupons/validate", {
         method: "POST",
         skipRefresh: true,
         body: JSON.stringify({

@@ -78,7 +78,37 @@ export async function POST(req: Request) {
         const qty = Math.floor(rawQty);
 
         if (isCustom) {
-          const unitPrice = Math.max(0, Number(raw?.unitPrice || 0));
+          const rawUnitPrice =
+            raw?.unitPrice !== undefined && raw?.unitPrice !== null && String(raw.unitPrice).trim() !== ""
+              ? Number(raw.unitPrice)
+              : 0;
+          if (!Number.isFinite(rawUnitPrice) || rawUnitPrice < 0) {
+            return {
+              error: `Invalid unitPrice for "${raw?.name || "Custom item"}".`,
+              status: 400 as const,
+            };
+          }
+          const rawUnitCost =
+            raw?.unitCost !== undefined && raw?.unitCost !== null && String(raw.unitCost).trim() !== ""
+              ? Number(raw.unitCost)
+              : 0;
+          if (!Number.isFinite(rawUnitCost) || rawUnitCost < 0) {
+            return {
+              error: `Invalid unitCost for "${raw?.name || "Custom item"}".`,
+              status: 400 as const,
+            };
+          }
+          const rawGstRate =
+            raw?.gstRate !== undefined && raw?.gstRate !== null && String(raw.gstRate).trim() !== ""
+              ? Number(raw.gstRate)
+              : 5;
+          if (!Number.isFinite(rawGstRate) || rawGstRate < 0 || rawGstRate > 100) {
+            return {
+              error: `Invalid gstRate for "${raw?.name || "Custom item"}".`,
+              status: 400 as const,
+            };
+          }
+
           resolvedItems.push({
             productId: String(raw?.productId || generateId("custom")),
             isCustom: true,
@@ -87,9 +117,9 @@ export async function POST(req: Request) {
             size: raw?.size ? String(raw.size) : undefined,
             color: raw?.color ? String(raw.color) : undefined,
             quantity: qty,
-            unitPrice,
-            unitCost: Math.max(0, Number(raw?.unitCost || 0)),
-            gstRate: Math.max(0, Number(raw?.gstRate ?? 5)),
+            unitPrice: round2(rawUnitPrice),
+            unitCost: round2(rawUnitCost),
+            gstRate: round2(rawGstRate),
             hsnCode: String(raw?.hsnCode || "6204").trim(),
             returnedQty: 0,
           });
@@ -112,10 +142,54 @@ export async function POST(req: Request) {
             status: 400 as const,
           };
         }
-        const unitPrice =
-          raw?.unitPrice !== undefined && Number(raw.unitPrice) > 0
-            ? Number(raw.unitPrice)
-            : variant?.priceOverride ?? prod.price;
+
+        let unitPrice = variant?.priceOverride ?? prod.price;
+        if (
+          raw?.unitPrice !== undefined &&
+          raw?.unitPrice !== null &&
+          String(raw.unitPrice).trim() !== ""
+        ) {
+          const parsedUnitPrice = Number(raw.unitPrice);
+          if (!Number.isFinite(parsedUnitPrice) || parsedUnitPrice < 0) {
+            return {
+              error: `Invalid unitPrice for "${prod.name}".`,
+              status: 400 as const,
+            };
+          }
+          if (parsedUnitPrice > 0) {
+            unitPrice = round2(parsedUnitPrice);
+          }
+        }
+
+        if (
+          raw?.unitCost !== undefined &&
+          raw?.unitCost !== null &&
+          String(raw.unitCost).trim() !== ""
+        ) {
+          const parsedUnitCost = Number(raw.unitCost);
+          if (!Number.isFinite(parsedUnitCost) || parsedUnitCost < 0) {
+            return {
+              error: `Invalid unitCost for "${prod.name}".`,
+              status: 400 as const,
+            };
+          }
+        }
+
+        let gstRate = prod.gstRate;
+        if (
+          raw?.gstRate !== undefined &&
+          raw?.gstRate !== null &&
+          String(raw.gstRate).trim() !== ""
+        ) {
+          const parsedGstRate = Number(raw.gstRate);
+          if (!Number.isFinite(parsedGstRate) || parsedGstRate < 0 || parsedGstRate > 100) {
+            return {
+              error: `Invalid gstRate for "${prod.name}".`,
+              status: 400 as const,
+            };
+          }
+          gstRate = round2(parsedGstRate);
+        }
 
         resolvedItems.push({
           productId: prod.id,
@@ -129,21 +203,42 @@ export async function POST(req: Request) {
           quantity: qty,
           unitPrice,
           unitCost: prod.costPrice,
-          gstRate:
-            raw?.gstRate !== undefined && Number.isFinite(Number(raw.gstRate))
-              ? Number(raw.gstRate)
-              : prod.gstRate,
+          gstRate,
           hsnCode: raw?.hsnCode ? String(raw.hsnCode) : prod.hsnCode,
           image: prod.image,
           returnedQty: 0,
         });
       }
 
+      if (
+        body?.discountType !== undefined &&
+        body.discountType !== null &&
+        String(body.discountType).trim() !== "" &&
+        !["none", "percentage", "fixed"].includes(String(body.discountType))
+      ) {
+        return {
+          error: `Invalid discountType "${String(body.discountType)}".`,
+          status: 400 as const,
+        };
+      }
       const discountType: POSSale["discountType"] =
         body?.discountType === "percentage" || body?.discountType === "fixed"
           ? body.discountType
           : "none";
-      const discountValue = Math.max(0, Number(body?.discountValue || 0));
+
+      const rawDiscountValue =
+        body?.discountValue !== undefined &&
+        body?.discountValue !== null &&
+        String(body.discountValue).trim() !== ""
+          ? Number(body.discountValue)
+          : 0;
+      if (!Number.isFinite(rawDiscountValue) || rawDiscountValue < 0) {
+        return {
+          error: "Discount value must be a non-negative finite number.",
+          status: 400 as const,
+        };
+      }
+      const discountValue = round2(rawDiscountValue);
 
       const couponCode = body?.couponCode
         ? String(body.couponCode).trim().toUpperCase()
@@ -193,9 +288,32 @@ export async function POST(req: Request) {
         };
       }
 
-      const stockCheck = validateAndDecrementCatalogStock(db.products, resolvedItems);
-      if (!stockCheck.ok) {
-        return { error: stockCheck.error, status: 409 as const };
+      if (
+        body?.creditApplied !== undefined &&
+        body.creditApplied !== null &&
+        String(body.creditApplied).trim() !== "" &&
+        (!Number.isFinite(Number(body.creditApplied)) || Number(body.creditApplied) < 0)
+      ) {
+        return {
+          error: "Credit applied must be a non-negative finite number.",
+          status: 400 as const,
+        };
+      }
+
+      let cashTendered: number | undefined;
+      if (
+        body?.cashTendered !== undefined &&
+        body.cashTendered !== null &&
+        String(body.cashTendered).trim() !== ""
+      ) {
+        const parsedCash = Number(body.cashTendered);
+        if (!Number.isFinite(parsedCash) || parsedCash < 0) {
+          return {
+            error: "cashTendered must be a non-negative finite number.",
+            status: 400 as const,
+          };
+        }
+        cashTendered = round2(parsedCash);
       }
 
       const preCreditTotals = calculatePosTotals({
@@ -212,6 +330,7 @@ export async function POST(req: Request) {
       if (
         body?.finalPaidOverride !== undefined &&
         body.finalPaidOverride !== null &&
+        String(body.finalPaidOverride).trim() !== "" &&
         Number.isFinite(Number(body.finalPaidOverride)) &&
         Number(body.finalPaidOverride) >= 0
       ) {
@@ -228,6 +347,53 @@ export async function POST(req: Request) {
         ? round2(Math.min(finalTotal, voucher.remainingBalance, Math.max(0, requestedCredit)))
         : 0;
       const moneyCollected = Math.max(0, round2(finalTotal - creditApplied));
+
+      let splitBreakdown: POSSale["splitBreakdown"] = undefined;
+      if (paymentMethod === "Split") {
+        const rawSplit = body?.splitBreakdown;
+        if (!rawSplit || typeof rawSplit !== "object") {
+          if (moneyCollected > 0) {
+            return {
+              error: "Split payment breakdown (cash, upi, card) is required.",
+              status: 400 as const,
+            };
+          }
+          splitBreakdown = { cash: 0, upi: 0, card: 0 };
+        } else {
+          const rawCash = Number(rawSplit.cash ?? 0);
+          const rawUpi = Number(rawSplit.upi ?? 0);
+          const rawCard = Number(rawSplit.card ?? 0);
+          if (
+            !Number.isFinite(rawCash) ||
+            rawCash < 0 ||
+            !Number.isFinite(rawUpi) ||
+            rawUpi < 0 ||
+            !Number.isFinite(rawCard) ||
+            rawCard < 0
+          ) {
+            return {
+              error: "Split payment amounts (cash, upi, card) must be non-negative finite numbers.",
+              status: 400 as const,
+            };
+          }
+          const cash = round2(Math.max(0, rawCash));
+          const upi = round2(Math.max(0, rawUpi));
+          const card = round2(Math.max(0, rawCard));
+          const splitSum = round2(cash + upi + card);
+          if (Math.abs(splitSum - moneyCollected) > 0.05) {
+            return {
+              error: `Split breakdown total (${splitSum}) must match collected amount (${moneyCollected}).`,
+              status: 400 as const,
+            };
+          }
+          splitBreakdown = { cash, upi, card };
+        }
+      }
+
+      const stockCheck = validateAndDecrementCatalogStock(db.products, resolvedItems);
+      if (!stockCheck.ok) {
+        return { error: stockCheck.error, status: 409 as const };
+      }
 
       const ts = nowISO();
       const maxInvNum = db.posSales.reduce((max, s) => {
@@ -295,8 +461,6 @@ export async function POST(req: Request) {
         customerId = customer.id;
       }
 
-      const cashTendered =
-        body?.cashTendered !== undefined ? Number(body.cashTendered) : undefined;
       const changeDue =
         paymentMethod === "Cash" && cashTendered !== undefined
           ? Math.max(0, round2(cashTendered - moneyCollected))
@@ -323,7 +487,7 @@ export async function POST(req: Request) {
         total: finalTotal,
         moneyCollected,
         paymentMethod,
-        splitBreakdown: body?.splitBreakdown,
+        splitBreakdown,
         cashTendered,
         changeDue,
         status: "completed",

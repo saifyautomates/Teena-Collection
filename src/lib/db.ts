@@ -1,4 +1,5 @@
 import fs from "node:fs/promises";
+import os from "node:os";
 import path from "node:path";
 import crypto from "node:crypto";
 import { NextResponse } from "next/server";
@@ -7,10 +8,54 @@ import type {
   OrderItem,
   Product,
   StoreDatabase,
+  StoreSettings,
   UserSession,
 } from "./types";
 import { createSeedDatabase } from "./seed-data";
 import { nowISO } from "./date-utils";
+import {
+  ensureBootstrapAdmins,
+  findAdminByIdentifier,
+  getAdminDisplayIdentifier,
+  getRequestCookieOptions,
+  hashPassword,
+  isHttpsRequest,
+  isValidEmail,
+  normalizePhone,
+  phoneDigits,
+  verifyPassword,
+} from "./auth-utils";
+import {
+  getGoogleAuthMode,
+  hasGoogleCredentials,
+  resolveStorageDriver,
+  type GoogleAuthMode,
+  type StorageDriver,
+} from "./google-auth";
+import {
+  clearDriveResourcesCache,
+  ensureDriveResources,
+  type DriveResources,
+} from "./google-drive";
+import {
+  ensureSheetsInitialized,
+  loadDatabaseFromSheets,
+  writeDatabaseChangesToSheets,
+  type SheetTabName,
+} from "./google-sheets-db";
+
+export {
+  ensureBootstrapAdmins,
+  findAdminByIdentifier,
+  getAdminDisplayIdentifier,
+  getRequestCookieOptions,
+  hashPassword,
+  isHttpsRequest,
+  isValidEmail,
+  normalizePhone,
+  phoneDigits,
+  verifyPassword,
+};
 
 export const DB_DIR = path.join(process.cwd(), "data");
 export const DB_FILE_PATH = path.join(DB_DIR, "store-db.json");
@@ -19,23 +64,101 @@ export const DB_TMP_PATH = path.join(DB_DIR, "store-db.json.tmp");
 export const ADMIN_SESSION_COOKIE = "teena_admin_session";
 export const ADMIN_LOGGED_OUT_COOKIE = "teena_admin_logged_out";
 
+const SESSION_IDLE_TTL_MS = 24 * 60 * 60 * 1000; // 24h idle timeout
+const SESSION_ABSOLUTE_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7d absolute lifetime
+const LEGACY_DEMO_SESSION_ID = "sess-demo-teena";
+const DEFAULT_SHEETS_CACHE_TTL_MS = 15_000;
+const PRE_MUTATION_FRESHNESS_MS = 5_000;
+
 interface GlobalStoreState {
   db: StoreDatabase | null;
+  loadedAtMs: number;
+  lastSyncedAt: string | null;
+  lastRowCounts: Partial<Record<SheetTabName, number>>;
+  initPromise: Promise<DriveResources> | null;
+  driveResources: DriveResources | null;
+  inflightLoad: Promise<StoreDatabase> | null;
   writeQueue: Promise<unknown>;
+  driverKey: string;
 }
 
 const globalForStore = globalThis as typeof globalThis & {
   __teenaStoreState?: GlobalStoreState;
 };
 
-function getStoreState(): GlobalStoreState {
+function getDataDir(): string {
+  const explicit = process.env.TEENA_DATA_DIR?.trim();
+  if (explicit) return explicit;
+  if (process.env.VERCEL === "1") {
+    return path.join(os.tmpdir(), "teena-data");
+  }
+  return DB_DIR;
+}
+
+function getDbFilePath(): string {
+  return path.join(getDataDir(), "store-db.json");
+}
+
+function getSheetsCacheTtlMs(): number {
+  const raw = process.env.GOOGLE_SHEETS_CACHE_TTL_MS?.trim();
+  if (!raw) return DEFAULT_SHEETS_CACHE_TTL_MS;
+  const parsed = Number.parseInt(raw, 10);
+  return Number.isFinite(parsed) && parsed >= 0 ? parsed : DEFAULT_SHEETS_CACHE_TTL_MS;
+}
+
+function computeDriverKey(driver: StorageDriver): string {
+  if (driver === "json") {
+    return `json:${getDbFilePath()}`;
+  }
+  const folder =
+    process.env.GOOGLE_DRIVE_FOLDER_ID?.trim() ||
+    process.env.GOOGLE_DRIVE_FOLDER_NAME?.trim() ||
+    "teena collection";
+  const sheet = process.env.GOOGLE_SPREADSHEET_ID?.trim() || "";
+  return `google:${getGoogleAuthMode()}:${folder}:${sheet}`;
+}
+
+function getStoreState(driver?: StorageDriver): GlobalStoreState {
   if (!globalForStore.__teenaStoreState) {
     globalForStore.__teenaStoreState = {
       db: null,
+      loadedAtMs: 0,
+      lastSyncedAt: null,
+      lastRowCounts: {},
+      initPromise: null,
+      driveResources: null,
+      inflightLoad: null,
       writeQueue: Promise.resolve(),
+      driverKey: "",
     };
   }
-  return globalForStore.__teenaStoreState;
+  const state = globalForStore.__teenaStoreState;
+  if (driver) {
+    const nextKey = computeDriverKey(driver);
+    if (state.driverKey && state.driverKey !== nextKey) {
+      state.db = null;
+      state.loadedAtMs = 0;
+      state.lastSyncedAt = null;
+      state.lastRowCounts = {};
+      state.initPromise = null;
+      state.driveResources = null;
+      state.inflightLoad = null;
+    }
+    state.driverKey = nextKey;
+  }
+  return state;
+}
+
+export function clearInMemoryStoreCache(): void {
+  const state = getStoreState();
+  state.db = null;
+  state.loadedAtMs = 0;
+  state.lastSyncedAt = null;
+  state.lastRowCounts = {};
+  state.initPromise = null;
+  state.driveResources = null;
+  state.inflightLoad = null;
+  clearDriveResourcesCache();
 }
 
 const TRANSIENT_RENAME_ERRORS = new Set(["EPERM", "EBUSY", "EACCES"]);
@@ -45,10 +168,12 @@ function sleep(ms: number): Promise<void> {
 }
 
 async function writeDbAtomic(db: StoreDatabase): Promise<void> {
-  await fs.mkdir(DB_DIR, { recursive: true });
+  const dataDir = getDataDir();
+  const dbFilePath = getDbFilePath();
+  await fs.mkdir(dataDir, { recursive: true });
   const payload = JSON.stringify(db, null, 2);
   const tmpPath = path.join(
-    DB_DIR,
+    dataDir,
     `store-db.json.${process.pid}.${crypto.randomUUID()}.tmp`,
   );
 
@@ -57,7 +182,7 @@ async function writeDbAtomic(db: StoreDatabase): Promise<void> {
     const maxAttempts = 5;
     for (let attempt = 1; attempt <= maxAttempts; attempt++) {
       try {
-        await fs.rename(tmpPath, DB_FILE_PATH);
+        await fs.rename(tmpPath, dbFilePath);
         return;
       } catch (err) {
         const code = (err as NodeJS.ErrnoException)?.code || "";
@@ -72,12 +197,64 @@ async function writeDbAtomic(db: StoreDatabase): Promise<void> {
   }
 }
 
-async function loadOrSeedDb(): Promise<StoreDatabase> {
-  const state = getStoreState();
+export function isDemoBootstrapEnabled(): boolean {
+  return process.env.NODE_ENV !== "production" && process.env.ENABLE_DEMO_AUTH === "true";
+}
+
+export function generateSessionToken(): string {
+  return crypto.randomBytes(32).toString("hex");
+}
+
+function normalizeLoadedDb(db: StoreDatabase): void {
+  if (!Array.isArray(db.sessions)) {
+    db.sessions = [];
+  }
+  db.sessions = db.sessions.filter((s) => s.id !== LEGACY_DEMO_SESSION_ID);
+  for (const session of db.sessions) {
+    if (!session.publicId) {
+      session.publicId = generateId("pubsess");
+    }
+  }
+
+  ensureBootstrapAdmins(db);
+}
+
+async function readInitialJsonIfValid(): Promise<StoreDatabase | null> {
+  const candidatePaths = Array.from(new Set([getDbFilePath(), DB_FILE_PATH]));
+  for (const filePath of candidatePaths) {
+    try {
+      const raw = await fs.readFile(filePath, "utf8");
+      const parsed = JSON.parse(raw) as StoreDatabase;
+      if (
+        parsed &&
+        Array.isArray(parsed.products) &&
+        Array.isArray(parsed.categories) &&
+        parsed.settings
+      ) {
+        normalizeLoadedDb(parsed);
+        return parsed;
+      }
+    } catch {
+      // Missing or invalid JSON candidate
+    }
+  }
+  return null;
+}
+
+async function loadInitialDbForMigration(): Promise<StoreDatabase> {
+  const existing = await readInitialJsonIfValid();
+  if (existing) return existing;
+  const seeded = createSeedDatabase();
+  normalizeLoadedDb(seeded);
+  return seeded;
+}
+
+async function loadOrSeedJsonDb(): Promise<StoreDatabase> {
+  const state = getStoreState("json");
   if (state.db) return state.db;
 
   try {
-    const raw = await fs.readFile(DB_FILE_PATH, "utf8");
+    const raw = await fs.readFile(getDbFilePath(), "utf8");
     const parsed = JSON.parse(raw) as StoreDatabase;
     if (
       parsed &&
@@ -85,32 +262,161 @@ async function loadOrSeedDb(): Promise<StoreDatabase> {
       Array.isArray(parsed.categories) &&
       parsed.settings
     ) {
+      normalizeLoadedDb(parsed);
       state.db = parsed;
+      state.loadedAtMs = Date.now();
+      state.lastSyncedAt = nowISO();
       return state.db;
     }
   } catch {
     // Missing or corrupted file -> self-heal from seed
   }
 
-  const seeded = createSeedDatabase();
+  const initial = await readInitialJsonIfValid();
+  const seeded = initial ?? createSeedDatabase();
+  normalizeLoadedDb(seeded);
   state.db = seeded;
+  state.loadedAtMs = Date.now();
+  state.lastSyncedAt = nowISO();
   await writeDbAtomic(seeded);
   return seeded;
 }
 
+async function ensureGoogleInitialized(): Promise<DriveResources> {
+  const state = getStoreState("google");
+  if (state.driveResources && state.initPromise) {
+    return state.driveResources;
+  }
+
+  if (!state.initPromise) {
+    state.initPromise = (async () => {
+      const resources = await ensureDriveResources();
+      const { db, rowCounts } = await ensureSheetsInitialized(
+        resources.spreadsheetId,
+        loadInitialDbForMigration,
+      );
+      normalizeLoadedDb(db);
+      state.driveResources = resources;
+      state.db = db;
+      state.lastRowCounts = rowCounts;
+      state.loadedAtMs = Date.now();
+      state.lastSyncedAt = nowISO();
+      return resources;
+    })().catch((err) => {
+      state.initPromise = null;
+      state.driveResources = null;
+      throw err;
+    });
+  }
+
+  return state.initPromise;
+}
+
+async function loadGoogleDb(options: { forceRefresh?: boolean } = {}): Promise<StoreDatabase> {
+  const state = getStoreState("google");
+  const ttlMs = getSheetsCacheTtlMs();
+
+  if (
+    !options.forceRefresh &&
+    state.db &&
+    Date.now() - state.loadedAtMs < ttlMs
+  ) {
+    return state.db;
+  }
+
+  if (!state.inflightLoad) {
+    state.inflightLoad = (async () => {
+      const hadInitializedDb = Boolean(state.initPromise && state.db);
+      const resources = await ensureGoogleInitialized();
+
+      if (
+        !options.forceRefresh &&
+        !hadInitializedDb &&
+        state.db &&
+        Date.now() - state.loadedAtMs < Math.max(1000, ttlMs)
+      ) {
+        return state.db;
+      }
+
+      if (
+        !options.forceRefresh &&
+        state.db &&
+        Date.now() - state.loadedAtMs < ttlMs
+      ) {
+        return state.db;
+      }
+
+      const { db, rowCounts } = await loadDatabaseFromSheets(
+        resources.spreadsheetId,
+      );
+      normalizeLoadedDb(db);
+      state.db = db;
+      state.lastRowCounts = rowCounts;
+      state.loadedAtMs = Date.now();
+      state.lastSyncedAt = nowISO();
+      return db;
+    })().finally(() => {
+      state.inflightLoad = null;
+    });
+  }
+
+  return state.inflightLoad;
+}
+
 export async function readDb(): Promise<StoreDatabase> {
-  const state = getStoreState();
+  const driver = resolveStorageDriver();
+  const state = getStoreState(driver);
   await state.writeQueue.catch(() => undefined);
-  return loadOrSeedDb();
+
+  if (driver === "google") {
+    return loadGoogleDb();
+  }
+  return loadOrSeedJsonDb();
 }
 
 export async function withDbWrite<T>(
   mutator: (db: StoreDatabase) => T | Promise<T>,
 ): Promise<T> {
-  const state = getStoreState();
+  const driver = resolveStorageDriver();
+  const state = getStoreState(driver);
 
   const run = async (): Promise<T> => {
-    const current = await loadOrSeedDb();
+    if (driver === "google") {
+      const resources = await ensureGoogleInitialized();
+      if (!state.db || Date.now() - state.loadedAtMs > PRE_MUTATION_FRESHNESS_MS) {
+        const fresh = await loadDatabaseFromSheets(resources.spreadsheetId);
+        normalizeLoadedDb(fresh.db);
+        state.db = fresh.db;
+        state.lastRowCounts = fresh.rowCounts;
+        state.loadedAtMs = Date.now();
+        state.lastSyncedAt = nowISO();
+      }
+
+      const before = state.db;
+      const snapshot = structuredClone(before);
+      const result = await mutator(snapshot);
+      const isAborted =
+        result !== null &&
+        typeof result === "object" &&
+        "error" in result &&
+        Boolean((result as { error?: unknown }).error);
+
+      if (!isAborted) {
+        const { updatedRowCounts } = await writeDatabaseChangesToSheets(
+          resources.spreadsheetId,
+          before,
+          snapshot,
+          state.lastRowCounts,
+        );
+        state.db = snapshot;
+        state.lastRowCounts = updatedRowCounts;
+        state.loadedAtMs = Date.now();
+        state.lastSyncedAt = nowISO();
+      }
+      return result;
+    }
+
+    const current = await loadOrSeedJsonDb();
     const snapshot = structuredClone(current);
     const result = await mutator(snapshot);
     const isAborted =
@@ -121,6 +427,8 @@ export async function withDbWrite<T>(
     if (!isAborted) {
       await writeDbAtomic(snapshot);
       state.db = snapshot;
+      state.loadedAtMs = Date.now();
+      state.lastSyncedAt = nowISO();
     }
     return result;
   };
@@ -139,12 +447,87 @@ export async function resetDb(preserveSessionId?: string | null): Promise<StoreD
       ? db.sessions.find((s) => s.id === preserveSessionId && s.role === "admin")
       : undefined;
     const seeded = createSeedDatabase();
+    normalizeLoadedDb(seeded);
     if (preservedSession && !seeded.sessions.some((s) => s.id === preservedSession.id)) {
       seeded.sessions.unshift(preservedSession);
     }
     Object.assign(db, seeded);
     return db;
   });
+}
+
+export interface StorageStatusInfo {
+  driver: StorageDriver;
+  authMode: GoogleAuthMode;
+  configured: boolean;
+  folderId: string | null;
+  folderName: string | null;
+  imagesFolderId: string | null;
+  spreadsheetId: string | null;
+  spreadsheetName: string | null;
+  cacheTtlMs: number;
+  cacheAgeMs: number | null;
+  lastSyncedAt: string | null;
+}
+
+export async function getStorageStatus(options: {
+  ensureResources?: boolean;
+} = {}): Promise<StorageStatusInfo> {
+  const driver = resolveStorageDriver();
+  const authMode = getGoogleAuthMode();
+  const state = getStoreState(driver);
+  const cacheTtlMs = getSheetsCacheTtlMs();
+
+  if (driver === "google" && options.ensureResources) {
+    await ensureGoogleInitialized();
+  }
+
+  const cacheAgeMs =
+    state.loadedAtMs > 0 ? Math.max(0, Date.now() - state.loadedAtMs) : null;
+
+  return {
+    driver,
+    authMode,
+    configured: hasGoogleCredentials(),
+    folderId:
+      state.driveResources?.folderId ||
+      process.env.GOOGLE_DRIVE_FOLDER_ID?.trim() ||
+      null,
+    folderName:
+      state.driveResources?.folderName ||
+      process.env.GOOGLE_DRIVE_FOLDER_NAME?.trim() ||
+      (driver === "google" ? "teena collection" : null),
+    imagesFolderId:
+      state.driveResources?.imagesFolderId ||
+      process.env.GOOGLE_IMAGES_FOLDER_ID?.trim() ||
+      null,
+    spreadsheetId:
+      state.driveResources?.spreadsheetId ||
+      process.env.GOOGLE_SPREADSHEET_ID?.trim() ||
+      null,
+    spreadsheetName:
+      state.driveResources?.spreadsheetName ||
+      (driver === "google" ? "Teena Collection Database" : null),
+    cacheTtlMs,
+    cacheAgeMs,
+    lastSyncedAt: state.lastSyncedAt,
+  };
+}
+
+export async function forceRefreshStorageCache(): Promise<StorageStatusInfo> {
+  const driver = resolveStorageDriver();
+  const state = getStoreState(driver);
+  await state.writeQueue.catch(() => undefined);
+
+  if (driver === "google") {
+    await loadGoogleDb({ forceRefresh: true });
+    return getStorageStatus({ ensureResources: true });
+  }
+
+  state.db = null;
+  state.loadedAtMs = 0;
+  await loadOrSeedJsonDb();
+  return getStorageStatus();
 }
 
 // ---------------------------------------------------------------------------
@@ -216,11 +599,181 @@ export function detectDeviceMetadata(req: Request): {
   return { deviceType, browser, os, ip };
 }
 
+export function getAdminCookieOptions(maxAge: number, req?: Request) {
+  if (req) {
+    return getRequestCookieOptions(req, maxAge);
+  }
+  return {
+    httpOnly: true,
+    sameSite: "lax" as const,
+    secure: process.env.COOKIE_SECURE?.trim().toLowerCase() === "true",
+    path: "/",
+    maxAge,
+  };
+}
+
+export function assertSameOrigin(req: Request): NextResponse | null {
+  const method = req.method.toUpperCase();
+  if (method === "GET" || method === "HEAD" || method === "OPTIONS") {
+    return null;
+  }
+
+  const originHeader = req.headers.get("origin");
+  if (!originHeader) {
+    return null;
+  }
+
+  if (originHeader === "null") {
+    return NextResponse.json(
+      { ok: false, error: "Forbidden: Cross-origin request rejected." },
+      { status: 403 },
+    );
+  }
+
+  let originUrl: URL;
+  try {
+    originUrl = new URL(originHeader);
+  } catch {
+    return NextResponse.json(
+      { ok: false, error: "Forbidden: Invalid request origin." },
+      { status: 403 },
+    );
+  }
+
+  const allowedOrigins = new Set<string>();
+  try {
+    allowedOrigins.add(new URL(req.url).origin);
+  } catch {
+    // ignore malformed req.url
+  }
+
+  const siteUrl = process.env.NEXT_PUBLIC_SITE_URL?.trim();
+  if (siteUrl) {
+    try {
+      allowedOrigins.add(new URL(siteUrl.replace(/\/+$/, "")).origin);
+    } catch {
+      // ignore malformed NEXT_PUBLIC_SITE_URL
+    }
+  }
+
+  const hostHeader =
+    req.headers.get("x-forwarded-host")?.split(",")[0]?.trim() ||
+    req.headers.get("host")?.trim();
+
+  if (allowedOrigins.has(originUrl.origin)) {
+    return null;
+  }
+  if (hostHeader && originUrl.host.toLowerCase() === hostHeader.toLowerCase()) {
+    return null;
+  }
+
+  return NextResponse.json(
+    { ok: false, error: "Forbidden: Cross-origin request rejected." },
+    { status: 403 },
+  );
+}
+
+export function isSessionExpired(session: UserSession, nowMs = Date.now()): boolean {
+  if (session.expiresAt) {
+    const expMs = Date.parse(session.expiresAt);
+    if (Number.isNaN(expMs) || expMs <= nowMs) return true;
+  }
+  const lastMs = Date.parse(session.lastActiveAt);
+  if (Number.isNaN(lastMs) || nowMs - lastMs > SESSION_IDLE_TTL_MS) {
+    return true;
+  }
+  return false;
+}
+
+export function createAdminSession(
+  admin: AdminUser,
+  meta: ReturnType<typeof detectDeviceMetadata>,
+): UserSession {
+  const now = Date.now();
+  return {
+    id: generateSessionToken(),
+    publicId: generateId("pubsess"),
+    userId: admin.id,
+    userName: admin.name,
+    userEmail: getAdminDisplayIdentifier(admin),
+    role: "admin",
+    deviceType: meta.deviceType,
+    browser: meta.browser,
+    os: meta.os,
+    ip: meta.ip,
+    location: "Jaipur, Rajasthan, IN",
+    isCurrentDevice: false,
+    lastActiveAt: new Date(now).toISOString(),
+    expiresAt: new Date(now + SESSION_ABSOLUTE_TTL_MS).toISOString(),
+  };
+}
+
+export function maskSecretValue(secret: string): string {
+  const trimmed = String(secret || "").trim();
+  if (!trimmed) return "";
+  if (trimmed.startsWith("••••")) return trimmed;
+  const last4 = trimmed.length > 4 ? trimmed.slice(-4) : trimmed;
+  return `••••••••${last4}`;
+}
+
+export function isMaskedSecretSentinel(value: unknown): boolean {
+  return typeof value === "string" && value.trim().startsWith("••••");
+}
+
+export function sanitizeSettingsForClient(settings: StoreSettings): StoreSettings {
+  return {
+    ...settings,
+    razorpayKeySecret: maskSecretValue(settings.razorpayKeySecret),
+    razorpayWebhookSecret: maskSecretValue(settings.razorpayWebhookSecret),
+  };
+}
+
+export function sanitizeAdminForClient(admin: AdminUser): AdminUser {
+  const { passwordHash: _passwordHash, ...safe } = admin;
+  void _passwordHash;
+  return safe;
+}
+
+export function sanitizeSessionForClient(
+  session: UserSession,
+  currentSessionInternalId?: string | null,
+): UserSession {
+  const publicId = session.publicId || session.id;
+  return {
+    ...session,
+    id: publicId,
+    publicId,
+    isCurrentDevice: Boolean(
+      currentSessionInternalId && session.id === currentSessionInternalId,
+    ),
+  };
+}
+
+export function sanitizeDbForAdminClient(
+  db: StoreDatabase,
+  currentSessionInternalId?: string | null,
+): StoreDatabase {
+  const nowMs = Date.now();
+  return {
+    ...db,
+    settings: sanitizeSettingsForClient(db.settings),
+    admins: db.admins.map(sanitizeAdminForClient),
+    sessions: db.sessions
+      .filter((s) => s.role !== "admin" || !isSessionExpired(s, nowMs))
+      .map((s) => sanitizeSessionForClient(s, currentSessionInternalId)),
+  };
+}
+
 export type AdminAuthResult =
   | { ok: true; session: UserSession; admin: AdminUser }
   | { ok: false; response: NextResponse };
 
 export async function requireAdminAuth(req: Request): Promise<AdminAuthResult> {
+  const originError = assertSameOrigin(req);
+  if (originError) {
+    return { ok: false, response: originError };
+  }
+
   if (isLoggedOutCookieSet(req)) {
     return {
       ok: false,
@@ -232,7 +785,7 @@ export async function requireAdminAuth(req: Request): Promise<AdminAuthResult> {
   }
 
   const sessionId = getSessionIdFromRequest(req);
-  if (!sessionId) {
+  if (!sessionId || sessionId === LEGACY_DEMO_SESSION_ID) {
     return {
       ok: false,
       response: NextResponse.json(
@@ -256,6 +809,22 @@ export async function requireAdminAuth(req: Request): Promise<AdminAuthResult> {
     };
   }
 
+  const nowMs = Date.now();
+  if (isSessionExpired(session, nowMs)) {
+    await withDbWrite((writableDb) => {
+      writableDb.sessions = writableDb.sessions.filter(
+        (s) => s.role !== "admin" || !isSessionExpired(s, nowMs),
+      );
+    }).catch(() => undefined);
+    return {
+      ok: false,
+      response: NextResponse.json(
+        { ok: false, error: "Unauthorized: Admin session expired or revoked." },
+        { status: 401 },
+      ),
+    };
+  }
+
   const admin = db.admins.find(
     (a) => a.id === session.userId && a.status === "active",
   );
@@ -269,16 +838,44 @@ export async function requireAdminAuth(req: Request): Promise<AdminAuthResult> {
     };
   }
 
+  // Quota protection: update lastActiveAt in memory only (never trigger a Sheets write on GET)
+  const lastMs = Date.parse(session.lastActiveAt);
+  if (Number.isNaN(lastMs) || nowMs - lastMs > 60_000) {
+    session.lastActiveAt = nowISO();
+  }
+
   return { ok: true, session, admin };
+}
+
+export async function requireSuperAdmin(req: Request): Promise<AdminAuthResult> {
+  const auth = await requireAdminAuth(req);
+  if (!auth.ok) return auth;
+
+  if (auth.admin.role !== "super_admin") {
+    return {
+      ok: false,
+      response: NextResponse.json(
+        { ok: false, error: "Forbidden: Super Admin permission required." },
+        { status: 403 },
+      ),
+    };
+  }
+
+  return auth;
 }
 
 export async function establishDemoSession(req: Request): Promise<{
   authenticated: boolean;
+  disabled?: boolean;
   loggedOut?: boolean;
   session?: UserSession;
   admin?: AdminUser;
   cookieValue?: string;
 }> {
+  if (!isDemoBootstrapEnabled()) {
+    return { authenticated: false, disabled: true };
+  }
+
   if (isLoggedOutCookieSet(req)) {
     return { authenticated: false, loggedOut: true };
   }
@@ -287,7 +884,14 @@ export async function establishDemoSession(req: Request): Promise<{
   const meta = detectDeviceMetadata(req);
 
   return withDbWrite((db) => {
-    if (existingCookie) {
+    const nowMs = Date.now();
+    db.sessions = db.sessions.filter(
+      (s) =>
+        s.id !== LEGACY_DEMO_SESSION_ID &&
+        (s.role !== "admin" || !isSessionExpired(s, nowMs)),
+    );
+
+    if (existingCookie && existingCookie !== LEGACY_DEMO_SESSION_ID) {
       const existingSess = db.sessions.find(
         (s) => s.id === existingCookie && s.role === "admin",
       );
@@ -298,6 +902,9 @@ export async function establishDemoSession(req: Request): Promise<{
         : undefined;
       if (existingSess && existingAdmin) {
         existingSess.lastActiveAt = nowISO();
+        existingSess.expiresAt = new Date(
+          nowMs + SESSION_ABSOLUTE_TTL_MS,
+        ).toISOString();
         return {
           authenticated: true,
           session: existingSess,
@@ -315,30 +922,8 @@ export async function establishDemoSession(req: Request): Promise<{
       return { authenticated: false };
     }
 
-    let demoSess = db.sessions.find(
-      (s) => s.id === "sess-demo-teena" && s.userId === defaultAdmin.id,
-    );
-    if (!demoSess) {
-      demoSess = {
-        id: "sess-demo-teena",
-        userId: defaultAdmin.id,
-        userName: defaultAdmin.name,
-        userEmail: defaultAdmin.email,
-        role: "admin",
-        deviceType: meta.deviceType,
-        browser: meta.browser,
-        os: meta.os,
-        ip: meta.ip,
-        location: "Jaipur, Rajasthan, IN",
-        isCurrentDevice: true,
-        lastActiveAt: nowISO(),
-      };
-      db.sessions.unshift(demoSess);
-    } else {
-      demoSess.lastActiveAt = nowISO();
-      demoSess.browser = meta.browser;
-      demoSess.os = meta.os;
-    }
+    const demoSess = createAdminSession(defaultAdmin, meta);
+    db.sessions.unshift(demoSess);
 
     return {
       authenticated: true,
@@ -365,21 +950,6 @@ export function generateId(prefix: string): string {
   return `${prefix}-${crypto.randomUUID().slice(0, 8)}`;
 }
 
-export function normalizePhone(phone: string): string {
-  const digits = String(phone || "").replace(/\D/g, "");
-  if (digits.length === 10) return `+91 ${digits.slice(0, 5)} ${digits.slice(5)}`;
-  if (digits.length === 12 && digits.startsWith("91")) {
-    const local = digits.slice(2);
-    return `+91 ${local.slice(0, 5)} ${local.slice(5)}`;
-  }
-  return String(phone || "").trim();
-}
-
-export function phoneDigits(phone: string): string {
-  const digits = String(phone || "").replace(/\D/g, "");
-  return digits.length >= 10 ? digits.slice(-10) : digits;
-}
-
 export function syncProductStockFromVariants(product: Product): void {
   if (Array.isArray(product.variants) && product.variants.length > 0) {
     product.stock = product.variants.reduce(
@@ -401,12 +971,21 @@ export function validateAndDecrementCatalogStock(
 
   for (const item of items) {
     if (item.isCustom) continue; // Custom POS items bypass catalog stock checks
-    const qty = Math.max(1, Math.floor(item.quantity || 1));
+    if (!Number.isFinite(item.quantity) || item.quantity <= 0) {
+      return { ok: false, error: `Invalid quantity for "${item.name}".` };
+    }
+    const qty = Math.floor(item.quantity);
+    if (qty <= 0) {
+      return { ok: false, error: `Invalid quantity for "${item.name}".` };
+    }
     const prod = products.find((p) => p.id === item.productId);
     if (!prod) {
       return { ok: false, error: `Product "${item.name}" not found in catalog.` };
     }
-    if (item.variantId && prod.variants.length > 0) {
+    if (item.variantId) {
+      if (prod.variants.length === 0) {
+        return { ok: false, error: `Variant for "${item.name}" not found.` };
+      }
       const variant = prod.variants.find((v) => v.id === item.variantId);
       if (!variant) {
         return { ok: false, error: `Variant for "${item.name}" not found.` };
@@ -420,6 +999,11 @@ export function validateAndDecrementCatalogStock(
         };
       }
       requiredByVariant.set(key, nextNeed);
+    } else if (prod.variants.length > 0) {
+      return {
+        ok: false,
+        error: `Please select a size/color variant for "${prod.name}".`,
+      };
     } else {
       const nextNeed = (requiredByProduct.get(prod.id) || 0) + qty;
       if (prod.stock < nextNeed) {
@@ -435,7 +1019,7 @@ export function validateAndDecrementCatalogStock(
   // Apply decrements
   for (const item of items) {
     if (item.isCustom) continue;
-    const qty = Math.max(1, Math.floor(item.quantity || 1));
+    const qty = Math.floor(item.quantity);
     const prod = products.find((p) => p.id === item.productId);
     if (!prod) continue;
     if (item.variantId && prod.variants.length > 0) {

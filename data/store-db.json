@@ -1951,13 +1951,24 @@
   },
   "admins": [
     {
+      "id": "adm-jack",
+      "name": "Jack (Owner)",
+      "email": "jackxparrowww@gmail.com",
+      "phone": "",
+      "role": "super_admin",
+      "status": "active",
+      "passwordHash": "scrypt:5020fa96427da7783cad6965f46ab173:b0d248fecb79e8212318c7bdaabddc0da8dac21969c424bd7791885b8bbbedadc5b51224493554bdd8a37b68654bbf8fafe043682bfbe38eae47227cff8ae194",
+      "createdAt": "2026-12-09T10:45:37.649Z"
+    },
+    {
       "id": "admin-teena",
       "name": "Teena",
       "email": "teena@teenacollection.com",
       "phone": "+91 98765 43210",
       "role": "super_admin",
       "status": "active",
-      "createdAt": "2026-10-04T16:07:04.984Z"
+      "createdAt": "2026-10-04T16:07:04.984Z",
+      "passwordHash": "scrypt:25ea601199e56bc47b8edf3ab88d729d:2068894472d567547274b0c3717d87dc95da93c60fffef595386ae100e14f6a586e29b2dceb1bdeb96c88f0d644f65d949dcd1e241045ac165a1c5d29c590dbb"
     },
     {
       "id": "admin-riya",
@@ -1966,7 +1977,8 @@
       "phone": "+91 98291 11223",
       "role": "admin",
       "status": "active",
-      "createdAt": "2026-11-03T16:07:04.984Z"
+      "createdAt": "2026-11-03T16:07:04.984Z",
+      "passwordHash": "scrypt:30b39bb6bf7c8f674ad11e8f7c536a96:deb8e179b92a233a05132b6fbac615204b09e6f9fc32a2870bcec1b201a73354892053346daf5b1944bf65203a2371bd191abd37d30aae578cb0fcc383025ba9"
     }
   ],
   "sessions": [
@@ -1982,7 +1994,7 @@
       "ip": "127.0.0.1",
       "location": "Jaipur, Rajasthan, IN",
       "isCurrentDevice": true,
-      "lastActiveAt": "2026-12-03T20:36:06.768Z"
+      "lastActiveAt": "2026-12-09T09:13:57.742Z"
     },
     {
       "id": "sess-cust-1",
@@ -2059,6 +2071,51 @@
     }
   ],
   "visitors": [
+    {
+      "id": "vis-fc5c3a60",
+      "path": "/policies/shipping",
+      "device": "Desktop",
+      "referrer": "Direct",
+      "city": "Jaipur",
+      "durationSec": 45,
+      "createdAt": "2026-12-09T10:24:01.949Z"
+    },
+    {
+      "id": "vis-28e6aaa2",
+      "path": "/product/zardozi-velvet-potli",
+      "device": "Desktop",
+      "referrer": "Direct",
+      "city": "Jaipur",
+      "durationSec": 45,
+      "createdAt": "2026-12-09T10:04:40.807Z"
+    },
+    {
+      "id": "vis-4838f0ef",
+      "path": "/policies/shipping",
+      "device": "Desktop",
+      "referrer": "Direct",
+      "city": "Jaipur",
+      "durationSec": 45,
+      "createdAt": "2026-12-09T09:50:50.452Z"
+    },
+    {
+      "id": "vis-9678ea27",
+      "path": "/",
+      "device": "Desktop",
+      "referrer": "Direct",
+      "city": "Jaipur",
+      "durationSec": 45,
+      "createdAt": "2026-12-09T09:50:37.059Z"
+    },
+    {
+      "id": "vis-54f2011a",
+      "path": "/",
+      "device": "Desktop",
+      "referrer": "Direct",
+      "city": "Jaipur",
+      "durationSec": 45,
+      "createdAt": "2026-12-09T09:03:03.455Z"
+    },
     {
       "id": "vis-353a9416",
       "path": "/",

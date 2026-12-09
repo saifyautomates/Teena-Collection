@@ -37,8 +37,10 @@ export interface AdminStoreContextValue {
   authState: AdminAuthState;
   currentAdmin: AdminUser | null;
   currentSessionId: string | null;
+  demoBootstrapEnabled: boolean;
   refresh: (silent?: boolean) => Promise<void>;
-  login: (emailOrPhone?: string) => Promise<boolean>;
+  login: (emailOrPhone: string, password: string) => Promise<boolean>;
+  demoSignIn: () => Promise<boolean>;
   logout: () => Promise<void>;
   retryBootstrap: () => Promise<void>;
   apiFetch: <T = unknown>(url: string, init?: ApiFetchOptions) => Promise<T>;
@@ -52,6 +54,13 @@ export interface AdminStoreContextValue {
 const SYNC_CHANNEL_NAME = "teena_admin_sync";
 
 const AdminStoreContext = createContext<AdminStoreContextValue | null>(null);
+
+interface SessionCheckPayload {
+  authenticated: boolean;
+  admin: AdminUser | null;
+  session: UserSession | null;
+  demoBootstrapEnabled?: boolean;
+}
 
 interface DemoBootstrapPayload {
   authenticated: boolean;
@@ -75,6 +84,7 @@ export function AdminDataProvider({ children }: { children: React.ReactNode }) {
   const [authState, setAuthState] = useState<AdminAuthState>("checking");
   const [currentAdmin, setCurrentAdmin] = useState<AdminUser | null>(null);
   const [currentSessionId, setCurrentSessionId] = useState<string | null>(null);
+  const [demoBootstrapEnabled, setDemoBootstrapEnabled] = useState(false);
 
   const tabIdRef = useRef<string>("");
   const channelRef = useRef<BroadcastChannel | null>(null);
@@ -167,32 +177,45 @@ export function AdminDataProvider({ children }: { children: React.ReactNode }) {
         cache: "no-store",
         credentials: "same-origin",
       });
-      const json = (await res.json()) as ApiResponse<DemoBootstrapPayload>;
 
-      if (!res.ok || !json.ok) {
-        throw new Error(json.ok ? "Failed to initialize admin session." : json.error);
-      }
-
-      if (!json.data.authenticated) {
+      if (res.status === 403) {
         if (!mountedRef.current) return;
         setAuthState("unauthenticated");
         setCurrentAdmin(null);
         setCurrentSessionId(null);
         setDb(null);
+        setError(null);
+        setLoading(false);
+        return;
+      }
+
+      const json = (await res.json()) as ApiResponse<DemoBootstrapPayload>;
+
+      if (!res.ok || !json.ok || !json.data.authenticated) {
+        if (!mountedRef.current) return;
+        setAuthState("unauthenticated");
+        setCurrentAdmin(null);
+        setCurrentSessionId(null);
+        setDb(null);
+        setError(null);
         setLoading(false);
         return;
       }
 
       if (mountedRef.current) {
         setCurrentAdmin(json.data.admin);
-        setCurrentSessionId(json.data.session?.id ?? null);
+        setCurrentSessionId(
+          json.data.session?.publicId ?? json.data.session?.id ?? null,
+        );
       }
       await fetchBootstrap(true);
-    } catch (err) {
-      const msg = (err as Error).message || "Unable to connect to admin service.";
+    } catch {
       if (mountedRef.current) {
-        setError(msg);
         setAuthState("unauthenticated");
+        setCurrentAdmin(null);
+        setCurrentSessionId(null);
+        setDb(null);
+        setError(null);
         setLoading(false);
       }
     }
@@ -202,25 +225,71 @@ export function AdminDataProvider({ children }: { children: React.ReactNode }) {
     setLoading(true);
     setAuthState("checking");
     setError(null);
-    await performDemoBootstrap();
-  }, [performDemoBootstrap]);
+    try {
+      const res = await fetch("/api/admin/auth/session", {
+        method: "GET",
+        cache: "no-store",
+        credentials: "same-origin",
+      });
+      const json = (await res.json()) as ApiResponse<SessionCheckPayload>;
+      if (!mountedRef.current) return;
+
+      if (!res.ok || !json.ok) {
+        setDemoBootstrapEnabled(false);
+        setAuthState("unauthenticated");
+        setCurrentAdmin(null);
+        setCurrentSessionId(null);
+        setDb(null);
+        setLoading(false);
+        return;
+      }
+
+      const demoEnabled = Boolean(json.data.demoBootstrapEnabled);
+      setDemoBootstrapEnabled(demoEnabled);
+
+      if (json.data.authenticated) {
+        setCurrentAdmin(json.data.admin);
+        setCurrentSessionId(
+          json.data.session?.publicId ?? json.data.session?.id ?? null,
+        );
+        await fetchBootstrap(true);
+        return;
+      }
+
+      if (demoEnabled) {
+        await performDemoBootstrap();
+        return;
+      }
+
+      setAuthState("unauthenticated");
+      setCurrentAdmin(null);
+      setCurrentSessionId(null);
+      setDb(null);
+      setLoading(false);
+    } catch {
+      if (!mountedRef.current) return;
+      setAuthState("unauthenticated");
+      setCurrentAdmin(null);
+      setCurrentSessionId(null);
+      setDb(null);
+      setError(null);
+      setLoading(false);
+    }
+  }, [fetchBootstrap, performDemoBootstrap]);
 
   useEffect(() => {
     let active = true;
-    fetch("/api/admin/auth/demo-bootstrap", {
-      method: "POST",
+    fetch("/api/admin/auth/session", {
+      method: "GET",
       cache: "no-store",
       credentials: "same-origin",
     })
       .then(async (res) => {
-        const json = (await res.json()) as ApiResponse<DemoBootstrapPayload>;
+        const json = (await res.json()) as ApiResponse<SessionCheckPayload>;
         if (!active || !mountedRef.current) return;
 
         if (!res.ok || !json.ok) {
-          throw new Error(json.ok ? "Failed to initialize admin session." : json.error);
-        }
-
-        if (!json.data.authenticated) {
+          setDemoBootstrapEnabled(false);
           setAuthState("unauthenticated");
           setCurrentAdmin(null);
           setCurrentSessionId(null);
@@ -229,22 +298,43 @@ export function AdminDataProvider({ children }: { children: React.ReactNode }) {
           return;
         }
 
-        setCurrentAdmin(json.data.admin);
-        setCurrentSessionId(json.data.session?.id ?? null);
-        await fetchBootstrap(true);
-      })
-      .catch((err) => {
-        if (!active || !mountedRef.current) return;
-        const msg = (err as Error).message || "Unable to connect to admin service.";
-        setError(msg);
+        const demoEnabled = Boolean(json.data.demoBootstrapEnabled);
+        setDemoBootstrapEnabled(demoEnabled);
+
+        if (json.data.authenticated) {
+          setCurrentAdmin(json.data.admin);
+          setCurrentSessionId(
+            json.data.session?.publicId ?? json.data.session?.id ?? null,
+          );
+          await fetchBootstrap(true);
+          return;
+        }
+
+        if (demoEnabled) {
+          await performDemoBootstrap();
+          return;
+        }
+
         setAuthState("unauthenticated");
+        setCurrentAdmin(null);
+        setCurrentSessionId(null);
+        setDb(null);
+        setLoading(false);
+      })
+      .catch(() => {
+        if (!active || !mountedRef.current) return;
+        setAuthState("unauthenticated");
+        setCurrentAdmin(null);
+        setCurrentSessionId(null);
+        setDb(null);
+        setError(null);
         setLoading(false);
       });
 
     return () => {
       active = false;
     };
-  }, [fetchBootstrap]);
+  }, [fetchBootstrap, performDemoBootstrap]);
 
   // Cross-tab sync via BroadcastChannel('teena_admin_sync')
   useEffect(() => {
@@ -279,14 +369,17 @@ export function AdminDataProvider({ children }: { children: React.ReactNode }) {
   );
 
   const login = useCallback(
-    async (emailOrPhone?: string): Promise<boolean> => {
+    async (emailOrPhone: string, password: string): Promise<boolean> => {
       setError(null);
       try {
         const res = await fetch("/api/admin/auth/login", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           credentials: "same-origin",
-          body: JSON.stringify({ emailOrPhone: emailOrPhone?.trim() || "" }),
+          body: JSON.stringify({
+            emailOrPhone: emailOrPhone.trim(),
+            password,
+          }),
         });
         const json = (await res.json()) as ApiResponse<LoginPayload>;
 
@@ -306,7 +399,9 @@ export function AdminDataProvider({ children }: { children: React.ReactNode }) {
         }
 
         setCurrentAdmin(json.data.admin);
-        setCurrentSessionId(json.data.session?.id ?? null);
+        setCurrentSessionId(
+          json.data.session?.publicId ?? json.data.session?.id ?? null,
+        );
         const loaded = await fetchBootstrap(true);
         if (loaded) {
           broadcastChange("login");
@@ -322,6 +417,43 @@ export function AdminDataProvider({ children }: { children: React.ReactNode }) {
     },
     [broadcastChange, fetchBootstrap, toast],
   );
+
+  const demoSignIn = useCallback(async (): Promise<boolean> => {
+    setError(null);
+    try {
+      const res = await fetch("/api/admin/auth/demo-bootstrap", {
+        method: "POST",
+        cache: "no-store",
+        credentials: "same-origin",
+      });
+      const json = (await res.json()) as ApiResponse<DemoBootstrapPayload>;
+      if (!res.ok || !json.ok || !json.data.authenticated || !json.data.admin) {
+        const msg =
+          !json.ok && json.error
+            ? json.error
+            : "Demo sign-in is disabled or unavailable.";
+        setError(msg);
+        toast.error(msg);
+        return false;
+      }
+
+      setCurrentAdmin(json.data.admin);
+      setCurrentSessionId(
+        json.data.session?.publicId ?? json.data.session?.id ?? null,
+      );
+      const loaded = await fetchBootstrap(true);
+      if (loaded) {
+        broadcastChange("login");
+        toast.success(`Signed in as ${json.data.admin.name}`);
+      }
+      return loaded;
+    } catch (err) {
+      const msg = (err as Error).message || "Demo sign-in failed.";
+      setError(msg);
+      toast.error(msg);
+      return false;
+    }
+  }, [broadcastChange, fetchBootstrap, toast]);
 
   const logout = useCallback(async () => {
     try {
@@ -373,21 +505,21 @@ export function AdminDataProvider({ children }: { children: React.ReactNode }) {
         throw new Error(msg);
       }
 
-      if (res.status === 403) {
-        if (mountedRef.current) {
-          setAuthState("unauthorized");
-        }
-        const msg = "You do not have permission for this action.";
-        if (!silent) toast.error(msg);
-        throw new Error(msg);
-      }
-
       const text = await res.text();
       let parsed: ApiResponse<T> | null = null;
       try {
         parsed = text ? (JSON.parse(text) as ApiResponse<T>) : null;
       } catch {
         parsed = null;
+      }
+
+      if (res.status === 403) {
+        const msg =
+          parsed && !parsed.ok && parsed.error
+            ? parsed.error
+            : "You do not have permission for this action.";
+        if (!silent) toast.error(msg);
+        throw new Error(msg);
       }
 
       if (!res.ok || !parsed || !parsed.ok) {
@@ -462,8 +594,10 @@ export function AdminDataProvider({ children }: { children: React.ReactNode }) {
       authState,
       currentAdmin,
       currentSessionId,
+      demoBootstrapEnabled,
       refresh,
       login,
+      demoSignIn,
       logout,
       retryBootstrap: initSession,
       apiFetch,
@@ -481,8 +615,10 @@ export function AdminDataProvider({ children }: { children: React.ReactNode }) {
       authState,
       currentAdmin,
       currentSessionId,
+      demoBootstrapEnabled,
       refresh,
       login,
+      demoSignIn,
       logout,
       initSession,
       apiFetch,

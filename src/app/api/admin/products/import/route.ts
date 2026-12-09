@@ -9,6 +9,7 @@ import {
 } from "@/lib/db";
 import { nowISO, slugify } from "@/lib/date-utils";
 import { resolveGstRateForHsn } from "@/lib/pricing";
+import { isSafeMediaUrl } from "@/lib/url-safety";
 import type { BulkImportMode, BulkImportResult, BulkImportRow, Product, ProductVariant } from "@/lib/types";
 
 export async function POST(req: Request) {
@@ -48,6 +49,28 @@ export async function POST(req: Request) {
           return;
         }
 
+        const rawImageUrl = row.imageUrl !== undefined ? String(row.imageUrl).trim() : "";
+        if (rawImageUrl && !isSafeMediaUrl(rawImageUrl, { allowInlineSvg: true })) {
+          failed.push({
+            row: index + 1,
+            sku,
+            error: "Invalid or unsafe image URL.",
+          });
+          return;
+        }
+
+        const rawGalleryUrls = Array.isArray(row.galleryUrls)
+          ? row.galleryUrls.map((u) => String(u || "").trim()).filter(Boolean)
+          : [];
+        if (rawGalleryUrls.some((u) => !isSafeMediaUrl(u, { allowInlineSvg: true }))) {
+          failed.push({
+            row: index + 1,
+            sku,
+            error: "Invalid or unsafe gallery image URL.",
+          });
+          return;
+        }
+
         const existing = db.products.find((p) => p.sku.toUpperCase() === sku);
 
         if (mode === "new_only" && existing) {
@@ -68,12 +91,161 @@ export async function POST(req: Request) {
               c.id.toLowerCase() === catInput.toLowerCase(),
           ) || db.categories[0];
 
-        const mrp = Math.max(price, Number(row.mrp || price));
+        const mrpRaw =
+          row.mrp !== undefined && row.mrp !== null && String(row.mrp).trim() !== ""
+            ? Number(row.mrp)
+            : price;
+        if (!Number.isFinite(mrpRaw) || mrpRaw < price) {
+          failed.push({
+            row: index + 1,
+            sku,
+            error: "MRP must be a finite number greater than or equal to Selling Price.",
+          });
+          return;
+        }
+        const mrp = mrpRaw;
+
+        if (
+          row.costPrice !== undefined &&
+          row.costPrice !== null &&
+          String(row.costPrice).trim() !== ""
+        ) {
+          const parsedCost = Number(row.costPrice);
+          if (!Number.isFinite(parsedCost) || parsedCost < 0) {
+            failed.push({
+              row: index + 1,
+              sku,
+              error: "Cost price must be a non-negative finite number.",
+            });
+            return;
+          }
+        }
+
         const hsnCode = String(row.hsnCode || "6204").trim();
-        const gstRate =
-          row.gstRate !== undefined && Number.isFinite(Number(row.gstRate))
-            ? Number(row.gstRate)
-            : resolveGstRateForHsn(hsnCode, price);
+        let gstRate: number;
+        if (
+          row.gstRate !== undefined &&
+          row.gstRate !== null &&
+          String(row.gstRate).trim() !== ""
+        ) {
+          gstRate = Number(row.gstRate);
+          if (!Number.isFinite(gstRate) || gstRate < 0 || gstRate > 100) {
+            failed.push({
+              row: index + 1,
+              sku,
+              error: "GST rate must be a finite number between 0 and 100.",
+            });
+            return;
+          }
+        } else {
+          gstRate = resolveGstRateForHsn(hsnCode, price);
+        }
+
+        if (
+          row.deliveryFee !== undefined &&
+          row.deliveryFee !== null &&
+          String(row.deliveryFee).trim() !== ""
+        ) {
+          const parsedFee = Number(row.deliveryFee);
+          if (!Number.isFinite(parsedFee) || parsedFee < 0) {
+            failed.push({
+              row: index + 1,
+              sku,
+              error: "Delivery fee must be a non-negative finite number.",
+            });
+            return;
+          }
+        }
+
+        if (
+          row.lowStockAt !== undefined &&
+          row.lowStockAt !== null &&
+          String(row.lowStockAt).trim() !== ""
+        ) {
+          const parsedLow = Number(row.lowStockAt);
+          if (!Number.isFinite(parsedLow) || parsedLow < 1) {
+            failed.push({
+              row: index + 1,
+              sku,
+              error: "Low stock threshold must be a finite number >= 1.",
+            });
+            return;
+          }
+        }
+
+        if (row.stock !== undefined && row.stock !== null && String(row.stock).trim() !== "") {
+          const parsedStock = Number(row.stock);
+          if (!Number.isFinite(parsedStock) || parsedStock < 0) {
+            failed.push({
+              row: index + 1,
+              sku,
+              error: "Stock must be a non-negative finite number.",
+            });
+            return;
+          }
+        }
+
+        if (
+          row.salesChannel !== undefined &&
+          row.salesChannel !== null &&
+          String(row.salesChannel).trim() !== "" &&
+          row.salesChannel !== "ONLINE_AND_OFFLINE" &&
+          row.salesChannel !== "OFFLINE_ONLY"
+        ) {
+          failed.push({
+            row: index + 1,
+            sku,
+            error: `Invalid salesChannel "${String(row.salesChannel)}".`,
+          });
+          return;
+        }
+
+        if (row.variants !== undefined) {
+          if (!Array.isArray(row.variants)) {
+            failed.push({
+              row: index + 1,
+              sku,
+              error: "Variants must be an array.",
+            });
+            return;
+          }
+          for (const v of row.variants) {
+            if (!v || typeof v !== "object") {
+              failed.push({
+                row: index + 1,
+                sku,
+                error: "Each variant must be an object.",
+              });
+              return;
+            }
+            if (v.stock !== undefined && v.stock !== null && String(v.stock).trim() !== "") {
+              const vStock = Number(v.stock);
+              if (!Number.isFinite(vStock) || vStock < 0) {
+                failed.push({
+                  row: index + 1,
+                  sku,
+                  error: "Variant stock must be a non-negative finite number.",
+                });
+                return;
+              }
+            }
+            if (
+              v.priceOverride !== undefined &&
+              v.priceOverride !== null &&
+              String(v.priceOverride).trim() !== ""
+            ) {
+              const vPrice = Number(v.priceOverride);
+              if (!Number.isFinite(vPrice) || vPrice <= 0) {
+                failed.push({
+                  row: index + 1,
+                  sku,
+                  error: "Variant price override must be a finite number greater than 0.",
+                });
+                return;
+              }
+            }
+          }
+        }
 
         const variants: ProductVariant[] = Array.isArray(row.variants)
           ? row.variants.map((v, vIdx) => ({
@@ -85,7 +257,12 @@ export async function POST(req: Request) {
               barcode: String(v.barcode || generateBarcode13()),
               stock: Math.max(0, Math.floor(Number(v.stock ?? 0))),
               priceOverride:
-                v.priceOverride && v.priceOverride > 0 ? Number(v.priceOverride) : undefined,
+                v.priceOverride !== undefined &&
+                v.priceOverride !== null &&
+                String(v.priceOverride).trim() !== "" &&
+                Number(v.priceOverride) > 0
+                  ? Number(v.priceOverride)
+                  : undefined,
             }))
           : [];
 
@@ -105,15 +282,20 @@ export async function POST(req: Request) {
           if (row.lowStockAt !== undefined) {
             existing.lowStockAt = Math.max(1, Number(row.lowStockAt));
           }
-          if (row.salesChannel) existing.salesChannel = row.salesChannel;
+          if (row.salesChannel === "ONLINE_AND_OFFLINE" || row.salesChannel === "OFFLINE_ONLY") {
+            existing.salesChannel = row.salesChannel;
+          }
           if (row.isActive !== undefined) existing.isActive = Boolean(row.isActive);
           if (row.isFeatured !== undefined) existing.isFeatured = Boolean(row.isFeatured);
           if (row.description) existing.description = row.description;
           if (Array.isArray(row.highlights) && row.highlights.length > 0) {
             existing.highlights = row.highlights;
           }
-          if (row.imageUrl) {
-            existing.image = row.imageUrl;
+          if (rawImageUrl) {
+            existing.image = rawImageUrl;
+          }
+          if (rawGalleryUrls.length > 0) {
+            existing.gallery = rawGalleryUrls.map((url) => ({ url, alt: name }));
           }
           if (variants.length > 0) {
             existing.variants = variants;
@@ -124,13 +306,19 @@ export async function POST(req: Request) {
           existing.updatedAt = ts;
           updated++;
         } else {
-          const fallbackImg = row.imageUrl || db.products[0]?.image || "";
+          const fallbackImg = rawImageUrl || rawGalleryUrls[0] || db.products[0]?.image || "";
+          const baseSlug = slugify(row.slug || name) || slugify(sku) || `prod-${index + 1}`;
+          let uniqueSlug = baseSlug;
+          let slugSuffix = 2;
+          while (db.products.some((p) => p.slug === uniqueSlug)) {
+            uniqueSlug = `${baseSlug}-${slugSuffix++}`;
+          }
           const newProd: Product = {
             id: generateId("prod"),
             sku,
             barcode: String(row.barcode || generateBarcode13()),
             name,
-            slug: slugify(row.slug || name) || slugify(sku),
+            slug: uniqueSlug,
             brand: row.brand || "Teena Collection",
             categoryId: matchedCat?.id || "designer-suits",
             category: matchedCat?.name || row.category || "Designer Suits",
@@ -147,7 +335,12 @@ export async function POST(req: Request) {
             isActive: row.isActive !== false,
             isFeatured: Boolean(row.isFeatured),
             image: fallbackImg,
-            gallery: fallbackImg ? [{ url: fallbackImg, alt: name }] : [],
+            gallery:
+              rawGalleryUrls.length > 0
+                ? rawGalleryUrls.map((url) => ({ url, alt: name }))
+                : fallbackImg
+                  ? [{ url: fallbackImg, alt: name }]
+                  : [],
             description: row.description || `${name} by Teena Collection.`,
             highlights: Array.isArray(row.highlights) ? row.highlights : [],
             variants,

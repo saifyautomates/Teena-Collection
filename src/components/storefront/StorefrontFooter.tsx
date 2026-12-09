@@ -4,11 +4,12 @@ import React from "react";
 import Link from "next/link";
 import { MapPin, MessageCircle, Phone, Mail, ExternalLink } from "lucide-react";
 import { useStorefront } from "@/components/storefront/StorefrontContext";
+import { sanitizeSafeHref } from "@/lib/url-safety";
 
 const POLICY_LINKS = [
-  { slug: "shipping", label: "Shipping & Delivery" },
-  { slug: "returns", label: "Returns & Exchange" },
-  { slug: "cancellation", label: "Cancellation & Refund" },
+  { slug: "shipping", label: "Boutique Visit & Pickup" },
+  { slug: "returns", label: "In-Store Exchange" },
+  { slug: "cancellation", label: "Custom Orders & Booking" },
   { slug: "privacy", label: "Privacy Policy" },
   { slug: "terms", label: "Terms & Conditions" },
 ];
@@ -26,8 +27,17 @@ export function StorefrontFooter() {
     "919876543210"
   ).replace(/\D/g, "");
   const waUrl = `https://wa.me/${waDigits || "919876543210"}?text=${encodeURIComponent(
-    `Hi ${brandName}! I would like assistance with an order or collection.`,
+    `Hi ${brandName}! I would like to inquire about visiting your physical boutique.`,
   )}`;
+  const instagramUrl = marketing?.instagramUrl
+    ? sanitizeSafeHref(marketing.instagramUrl, "")
+    : "";
+  const facebookUrl = marketing?.facebookUrl
+    ? sanitizeSafeHref(marketing.facebookUrl, "")
+    : "";
+  const mapsUrl = settings?.mapsUrl
+    ? sanitizeSafeHref(settings.mapsUrl, "")
+    : "";
 
   return (
     <footer className="bg-[#FCF9F5] border-t border-[#EADFD8] pt-12 pb-8 text-[#5C4750]">
@@ -44,6 +54,9 @@ export function StorefrontFooter() {
               </span>
             </div>
             <p className="text-xs leading-relaxed text-[#6E565F]">{tagline}</p>
+            <p className="text-[11px] font-semibold text-[#8B2020]">
+              Shopping available exclusively at our physical boutique.
+            </p>
             {settings?.gstin && (
               <p className="text-[11px] font-mono text-[#6E565F]">
                 GSTIN: {settings.gstin}
@@ -54,7 +67,7 @@ export function StorefrontFooter() {
           {/* Boutique Store */}
           <div className="space-y-2.5">
             <p className="text-xs font-bold uppercase tracking-widest text-[#2C1E24]">
-              Boutique Studio
+              Physical Boutique
             </p>
             <div className="space-y-1.5 text-xs">
               <p className="flex items-start gap-2">
@@ -78,7 +91,7 @@ export function StorefrontFooter() {
           {/* Policies */}
           <div className="space-y-2.5">
             <p className="text-xs font-bold uppercase tracking-widest text-[#2C1E24]">
-              Customer Policies
+              Boutique Policies
             </p>
             <ul className="space-y-1.5 text-xs">
               {POLICY_LINKS.map((p) => (
@@ -107,11 +120,11 @@ export function StorefrontFooter() {
                 className="inline-flex items-center gap-2 font-semibold text-[#8B2020] hover:underline"
               >
                 <MessageCircle className="size-3.5" />
-                <span>WhatsApp Styling Concierge</span>
+                <span>WhatsApp Boutique Inquiry</span>
               </a>
-              {marketing?.instagramUrl && (
+              {instagramUrl && (
                 <a
-                  href={marketing.instagramUrl}
+                  href={instagramUrl}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="inline-flex items-center gap-1.5 hover:text-[#8B2020]"
@@ -120,9 +133,9 @@ export function StorefrontFooter() {
                   <ExternalLink className="size-3" />
                 </a>
               )}
-              {marketing?.facebookUrl && (
+              {facebookUrl && (
                 <a
-                  href={marketing.facebookUrl}
+                  href={facebookUrl}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="inline-flex items-center gap-1.5 hover:text-[#8B2020]"
@@ -131,9 +144,9 @@ export function StorefrontFooter() {
                   <ExternalLink className="size-3" />
                 </a>
               )}
-              {settings?.mapsUrl && (
+              {mapsUrl && (
                 <a
-                  href={settings.mapsUrl}
+                  href={mapsUrl}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="inline-flex items-center gap-1.5 hover:text-[#8B2020]"
@@ -147,7 +160,7 @@ export function StorefrontFooter() {
         </div>
 
         <div className="pt-6 border-t border-[#EADFD8] flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-[#6D5660]">
-          <p>© 2026 {brandName}. All rights reserved.</p>
+          <p>© 2026 {brandName}. Physical Boutique Exclusively.</p>
           <div className="flex items-center gap-4">
             <Link href="/#collections" className="hover:text-[#8B2020]">
               Collections

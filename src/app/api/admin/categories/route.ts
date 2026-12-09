@@ -7,6 +7,7 @@ import {
   generateId,
 } from "@/lib/db";
 import { slugify } from "@/lib/date-utils";
+import { isSafeMediaUrl } from "@/lib/url-safety";
 import type { Category } from "@/lib/types";
 
 export async function GET(req: Request) {
@@ -26,6 +27,13 @@ export async function POST(req: Request) {
     const body = await req.json();
     const name = String(body?.name || "").trim();
     if (!name) return jsonError("Category name is required.", 400);
+
+    if (body?.image !== undefined) {
+      const rawImg = String(body.image).trim();
+      if (rawImg !== "" && !isSafeMediaUrl(rawImg, { allowInlineSvg: true })) {
+        return jsonError("Invalid or unsafe category image URL.", 400);
+      }
+    }
 
     const category = await withDbWrite((db) => {
       const slug = slugify(body?.slug || name) || generateId("cat");
@@ -59,6 +67,13 @@ export async function PUT(req: Request) {
     const incoming: Category[] = Array.isArray(body?.categories) ? body.categories : [];
     if (incoming.length === 0) {
       return jsonError("Categories array is required.", 400);
+    }
+
+    for (const c of incoming) {
+      const img = String(c?.image || "").trim();
+      if (img !== "" && !isSafeMediaUrl(img, { allowInlineSvg: true })) {
+        return jsonError("Invalid or unsafe category image URL.", 400);
+      }
     }
 
     const categories = await withDbWrite((db) => {

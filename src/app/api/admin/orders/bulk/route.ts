@@ -8,17 +8,28 @@ import {
 } from "@/lib/db";
 import { nowISO } from "@/lib/date-utils";
 
+const ALLOWED_BULK_ORDER_ACTIONS = new Set([
+  "shiprocket_push",
+  "assign_awb",
+  "cancel",
+  "delete",
+  "delete_cancelled",
+]);
+
 export async function POST(req: Request) {
   const auth = await requireAdminAuth(req);
   if (!auth.ok) return auth.response;
 
   try {
     const body = await req.json();
-    const action = String(body?.action || "");
+    const action = String(body?.action || "").trim();
     const ids: string[] = Array.isArray(body?.ids) ? body.ids.map(String) : [];
 
     if (!action) {
       return jsonError("Bulk order action is required.", 400);
+    }
+    if (!ALLOWED_BULK_ORDER_ACTIONS.has(action)) {
+      return jsonError(`Unsupported bulk order action "${action}".`, 400);
     }
 
     const result = await withDbWrite((db) => {
@@ -27,24 +38,58 @@ export async function POST(req: Request) {
       let affected = 0;
 
       if (action === "delete_cancelled") {
-        const before = db.orders.length;
+        const toDelete = db.orders.filter((o) => o.status === "cancelled");
+        for (const order of toDelete) {
+          if (!order.stockRestored) {
+            restoreCatalogStockForItems(db.products, order.items);
+          }
+        }
+        affected = toDelete.length;
         db.orders = db.orders.filter((o) => o.status !== "cancelled");
-        affected = before - db.orders.length;
+        if (affected > 0) {
+          db.activities.unshift({
+            id: generateId("act"),
+            type: "order",
+            title: `Bulk Order Action: ${action}`,
+            detail: `Removed ${affected} cancelled order(s).`,
+            actor: auth.admin.name,
+            createdAt: ts,
+          });
+        }
         return { affected, orders: db.orders };
       }
 
       if (action === "delete") {
-        const before = db.orders.length;
+        const toDelete = db.orders.filter((o) => idSet.has(o.id));
+        for (const order of toDelete) {
+          if (
+            !order.stockRestored &&
+            order.status !== "cancelled" &&
+            order.status !== "refunded"
+          ) {
+            restoreCatalogStockForItems(db.products, order.items);
+          }
+        }
+        affected = toDelete.length;
         db.orders = db.orders.filter((o) => !idSet.has(o.id));
-        affected = before - db.orders.length;
+        if (affected > 0) {
+          db.activities.unshift({
+            id: generateId("act"),
+            type: "order",
+            title: `Bulk Order Action: ${action}`,
+            detail: `Deleted ${affected} order(s) (restoring unreturned stock where needed).`,
+            actor: auth.admin.name,
+            createdAt: ts,
+          });
+        }
         return { affected, orders: db.orders };
       }
 
       for (const order of db.orders) {
         if (!idSet.has(order.id)) continue;
-        affected++;
 
         if (action === "shiprocket_push") {
+          affected++;
           order.shiprocket = {
             ...(order.shiprocket || { pushed: false }),
             pushed: true,
@@ -54,7 +99,9 @@ export async function POST(req: Request) {
             courier: order.shiprocket?.courier || "BlueDart Express",
             trackingStatus: order.shiprocket?.trackingStatus || "SHIPMENT_CREATED",
           };
+          order.updatedAt = ts;
         } else if (action === "assign_awb") {
+          affected++;
           order.shiprocket = {
             ...(order.shiprocket || { pushed: true }),
             pushed: true,
@@ -67,7 +114,12 @@ export async function POST(req: Request) {
             courier: order.shiprocket?.courier || "BlueDart Express",
             trackingStatus: "AWB_GENERATED",
           };
+          order.updatedAt = ts;
         } else if (action === "cancel") {
+          if (order.status === "cancelled" || order.status === "refunded") {
+            continue;
+          }
+          affected++;
           order.status = "cancelled";
           if (!order.stockRestored) {
             restoreCatalogStockForItems(db.products, order.items);
@@ -76,8 +128,8 @@ export async function POST(req: Request) {
           if (order.paymentStatus === "paid") {
             order.paymentStatus = "refunded";
           }
+          order.updatedAt = ts;
         }
-        order.updatedAt = ts;
       }
 
       db.activities.unshift({

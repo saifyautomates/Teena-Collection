@@ -1,35 +1,31 @@
 "use client";
 
-import React, { useMemo } from "react";
+import React from "react";
 import Link from "next/link";
-import { ArrowLeft, FileText } from "lucide-react";
+import { ArrowLeft, FileText, MapPin } from "lucide-react";
 import {
   StorefrontProvider,
   useStorefront,
 } from "@/components/storefront/StorefrontContext";
 import { AnnouncementBar } from "@/components/storefront/AnnouncementBar";
 import { Header } from "@/components/storefront/Header";
-import { ShoppingBagDrawer } from "@/components/storefront/ShoppingBagDrawer";
-import { CheckoutModal } from "@/components/storefront/CheckoutModal";
 import { StorefrontFooter } from "@/components/storefront/StorefrontFooter";
 import { AdminModeFloatingToggle } from "@/components/admin/InlineAdmin";
-import { DEFAULT_POLICIES } from "@/lib/seed-data";
+import { SHOP_POLICIES } from "@/lib/shop-copy";
 
 const POLICY_TABS = [
-  { slug: "cancellation", label: "Cancellation & Refund" },
+  { slug: "shipping", label: "Boutique Visit & Pickup" },
+  { slug: "returns", label: "In-Store Exchange" },
+  { slug: "cancellation", label: "Custom Orders & Booking" },
   { slug: "privacy", label: "Privacy Policy" },
   { slug: "terms", label: "Terms & Conditions" },
-  { slug: "shipping", label: "Shipping & Delivery" },
-  { slug: "returns", label: "Returns & Exchange" },
 ] as const;
 
 function PolicyInner({ slug }: { slug: string }) {
   const { data } = useStorefront();
 
-  const policies = useMemo(
-    () => (data?.policies && data.policies.length > 0 ? data.policies : DEFAULT_POLICIES),
-    [data?.policies],
-  );
+  const policies =
+    data?.policies && data.policies.length > 0 ? data.policies : SHOP_POLICIES;
 
   const normalizedSlug = slug.trim().toLowerCase();
   const policy = policies.find((p) => p.slug === normalizedSlug);
@@ -47,6 +43,14 @@ function PolicyInner({ slug }: { slug: string }) {
           >
             <ArrowLeft className="size-3.5" />
             <span>Back to Teena Collection</span>
+          </Link>
+
+          <Link
+            href="/#visit"
+            className="inline-flex items-center gap-1.5 text-xs font-bold text-[#8B2020] hover:underline"
+          >
+            <MapPin className="size-3.5" />
+            <span>Visit Physical Boutique</span>
           </Link>
         </div>
 
@@ -75,7 +79,7 @@ function PolicyInner({ slug }: { slug: string }) {
             <div className="border-b border-[#EAE4DC] pb-5 space-y-2">
               <div className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-widest text-[#8F4A3E]">
                 <FileText className="size-3.5" />
-                <span>Teena Collection Boutique Policy</span>
+                <span>Teena Collection Physical Boutique Policy</span>
               </div>
               <h1 className="font-serif text-3xl sm:text-4xl font-semibold text-[#2C1E24]">
                 {policy.title}
@@ -112,21 +116,19 @@ function PolicyInner({ slug }: { slug: string }) {
               Policy Page Not Found
             </h1>
             <p className="text-sm text-[#6E565F]">
-              Select one of our boutique policies above to view shipping, returns, cancellation, privacy, or terms.
+              Select one of our boutique policies above to view in-store visit, exchange, booking, privacy, or terms.
             </p>
             <Link
               href="/policies/shipping"
               className="inline-flex items-center gap-2 rounded-full bg-[#8B2020] px-6 py-2.5 text-xs font-bold text-white"
             >
-              View Shipping &amp; Delivery Policy
+              View Boutique Visit &amp; Pickup Policy
             </Link>
           </div>
         )}
       </main>
 
       <StorefrontFooter />
-      <ShoppingBagDrawer />
-      <CheckoutModal />
       <AdminModeFloatingToggle />
     </div>
   );

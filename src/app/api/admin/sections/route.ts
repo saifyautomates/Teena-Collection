@@ -1,5 +1,6 @@
 import { withDbWrite, requireAdminAuth, jsonOk, jsonError, generateId } from "@/lib/db";
 import { DEFAULT_HOMEPAGE_SECTIONS } from "@/lib/seed-data";
+import { isSafeHref, isSafeMediaUrl } from "@/lib/url-safety";
 import type { HomepageSection } from "@/lib/types";
 
 export async function PUT(req: Request) {
@@ -8,6 +9,26 @@ export async function PUT(req: Request) {
 
   try {
     const body = await req.json();
+
+    if (body?.reset !== true) {
+      const incoming: Partial<HomepageSection>[] = Array.isArray(body?.homepageSections)
+        ? body.homepageSections
+        : [];
+      for (const s of incoming) {
+        if (s?.ctaHref !== undefined) {
+          const ctaHref = String(s.ctaHref).trim();
+          if (ctaHref !== "" && !isSafeHref(ctaHref)) {
+            return jsonError("Invalid or unsafe homepage section CTA link.", 400);
+          }
+        }
+        if (s?.bgImageUrl !== undefined) {
+          const bgImageUrl = String(s.bgImageUrl).trim();
+          if (bgImageUrl !== "" && !isSafeMediaUrl(bgImageUrl, { allowInlineSvg: true })) {
+            return jsonError("Invalid or unsafe homepage section background image URL.", 400);
+          }
+        }
+      }
+    }
 
     const homepageSections = await withDbWrite((db) => {
       if (body?.reset === true) {

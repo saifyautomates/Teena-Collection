@@ -27,8 +27,9 @@ export function UserSessionsManager({
 }: {
   defaultRole?: "admin" | "customer";
 }) {
-  const { db, apiFetch, refresh, refreshing, currentSessionId } = useAdminStore();
+  const { db, apiFetch, refresh, refreshing, currentAdmin, currentSessionId } = useAdminStore();
   const { toast } = useToast();
+  const isSuperAdmin = currentAdmin?.role === "super_admin";
 
   const [selectedRole, setSelectedRole] = useState<"admin" | "customer">(defaultRole);
   const [search, setSearch] = useState("");
@@ -88,7 +89,8 @@ export function UserSessionsManager({
     if (!pendingRevoke) return;
     setBusy(true);
     try {
-      await apiFetch(`/api/admin/sessions/${pendingRevoke.id}`, {
+      const targetId = pendingRevoke.publicId || pendingRevoke.id;
+      await apiFetch(`/api/admin/sessions/${encodeURIComponent(targetId)}`, {
         method: "DELETE",
       });
       toast.success(`Logged out ${pendingRevoke.browser} on ${pendingRevoke.os}`);
@@ -257,7 +259,7 @@ export function UserSessionsManager({
                   <span className="text-xs font-semibold text-muted-foreground tabular-nums">
                     {group.sessions.length} device{group.sessions.length > 1 ? "s" : ""}
                   </span>
-                  {group.sessions.length > 1 && (
+                  {group.sessions.length > 1 && isSuperAdmin && (
                     <button
                       type="button"
                       onClick={() =>
@@ -277,14 +279,19 @@ export function UserSessionsManager({
 
               <div className="divide-y divide-border/70">
                 {group.sessions.map((session) => {
+                  const sessionPublicId = session.publicId || session.id;
                   const isCurrent =
-                    session.isCurrentDevice || session.id === currentSessionId;
+                    session.isCurrentDevice ||
+                    (Boolean(currentSessionId) && sessionPublicId === currentSessionId);
+                  const canRevokeSession =
+                    isSuperAdmin ||
+                    (session.role === "admin" && session.userId === currentAdmin?.id);
                   const lastMs = toEpochMs(session.lastActiveAt);
                   const isActiveNow = !Number.isNaN(lastMs) && Date.now() - lastMs < 5 * 60 * 1000;
 
                   return (
                     <div
-                      key={session.id}
+                      key={sessionPublicId}
                       className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-[var(--surface-hover)] transition-colors"
                     >
                       <div className="flex items-start gap-3 min-w-0">
@@ -330,13 +337,15 @@ export function UserSessionsManager({
                         </div>
                       </div>
 
-                      <button
-                        type="button"
-                        onClick={() => setPendingRevoke(session)}
-                        className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-rose-500/30 bg-rose-500/12 px-3 py-2 text-xs font-bold text-rose-700 dark:text-rose-300 hover:bg-rose-600 hover:text-white transition cursor-pointer shrink-0"
-                      >
-                        <Trash2 className="size-3.5" /> Log Out Device
-                      </button>
+                      {canRevokeSession && (
+                        <button
+                          type="button"
+                          onClick={() => setPendingRevoke(session)}
+                          className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-rose-500/30 bg-rose-500/12 px-3 py-2 text-xs font-bold text-rose-700 dark:text-rose-300 hover:bg-rose-600 hover:text-white transition cursor-pointer shrink-0"
+                        >
+                          <Trash2 className="size-3.5" /> Log Out Device
+                        </button>
+                      )}
                     </div>
                   );
                 })}

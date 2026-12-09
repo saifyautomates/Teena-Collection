@@ -1,5 +1,6 @@
 import { withDbWrite, requireAdminAuth, jsonOk, jsonError } from "@/lib/db";
 import { slugify } from "@/lib/date-utils";
+import { isSafeMediaUrl } from "@/lib/url-safety";
 
 export async function PATCH(
   req: Request,
@@ -12,6 +13,13 @@ export async function PATCH(
 
   try {
     const body = await req.json();
+    if (body.image !== undefined) {
+      const img = String(body.image).trim();
+      if (img !== "" && !isSafeMediaUrl(img, { allowInlineSvg: true })) {
+        return jsonError("Invalid or unsafe category image URL.", 400);
+      }
+    }
+
     const result = await withDbWrite((db) => {
       const cat = db.categories.find((c) => c.id === id);
       if (!cat) return null;
@@ -19,7 +27,9 @@ export async function PATCH(
       if (body.slug !== undefined) cat.slug = slugify(String(body.slug)) || cat.slug;
       if (body.tagline !== undefined) cat.tagline = String(body.tagline).trim();
       if (body.image !== undefined) cat.image = String(body.image).trim();
-      if (body.sortOrder !== undefined) cat.sortOrder = Number(body.sortOrder);
+      if (body.sortOrder !== undefined && Number.isFinite(Number(body.sortOrder))) {
+        cat.sortOrder = Number(body.sortOrder);
+      }
 
       for (const p of db.products) {
         if (p.categoryId === cat.id) p.category = cat.name;

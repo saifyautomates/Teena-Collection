@@ -8,6 +8,15 @@ import {
 } from "@/lib/db";
 import { nowISO } from "@/lib/date-utils";
 
+const ALLOWED_BULK_ACTIONS = new Set([
+  "delete_all",
+  "delete",
+  "set_stock",
+  "free_delivery",
+  "archive",
+  "restore",
+]);
+
 export async function POST(req: Request) {
   const auth = await requireAdminAuth(req);
   if (!auth.ok) return auth.response;
@@ -16,10 +25,21 @@ export async function POST(req: Request) {
     const body = await req.json();
     const action = String(body?.action || "");
     const ids: string[] = Array.isArray(body?.ids) ? body.ids.map(String) : [];
-    const value = Number(body?.value ?? 10);
+    const value =
+      body?.value === undefined
+        ? 10
+        : body?.value === null || String(body.value).trim() === ""
+          ? Number.NaN
+          : Number(body.value);
 
     if (!action) {
       return jsonError("Bulk action is required.", 400);
+    }
+    if (!ALLOWED_BULK_ACTIONS.has(action)) {
+      return jsonError(`Invalid bulk action "${action}".`, 400);
+    }
+    if (action === "set_stock" && (!Number.isFinite(value) || value < 0)) {
+      return jsonError("Stock value must be a non-negative finite number.", 400);
     }
 
     const result = await withDbWrite((db) => {

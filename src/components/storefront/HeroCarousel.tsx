@@ -2,8 +2,13 @@
 
 import React, { useState } from "react";
 import Link from "next/link";
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { ChevronLeft, ChevronRight, Store } from "lucide-react";
 import { useStorefront } from "@/components/storefront/StorefrontContext";
+import { sanitizeSafeHref, sanitizeSafeMediaUrl } from "@/lib/url-safety";
+import {
+  DEFAULT_SHOP_HERO_SUBTITLE,
+  DEFAULT_SHOP_HERO_TITLE,
+} from "@/lib/shop-copy";
 
 export function HeroCarousel() {
   const { data } = useStorefront();
@@ -21,27 +26,36 @@ export function HeroCarousel() {
     "919876543210"
   ).replace(/\D/g, "");
   const waUrl = `https://wa.me/${waDigits || "919876543210"}?text=${encodeURIComponent(
-    "Hi Teena Collection! I would like to book a styling / video call session.",
+    "Hi Teena Collection! I would like to book an in-store styling visit.",
   )}`;
 
   const headline =
     activeSlide?.headline ||
     settings?.heroTitle ||
-    "Modern Elegance in Every Weave & Drape";
+    DEFAULT_SHOP_HERO_TITLE;
   const subheadline =
     activeSlide?.subheadline ||
     settings?.heroSubtitle ||
-    "Discover handpicked designer suits, luminous handloom sarees, and vibrant pastel ensembles curated for celebrations and everyday grace.";
+    DEFAULT_SHOP_HERO_SUBTITLE;
 
-  const ctaHref = activeSlide?.ctaHref || "#collections";
-  const ctaLabel = activeSlide?.ctaLabel || "Explore Collections";
+  const ctaHref = sanitizeSafeHref(activeSlide?.ctaHref, "#visit");
+  const ctaLabel = activeSlide?.ctaLabel || "Plan Your Boutique Visit";
+  const slideMediaUrl = activeSlide
+    ? sanitizeSafeMediaUrl(activeSlide.url, {
+        allowInlineSvg: activeSlide.type !== "video",
+        fallback: "",
+      })
+    : "";
 
   return (
     <section className="relative overflow-hidden pt-10 pb-14 sm:pt-16 sm:pb-20">
       <div className="max-w-6xl mx-auto px-4 sm:px-8 grid lg:grid-cols-12 gap-8 lg:gap-10 items-center">
         <div className="lg:col-span-7 space-y-6">
           <div className="inline-flex items-center gap-2 rounded-full bg-[#F7E8E4] px-3.5 py-1.5 text-xs font-semibold uppercase tracking-widest text-[#8F4A3E]">
-            <span>{settings?.tagline || "Suits & Sarees Boutique"}</span>
+            <Store className="size-3.5" />
+            <span>
+              {settings?.tagline || "Suits & Sarees Boutique"} · In-Store Only
+            </span>
           </div>
 
           <h1 className="font-serif text-4xl sm:text-5xl lg:text-[3.75rem] font-semibold leading-[1.08] tracking-tight text-[#2C1E24]">
@@ -50,6 +64,10 @@ export function HeroCarousel() {
 
           <p className="text-base sm:text-lg text-[#5C4750] max-w-xl leading-relaxed">
             {subheadline}
+          </p>
+
+          <p className="text-xs sm:text-sm font-semibold text-[#8B2020] bg-[#F7E8E4]/70 border border-[#EADFD8] rounded-2xl px-4 py-2.5 inline-block">
+            Shopping is available exclusively at our physical boutique — no online checkout or home delivery.
           </p>
 
           <div className="flex flex-wrap items-center gap-4 pt-1">
@@ -65,19 +83,19 @@ export function HeroCarousel() {
               rel="noopener noreferrer"
               className="inline-flex items-center justify-center rounded-full border border-[#D4C3BA] bg-white/80 px-7 py-3.5 text-sm font-semibold text-[#2C1E24] hover:bg-[#F7E8E4]/60 transition-colors"
             >
-              Direct WhatsApp Inquiry
+              WhatsApp Boutique Desk
             </a>
           </div>
         </div>
 
         {/* Hero Slide / Visual Showcase */}
         <div className="lg:col-span-5">
-          {activeSlide ? (
+          {activeSlide && slideMediaUrl ? (
             <div className="relative rounded-[2rem] overflow-hidden border border-[#EADFD8] bg-white shadow-sm aspect-[4/4.4]">
               {activeSlide.type === "video" ? (
                 <video
                   key={activeSlide.id}
-                  src={activeSlide.url}
+                  src={slideMediaUrl}
                   autoPlay
                   muted
                   loop
@@ -87,7 +105,7 @@ export function HeroCarousel() {
               ) : (
                 <img
                   key={activeSlide.id}
-                  src={activeSlide.url}
+                  src={slideMediaUrl}
                   alt={activeSlide.alt}
                   className="size-full object-cover"
                 />
@@ -136,8 +154,8 @@ export function HeroCarousel() {
             <div className="relative rounded-[2rem] bg-gradient-to-br from-[#F7E8E4] via-[#F3EAF4] to-[#E6EFEA] p-8 sm:p-10 border border-[#EADFD8] shadow-sm">
               <div className="space-y-6">
                 <div className="flex items-center justify-between text-xs font-semibold uppercase tracking-widest text-[#6D5660]">
-                  <span>Festive Edit &apos;26</span>
-                  <span>Handloom</span>
+                  <span>Flagship Boutique</span>
+                  <span>In-Store Only</span>
                 </div>
                 <div className="py-10 border-y border-[#2C1E24]/10 text-center space-y-2">
                   <p className="font-serif text-3xl sm:text-4xl font-semibold text-[#2C1E24]">
@@ -157,8 +175,8 @@ export function HeroCarousel() {
                     <p className="text-[11px] text-[#5C4750]">Authentic</p>
                   </div>
                   <div className="rounded-2xl bg-white/70 p-3">
-                    <p className="font-serif text-xl font-semibold text-[#2C1E24]">Fast</p>
-                    <p className="text-[11px] text-[#5C4750]">Dispatch</p>
+                    <p className="font-serif text-xl font-semibold text-[#2C1E24]">In-Store</p>
+                    <p className="text-[11px] text-[#5C4750]">Exclusively</p>
                   </div>
                 </div>
               </div>

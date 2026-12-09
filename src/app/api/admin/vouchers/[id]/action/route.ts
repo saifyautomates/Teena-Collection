@@ -27,6 +27,9 @@ export async function POST(
       const ts = nowISO();
 
       if (action === "settle") {
+        if (voucher.status === "settled") {
+          return { error: "Voucher is already settled.", status: 409 as const };
+        }
         const settledAmt = voucher.remainingBalance;
         voucher.remainingBalance = 0;
         voucher.status = "settled";
@@ -40,7 +43,25 @@ export async function POST(
           createdAt: ts,
         });
       } else {
-        const nextBalance = Math.max(0, round2(Number(body?.amount ?? voucher.remainingBalance)));
+        if (voucher.status === "settled") {
+          return {
+            error: "Cannot adjust balance of a settled voucher.",
+            status: 409 as const,
+          };
+        }
+        const rawAmount =
+          body?.amount === undefined
+            ? voucher.remainingBalance
+            : body?.amount === null || String(body.amount).trim() === ""
+              ? Number.NaN
+              : Number(body.amount);
+        if (!Number.isFinite(rawAmount) || rawAmount < 0 || rawAmount > 1_000_000) {
+          return {
+            error: "Adjusted balance must be a finite number between ₹0 and ₹10,00,000.",
+            status: 400 as const,
+          };
+        }
+        const nextBalance = Math.max(0, round2(rawAmount));
         const delta = round2(nextBalance - voucher.remainingBalance);
         voucher.remainingBalance = nextBalance;
         voucher.status = nextBalance <= 0 ? "consumed" : "active";

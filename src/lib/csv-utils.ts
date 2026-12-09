@@ -14,9 +14,23 @@ import { slugify } from "./date-utils";
  * template generator & parser, JSON import/export helpers, and Bulk Import validator.
  */
 
+const FORMULA_PREFIX_REGEX = /^(?:[=+\-@\t\r]|\s+[=+\-@])/;
+
+export function neutralizeFormulaCell(value: unknown): string {
+  if (value === null || value === undefined) return "";
+  if (typeof value === "number") {
+    return Number.isFinite(value) ? String(value) : "";
+  }
+  const str = String(value);
+  if (FORMULA_PREFIX_REGEX.test(str)) {
+    return `'${str}`;
+  }
+  return str;
+}
+
 export function escapeCsvCell(value: unknown): string {
   if (value === null || value === undefined) return "";
-  const str = String(value);
+  const str = neutralizeFormulaCell(value);
   if (/[",\r\n]/.test(str)) {
     return `"${str.replace(/"/g, '""')}"`;
   }
@@ -145,7 +159,8 @@ export function generateSpreadsheetMlXml(sheets: SpreadsheetSheet[]): string {
             .map((cell) => {
               const isNum = typeof cell === "number" && Number.isFinite(cell);
               const type = isNum ? "Number" : "String";
-              return `<Cell><Data ss:Type="${type}">${escapeXml(cell ?? "")}</Data></Cell>`;
+              const safeVal = isNum ? cell : neutralizeFormulaCell(cell ?? "");
+              return `<Cell><Data ss:Type="${type}">${escapeXml(safeVal)}</Data></Cell>`;
             })
             .join("");
           return `<Row>${cellsXml}</Row>`;
@@ -182,7 +197,7 @@ export function parseSpreadsheetMlXml(xmlText: string): Array<Record<string, str
       const attrs = c[1] || "";
       const indexMatch = attrs.match(/ss:Index="(\d+)"/i);
       if (indexMatch) {
-        const targetIdx = Number.parseInt(indexMatch[1], 10) - 1;
+        const targetIdx = Math.min(200, Math.max(0, Number.parseInt(indexMatch[1], 10) - 1));
         while (values.length < targetIdx) values.push("");
       }
       const dataMatch = c[2].match(/<Data[^>]*>([\s\S]*?)<\/Data>/i);

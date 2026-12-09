@@ -16,10 +16,45 @@ const jakarta = Plus_Jakarta_Sans({
   display: "swap",
 });
 
+function resolveSiteUrl(): URL {
+  const raw = (process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000")
+    .trim()
+    .replace(/\/+$/, "");
+  try {
+    return new URL(raw);
+  } catch {
+    return new URL("http://localhost:3000");
+  }
+}
+
+const siteUrl = resolveSiteUrl();
+
 export const metadata: Metadata = {
-  title: "Teena Collection | Designer Suits & Handloom Sarees",
+  metadataBase: siteUrl,
+  title: {
+    default: "Teena Collection | Designer Suits & Handloom Sarees",
+    template: "%s | Teena Collection",
+  },
   description:
     "Modern & vibrant ethnic wear boutique. Discover curated designer suits, handloom sarees, and festive ensembles at Teena Collection.",
+  openGraph: {
+    type: "website",
+    locale: "en_IN",
+    siteName: "Teena Collection",
+    title: "Teena Collection | Designer Suits & Handloom Sarees",
+    description:
+      "Modern & vibrant ethnic wear boutique. Discover curated designer suits, handloom sarees, and festive ensembles at Teena Collection.",
+  },
+  twitter: {
+    card: "summary",
+    title: "Teena Collection | Designer Suits & Handloom Sarees",
+    description:
+      "Modern & vibrant ethnic wear boutique. Discover curated designer suits, handloom sarees, and festive ensembles at Teena Collection.",
+  },
+  robots: {
+    index: true,
+    follow: true,
+  },
 };
 
 export default function RootLayout({

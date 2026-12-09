@@ -17,11 +17,29 @@ export async function POST(req: Request) {
   try {
     const body = await req.json();
     const code = String(body?.code || "").trim().toUpperCase();
-    const discountValue = Number(body?.discountValue || 0);
+    const discountType = body?.discountType === "fixed" ? "fixed" : "percentage";
+    const discountValue =
+      body?.discountValue === undefined ||
+      body?.discountValue === null ||
+      String(body.discountValue).trim() === ""
+        ? Number.NaN
+        : Number(body.discountValue);
+    const minimumOrderValue =
+      body?.minimumOrderValue === undefined
+        ? 0
+        : body?.minimumOrderValue === null || String(body.minimumOrderValue).trim() === ""
+          ? Number.NaN
+          : Number(body.minimumOrderValue);
 
     if (!code) return jsonError("Coupon code is required.", 400);
     if (!Number.isFinite(discountValue) || discountValue <= 0) {
-      return jsonError("Discount value must be greater than 0.", 400);
+      return jsonError("Discount value must be a finite number greater than 0.", 400);
+    }
+    if (discountType === "percentage" && discountValue > 100) {
+      return jsonError("Percentage discount cannot exceed 100%.", 400);
+    }
+    if (!Number.isFinite(minimumOrderValue) || minimumOrderValue < 0) {
+      return jsonError("Minimum order value must be a non-negative finite number.", 400);
     }
 
     const result = await withDbWrite((db) => {
@@ -32,9 +50,9 @@ export async function POST(req: Request) {
       const coupon: Coupon = {
         id: generateId("cpn"),
         code,
-        discountType: body?.discountType === "fixed" ? "fixed" : "percentage",
+        discountType,
         discountValue,
-        minimumOrderValue: Math.max(0, Number(body?.minimumOrderValue || 0)),
+        minimumOrderValue,
         isPublic: body?.isPublic !== false,
         isActive: body?.isActive !== false,
         channel:

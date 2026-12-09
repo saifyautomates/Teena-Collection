@@ -1,5 +1,6 @@
 import { withDbWrite, requireAdminAuth, jsonOk, jsonError, generateId } from "@/lib/db";
 import { DEFAULT_HERO_SLIDES } from "@/lib/seed-data";
+import { isSafeHref, isSafeMediaUrl } from "@/lib/url-safety";
 import type { HeroSlide } from "@/lib/types";
 
 export async function PUT(req: Request) {
@@ -8,6 +9,24 @@ export async function PUT(req: Request) {
 
   try {
     const body = await req.json();
+
+    if (body?.reset !== true) {
+      const incoming: Partial<HeroSlide>[] = Array.isArray(body?.heroSlides)
+        ? body.heroSlides
+        : [];
+      for (const s of incoming) {
+        const slideUrl = String(s?.url || "").trim();
+        if (!slideUrl || !isSafeMediaUrl(slideUrl, { allowInlineSvg: true })) {
+          return jsonError("Invalid or unsafe hero slide media URL.", 400);
+        }
+        if (s?.ctaHref !== undefined) {
+          const ctaHref = String(s.ctaHref).trim();
+          if (ctaHref !== "" && !isSafeHref(ctaHref)) {
+            return jsonError("Invalid or unsafe hero slide CTA link.", 400);
+          }
+        }
+      }
+    }
 
     const heroSlides = await withDbWrite((db) => {
       if (body?.reset === true) {

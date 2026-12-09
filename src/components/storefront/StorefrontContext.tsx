@@ -9,23 +9,13 @@ import React, {
   useRef,
   useState,
 } from "react";
-import type { Product, ProductVariant, StoreBootstrapPayload } from "@/lib/types";
-
-export interface BagItem {
-  productId: string;
-  variantId?: string;
-  name: string;
-  slug: string;
-  sku: string;
-  size?: string;
-  color?: string;
-  unitPrice: number;
-  mrp: number;
-  gstRate: number;
-  image: string;
-  quantity: number;
-  maxStock: number;
-}
+import {
+  SHOP_POLICIES,
+  sanitizeHeroSlidesForShopOnly,
+  sanitizeMarketingForShopOnly,
+  sanitizeSettingsForShopOnly,
+} from "@/lib/shop-copy";
+import type { StoreBootstrapPayload } from "@/lib/types";
 
 interface StoreToastMessage {
   id: number;
@@ -37,18 +27,6 @@ interface StorefrontContextValue {
   data: StoreBootstrapPayload | null;
   loading: boolean;
   error: string | null;
-  bag: BagItem[];
-  bagCount: number;
-  bagOpen: boolean;
-  setBagOpen: (open: boolean) => void;
-  checkoutOpen: boolean;
-  setCheckoutOpen: (open: boolean) => void;
-  quickViewProduct: Product | null;
-  setQuickViewProduct: (p: Product | null) => void;
-  addToBag: (product: Product, variant?: ProductVariant, qty?: number) => void;
-  updateBagQty: (productId: string, variantId: string | undefined, qty: number) => void;
-  removeFromBag: (productId: string, variantId?: string) => void;
-  clearBag: () => void;
   isAdmin: boolean;
   adminMode: boolean;
   toggleAdminMode: () => void;
@@ -59,34 +37,32 @@ interface StorefrontContextValue {
   notifyStore: (type: "success" | "error" | "info", text: string) => void;
 }
 
-const BAG_STORAGE_KEY = "teena_bag_v1";
 const ADMIN_MODE_STORAGE_KEY = "teena_inline_admin_mode";
 const SYNC_CHANNEL_NAME = "teena_admin_sync";
 const LOCAL_REFRESH_EVENT = "teena_storefront_refresh";
 
 const StorefrontContext = createContext<StorefrontContextValue | null>(null);
 
+function normalizeShopOnlyPayload(
+  payload: StoreBootstrapPayload,
+): StoreBootstrapPayload {
+  return {
+    ...payload,
+    products: [],
+    homepageSections: [],
+    reviews: [],
+    coupons: [],
+    heroSlides: sanitizeHeroSlidesForShopOnly(payload.heroSlides ?? []),
+    marketing: sanitizeMarketingForShopOnly(payload.marketing),
+    settings: sanitizeSettingsForShopOnly(payload.settings),
+    policies: SHOP_POLICIES,
+  };
+}
+
 export function StorefrontProvider({ children }: { children: React.ReactNode }) {
   const [data, setData] = useState<StoreBootstrapPayload | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-
-  const [bag, setBag] = useState<BagItem[]>(() => {
-    if (typeof window === "undefined") return [];
-    try {
-      const raw = window.localStorage.getItem(BAG_STORAGE_KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw) as BagItem[];
-        if (Array.isArray(parsed)) return parsed;
-      }
-    } catch {
-      // ignore storage errors
-    }
-    return [];
-  });
-  const [bagOpen, setBagOpen] = useState(false);
-  const [checkoutOpen, setCheckoutOpen] = useState(false);
-  const [quickViewProduct, setQuickViewProduct] = useState<Product | null>(null);
 
   const [isAdmin, setIsAdmin] = useState(false);
   const [adminEditPreference, setAdminEditPreference] = useState<boolean>(() => {
@@ -134,12 +110,12 @@ export function StorefrontProvider({ children }: { children: React.ReactNode }) 
         error?: string;
       };
       if (!res.ok || !json.ok || !json.data) {
-        throw new Error(json.error || "Failed to load storefront.");
+        throw new Error(json.error || "Failed to load boutique showcase.");
       }
-      setData(json.data);
+      setData(normalizeShopOnlyPayload(json.data));
       setError(null);
     } catch (err) {
-      setError((err as Error).message || "Unable to load boutique catalog.");
+      setError((err as Error).message || "Unable to load boutique information.");
     } finally {
       setLoading(false);
     }
@@ -147,8 +123,8 @@ export function StorefrontProvider({ children }: { children: React.ReactNode }) 
 
   const checkAdminSession = useCallback(async () => {
     try {
-      const res = await fetch("/api/admin/auth/demo-bootstrap", {
-        method: "POST",
+      const res = await fetch("/api/admin/auth/session", {
+        method: "GET",
         cache: "no-store",
         credentials: "same-origin",
       });
@@ -180,21 +156,21 @@ export function StorefrontProvider({ children }: { children: React.ReactNode }) 
         };
         if (!active) return;
         if (!res.ok || !json.ok || !json.data) {
-          throw new Error(json.error || "Failed to load storefront.");
+          throw new Error(json.error || "Failed to load boutique showcase.");
         }
-        setData(json.data);
+        setData(normalizeShopOnlyPayload(json.data));
         setError(null);
       })
       .catch((err) => {
         if (!active) return;
-        setError((err as Error).message || "Unable to load boutique catalog.");
+        setError((err as Error).message || "Unable to load boutique information.");
       })
       .finally(() => {
         if (active) setLoading(false);
       });
 
-    fetch("/api/admin/auth/demo-bootstrap", {
-      method: "POST",
+    fetch("/api/admin/auth/session", {
+      method: "GET",
       cache: "no-store",
       credentials: "same-origin",
     })
@@ -300,16 +276,6 @@ export function StorefrontProvider({ children }: { children: React.ReactNode }) 
     }
   }, []);
 
-  // Persist bag to localStorage
-  useEffect(() => {
-    if (typeof window === "undefined") return;
-    try {
-      window.localStorage.setItem(BAG_STORAGE_KEY, JSON.stringify(bag));
-    } catch {
-      // ignore
-    }
-  }, [bag]);
-
   const toggleAdminMode = useCallback(() => {
     if (!isAdmin) return;
     setAdminEditPreference((prev) => {
@@ -327,113 +293,11 @@ export function StorefrontProvider({ children }: { children: React.ReactNode }) 
     });
   }, [isAdmin, notifyStore]);
 
-  const addToBag = useCallback(
-    (product: Product, variant?: ProductVariant, qty = 1) => {
-      const resolvedVariant = variant || product.variants[0];
-      const available = resolvedVariant ? resolvedVariant.stock : product.stock;
-      if (available <= 0) {
-        notifyStore("error", `${product.name} is currently out of stock.`);
-        return;
-      }
-
-      const unitPrice = resolvedVariant?.priceOverride ?? product.price;
-      const safeQty = Math.max(1, Math.min(available, qty));
-
-      setBag((prev) => {
-        const idx = prev.findIndex(
-          (i) =>
-            i.productId === product.id &&
-            (i.variantId || "") === (resolvedVariant?.id || ""),
-        );
-        if (idx >= 0) {
-          const next = [...prev];
-          const updatedQty = Math.min(available, next[idx].quantity + safeQty);
-          next[idx] = { ...next[idx], quantity: updatedQty, maxStock: available };
-          return next;
-        }
-        return [
-          ...prev,
-          {
-            productId: product.id,
-            variantId: resolvedVariant?.id,
-            name: product.name,
-            slug: product.slug,
-            sku: resolvedVariant?.sku || product.sku,
-            size: resolvedVariant?.size,
-            color: resolvedVariant?.color,
-            unitPrice,
-            mrp: Math.max(unitPrice, product.mrp),
-            gstRate: product.gstRate,
-            image: product.image,
-            quantity: safeQty,
-            maxStock: available,
-          },
-        ];
-      });
-
-      notifyStore("success", `Added ${product.name} to your Shopping Bag`);
-      setBagOpen(true);
-    },
-    [notifyStore],
-  );
-
-  const updateBagQty = useCallback(
-    (productId: string, variantId: string | undefined, qty: number) => {
-      setBag((prev) => {
-        if (qty <= 0) {
-          return prev.filter(
-            (i) =>
-              !(i.productId === productId && (i.variantId || "") === (variantId || "")),
-          );
-        }
-        return prev.map((i) =>
-          i.productId === productId && (i.variantId || "") === (variantId || "")
-            ? { ...i, quantity: Math.min(i.maxStock, qty) }
-            : i,
-        );
-      });
-    },
-    [],
-  );
-
-  const removeFromBag = useCallback(
-    (productId: string, variantId?: string) => {
-      setBag((prev) =>
-        prev.filter(
-          (i) =>
-            !(i.productId === productId && (i.variantId || "") === (variantId || "")),
-        ),
-      );
-    },
-    [],
-  );
-
-  const clearBag = useCallback(() => {
-    setBag([]);
-  }, []);
-
-  const bagCount = useMemo(
-    () => bag.reduce((sum, item) => sum + item.quantity, 0),
-    [bag],
-  );
-
   const value = useMemo<StorefrontContextValue>(
     () => ({
       data,
       loading,
       error,
-      bag,
-      bagCount,
-      bagOpen,
-      setBagOpen,
-      checkoutOpen,
-      setCheckoutOpen,
-      quickViewProduct,
-      setQuickViewProduct,
-      addToBag,
-      updateBagQty,
-      removeFromBag,
-      clearBag,
       isAdmin,
       adminMode: isAdmin && adminEditPreference,
       toggleAdminMode,
@@ -447,15 +311,6 @@ export function StorefrontProvider({ children }: { children: React.ReactNode }) 
       data,
       loading,
       error,
-      bag,
-      bagCount,
-      bagOpen,
-      checkoutOpen,
-      quickViewProduct,
-      addToBag,
-      updateBagQty,
-      removeFromBag,
-      clearBag,
       isAdmin,
       adminEditPreference,
       toggleAdminMode,

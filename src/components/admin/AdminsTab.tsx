@@ -4,7 +4,9 @@ import React, { useMemo, useState } from "react";
 import {
   CheckCircle2,
   Loader2,
+  Lock,
   Mail,
+  Pencil,
   Phone,
   ShieldAlert,
   ShieldCheck,
@@ -13,10 +15,12 @@ import {
 } from "lucide-react";
 import { useAdminStore } from "@/lib/admin-store";
 import { useToast } from "@/components/admin/ui/Toast";
-import { ConfirmDialog } from "@/components/admin/ui/Overlays";
+import { ConfirmDialog, Modal } from "@/components/admin/ui/Overlays";
 import { UserSessionsManager } from "@/components/admin/UserSessionsManager";
 import { formatISTDate } from "@/lib/date-utils";
 import type { AdminUser } from "@/lib/types";
+
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export function AdminsTab() {
   const { db, apiFetch, currentAdmin } = useAdminStore();
@@ -27,11 +31,23 @@ export function AdminsTab() {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
+  const [password, setPassword] = useState("");
   const [role, setRole] = useState<"admin" | "super_admin">("admin");
   const [submitting, setSubmitting] = useState(false);
 
+  const [editingAdmin, setEditingAdmin] = useState<AdminUser | null>(null);
+  const [editName, setEditName] = useState("");
+  const [editEmail, setEditEmail] = useState("");
+  const [editPhone, setEditPhone] = useState("");
+  const [editRole, setEditRole] = useState<"admin" | "super_admin">("admin");
+  const [editStatus, setEditStatus] = useState<AdminUser["status"]>("active");
+  const [editPassword, setEditPassword] = useState("");
+  const [savingEdit, setSavingEdit] = useState(false);
+
   const [pendingRevoke, setPendingRevoke] = useState<AdminUser | null>(null);
   const [revoking, setRevoking] = useState(false);
+
+  const isSuperAdmin = currentAdmin?.role === "super_admin";
 
   const activeSuperAdminCount = useMemo(
     () =>
@@ -42,9 +58,24 @@ export function AdminsTab() {
 
   const handleGrant = async (e: React.FormEvent) => {
     e.preventDefault();
-    const digits = phone.replace(/\D/g, "");
-    if (!email.trim() && digits.length < 10) {
+    const trimmedEmail = email.trim().toLowerCase();
+    const trimmedPhone = phone.trim();
+    const digits = trimmedPhone.replace(/\D/g, "");
+
+    if (trimmedEmail && !EMAIL_PATTERN.test(trimmedEmail)) {
+      toast.error("Please enter a valid email address");
+      return;
+    }
+    if (trimmedPhone && digits.length < 10) {
+      toast.error("Phone number must contain at least 10 digits");
+      return;
+    }
+    if (!trimmedEmail && digits.length < 10) {
       toast.error("Enter an email address or a 10+ digit phone number");
+      return;
+    }
+    if (password.length < 6) {
+      toast.error("Initial password must be at least 6 characters");
       return;
     }
 
@@ -54,20 +85,104 @@ export function AdminsTab() {
         method: "POST",
         body: JSON.stringify({
           name: name.trim(),
-          email: email.trim(),
-          phone: phone.trim(),
+          email: trimmedEmail,
+          phone: trimmedPhone,
+          password,
           role,
         }),
       });
-      toast.success(`Granted ${res.admin.role} access to ${res.admin.email}`);
+      const displayId = res.admin.email || res.admin.phone || res.admin.name;
+      toast.success(`Granted ${res.admin.role} access to ${displayId}`);
       setName("");
       setEmail("");
       setPhone("");
+      setPassword("");
       setRole("admin");
     } catch {
       // handled by apiFetch
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  const openEditModal = (admin: AdminUser) => {
+    setEditingAdmin(admin);
+    setEditName(admin.name || "");
+    setEditEmail(admin.email || "");
+    setEditPhone(admin.phone || "");
+    setEditRole(admin.role);
+    setEditStatus(admin.status);
+    setEditPassword("");
+  };
+
+  const closeEditModal = () => {
+    if (savingEdit) return;
+    setEditingAdmin(null);
+    setEditPassword("");
+  };
+
+  const handleSaveEdit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingAdmin) return;
+
+    const trimmedName = editName.trim();
+    const trimmedEmail = editEmail.trim().toLowerCase();
+    const trimmedPhone = editPhone.trim();
+    const digits = trimmedPhone.replace(/\D/g, "");
+
+    if (!trimmedName) {
+      toast.error("Staff name is required");
+      return;
+    }
+    if (trimmedEmail && !EMAIL_PATTERN.test(trimmedEmail)) {
+      toast.error("Please enter a valid email address");
+      return;
+    }
+    if (trimmedPhone && digits.length < 10) {
+      toast.error("Phone number must contain at least 10 digits");
+      return;
+    }
+    if (!trimmedEmail && digits.length < 10) {
+      toast.error("Admin must have a valid email address or 10+ digit phone number");
+      return;
+    }
+    if (editPassword && editPassword.length < 6) {
+      toast.error("New password must be at least 6 characters");
+      return;
+    }
+
+    setSavingEdit(true);
+    try {
+      const payload: Record<string, string> = {
+        name: trimmedName,
+        email: trimmedEmail,
+        phone: trimmedPhone,
+        role: editRole,
+        status: editStatus,
+      };
+      if (editPassword) {
+        payload.password = editPassword;
+      }
+
+      const res = await apiFetch<{ admin: AdminUser }>(
+        `/api/admin/admins/${editingAdmin.id}`,
+        {
+          method: "PATCH",
+          body: JSON.stringify(payload),
+        },
+      );
+      const displayId = res.admin.email || res.admin.phone || res.admin.name;
+      toast.success(
+        editPassword
+          ? `Updated ${displayId} and reset password`
+          : `Updated admin details for ${displayId}`,
+      );
+      setEditingAdmin(null);
+      setEditPassword("");
+    } catch {
+      // handled by apiFetch
+    } finally {
+      setSavingEdit(false);
     }
   };
 
@@ -78,7 +193,9 @@ export function AdminsTab() {
       await apiFetch(`/api/admin/admins/${pendingRevoke.id}`, {
         method: "DELETE",
       });
-      toast.success(`Revoked admin access for ${pendingRevoke.email}`);
+      const displayId =
+        pendingRevoke.email || pendingRevoke.phone || pendingRevoke.name;
+      toast.success(`Revoked admin access for ${displayId}`);
       setPendingRevoke(null);
     } catch {
       // handled by apiFetch
@@ -87,6 +204,17 @@ export function AdminsTab() {
     }
   };
 
+  const editingIsSelf = Boolean(
+    editingAdmin && currentAdmin?.id === editingAdmin.id,
+  );
+  const editingIsLastSuper = Boolean(
+    editingAdmin &&
+      editingAdmin.role === "super_admin" &&
+      editingAdmin.status === "active" &&
+      activeSuperAdminCount <= 1,
+  );
+  const editingRoleStatusLocked = editingIsSelf || editingIsLastSuper;
+
   return (
     <div className="space-y-6">
       <div>
@@ -94,7 +222,7 @@ export function AdminsTab() {
           Admins &amp; Active Sessions
         </h2>
         <p className="text-xs text-muted-foreground mt-0.5">
-          Grant or revoke boutique staff admin access and monitor active admin &amp; customer device sessions.
+          Grant, edit, reset passwords, or revoke boutique staff admin access and monitor active admin &amp; customer device sessions.
         </p>
       </div>
 
@@ -113,12 +241,12 @@ export function AdminsTab() {
               Grant Admin Access
             </h3>
             <p className="text-xs text-muted-foreground">
-              Add a staff member by email address or 10+ digit Indian mobile number.
+              Add a staff member by email address, 10+ digit mobile number, or both.
             </p>
           </div>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
           <div>
             <label className="block text-[11px] font-bold uppercase tracking-wider text-muted-foreground mb-1">
               Staff Name
@@ -166,6 +294,25 @@ export function AdminsTab() {
 
           <div>
             <label className="block text-[11px] font-bold uppercase tracking-wider text-muted-foreground mb-1">
+              Initial Password (6+ chars)
+            </label>
+            <div className="relative">
+              <Lock className="size-3.5 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2" />
+              <input
+                type="password"
+                required
+                minLength={6}
+                autoComplete="new-password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="Min 6 characters"
+                className="w-full rounded-xl border border-[var(--input)] bg-[var(--surface-subtle)] pl-9 pr-3 py-2 text-xs text-foreground outline-none focus:bg-card focus:border-primary focus:ring-2 focus:ring-primary/15 transition"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-[11px] font-bold uppercase tracking-wider text-muted-foreground mb-1">
               Role
             </label>
             <div className="flex items-center gap-2">
@@ -174,14 +321,16 @@ export function AdminsTab() {
                 onChange={(e) =>
                   setRole(e.target.value as "admin" | "super_admin")
                 }
-                className="flex-1 rounded-xl border border-[var(--input)] bg-[var(--surface-subtle)] px-3 py-2 text-xs font-semibold text-foreground outline-none focus:bg-card focus:border-primary cursor-pointer transition"
+                disabled={!isSuperAdmin}
+                className="flex-1 rounded-xl border border-[var(--input)] bg-[var(--surface-subtle)] px-3 py-2 text-xs font-semibold text-foreground outline-none focus:bg-card focus:border-primary cursor-pointer transition disabled:opacity-60"
               >
                 <option value="admin">Admin</option>
                 <option value="super_admin">Super Admin</option>
               </select>
               <button
                 type="submit"
-                disabled={submitting}
+                disabled={submitting || !isSuperAdmin}
+                title={!isSuperAdmin ? "Super Admin role required" : undefined}
                 className="inline-flex items-center gap-1.5 rounded-xl bg-primary px-4 py-2 text-xs font-bold text-primary-foreground shadow-xs hover:bg-[var(--primary-hover)] disabled:opacity-50 cursor-pointer shrink-0 transition"
               >
                 {submitting ? (
@@ -194,6 +343,11 @@ export function AdminsTab() {
             </div>
           </div>
         </div>
+        {!isSuperAdmin && (
+          <p className="text-[11px] font-semibold text-amber-700 dark:text-amber-300">
+            Super Admin permission is required to grant, edit, or revoke admin accounts.
+          </p>
+        )}
       </form>
 
       {/* Admins Table */}
@@ -216,7 +370,7 @@ export function AdminsTab() {
                 <th className="px-5 py-3">Role</th>
                 <th className="px-5 py-3">Status</th>
                 <th className="px-5 py-3">Added</th>
-                <th className="px-5 py-3 text-right">Action</th>
+                <th className="px-5 py-3 text-right">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border/70">
@@ -246,11 +400,11 @@ export function AdminsTab() {
                         )}
                       </div>
                       <p className="text-[11px] text-muted-foreground">
-                        {admin.email}
+                        {admin.email ? admin.email : "Phone-only access"}
                       </p>
                     </td>
                     <td className="px-5 py-3.5 font-mono text-[11px] text-foreground tabular-nums">
-                      {admin.phone}
+                      {admin.phone || "—"}
                     </td>
                     <td className="px-5 py-3.5">
                       <span
@@ -273,33 +427,51 @@ export function AdminsTab() {
                         className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[10px] font-bold uppercase ${
                           admin.status === "active"
                             ? "border-emerald-500/30 bg-emerald-500/12 text-emerald-800 dark:text-emerald-300"
-                            : "border-teal-500/30 bg-teal-500/12 text-teal-800 dark:text-teal-300"
+                            : admin.status === "invited"
+                              ? "border-teal-500/30 bg-teal-500/12 text-teal-800 dark:text-teal-300"
+                              : "border-rose-500/30 bg-rose-500/12 text-rose-800 dark:text-rose-300"
                         }`}
                       >
                         <CheckCircle2 className="size-3" />
-                        {admin.status === "active" ? "Active admin" : "Invited"}
+                        {admin.status === "active"
+                          ? "Active admin"
+                          : admin.status === "invited"
+                            ? "Invited"
+                            : "Inactive"}
                       </span>
                     </td>
                     <td className="px-5 py-3.5 text-muted-foreground tabular-nums">
                       {formatISTDate(admin.createdAt)}
                     </td>
                     <td className="px-5 py-3.5 text-right">
-                      {disabledReason ? (
-                        <span
-                          title={disabledReason}
-                          className="inline-flex items-center gap-1 text-[11px] font-semibold text-muted-foreground"
-                        >
-                          <ShieldAlert className="size-3.5" /> Protected
-                        </span>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={() => setPendingRevoke(admin)}
-                          className="inline-flex items-center gap-1 rounded-xl border border-rose-500/30 bg-rose-500/12 px-3 py-1.5 text-xs font-bold text-rose-700 dark:text-rose-300 hover:bg-rose-600 hover:text-white transition cursor-pointer"
-                        >
-                          <Trash2 className="size-3.5" /> Revoke
-                        </button>
-                      )}
+                      <div className="inline-flex items-center justify-end gap-2">
+                        {isSuperAdmin && (
+                          <button
+                            type="button"
+                            onClick={() => openEditModal(admin)}
+                            className="inline-flex items-center gap-1 rounded-xl border border-border bg-[var(--surface-subtle)] px-3 py-1.5 text-xs font-bold text-foreground hover:bg-[var(--surface-hover)] hover:border-primary/40 transition cursor-pointer"
+                          >
+                            <Pencil className="size-3.5" /> Edit
+                          </button>
+                        )}
+                        {disabledReason ? (
+                          <span
+                            title={disabledReason}
+                            className="inline-flex items-center gap-1 text-[11px] font-semibold text-muted-foreground"
+                          >
+                            <ShieldAlert className="size-3.5" /> Protected
+                          </span>
+                        ) : (
+                          <button
+                            type="button"
+                            disabled={!isSuperAdmin}
+                            onClick={() => setPendingRevoke(admin)}
+                            className="inline-flex items-center gap-1 rounded-xl border border-rose-500/30 bg-rose-500/12 px-3 py-1.5 text-xs font-bold text-rose-700 dark:text-rose-300 hover:bg-rose-600 hover:text-white transition disabled:opacity-50 cursor-pointer"
+                          >
+                            <Trash2 className="size-3.5" /> Revoke
+                          </button>
+                        )}
+                      </div>
                     </td>
                   </tr>
                 );
@@ -312,13 +484,156 @@ export function AdminsTab() {
       {/* Embedded Sessions Manager */}
       <UserSessionsManager defaultRole="admin" />
 
+      {/* Edit / Reset Password Modal */}
+      <Modal
+        open={Boolean(editingAdmin)}
+        onClose={closeEditModal}
+        title="Edit Admin & Reset Password"
+        subtitle={
+          editingAdmin
+            ? `Update credentials, access role, or password for ${editingAdmin.name}.`
+            : undefined
+        }
+        maxWidthClass="max-w-lg"
+      >
+        <form onSubmit={handleSaveEdit} className="space-y-4">
+          <div>
+            <label className="block text-[11px] font-bold uppercase tracking-wider text-muted-foreground mb-1">
+              Staff Name
+            </label>
+            <input
+              type="text"
+              required
+              value={editName}
+              onChange={(e) => setEditName(e.target.value)}
+              placeholder="Staff name"
+              className="w-full rounded-xl border border-[var(--input)] bg-[var(--surface-subtle)] px-3.5 py-2 text-xs font-medium text-foreground outline-none focus:bg-card focus:border-primary focus:ring-2 focus:ring-primary/15 transition"
+            />
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block text-[11px] font-bold uppercase tracking-wider text-muted-foreground mb-1">
+                Email Address
+              </label>
+              <div className="relative">
+                <Mail className="size-3.5 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="email"
+                  value={editEmail}
+                  onChange={(e) => setEditEmail(e.target.value)}
+                  placeholder="Optional if phone is set"
+                  className="w-full rounded-xl border border-[var(--input)] bg-[var(--surface-subtle)] pl-9 pr-3 py-2 text-xs text-foreground outline-none focus:bg-card focus:border-primary focus:ring-2 focus:ring-primary/15 transition"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-[11px] font-bold uppercase tracking-wider text-muted-foreground mb-1">
+                Phone (10+ digits)
+              </label>
+              <div className="relative">
+                <Phone className="size-3.5 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="tel"
+                  value={editPhone}
+                  onChange={(e) => setEditPhone(e.target.value)}
+                  placeholder="Optional if email is set"
+                  className="w-full rounded-xl border border-[var(--input)] bg-[var(--surface-subtle)] pl-9 pr-3 py-2 text-xs text-foreground outline-none focus:bg-card focus:border-primary focus:ring-2 focus:ring-primary/15 transition"
+                />
+              </div>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block text-[11px] font-bold uppercase tracking-wider text-muted-foreground mb-1">
+                Role
+              </label>
+              <select
+                value={editRole}
+                onChange={(e) =>
+                  setEditRole(e.target.value as "admin" | "super_admin")
+                }
+                disabled={editingRoleStatusLocked}
+                className="w-full rounded-xl border border-[var(--input)] bg-[var(--surface-subtle)] px-3 py-2 text-xs font-semibold text-foreground outline-none focus:bg-card focus:border-primary cursor-pointer transition disabled:opacity-60"
+              >
+                <option value="admin">Admin</option>
+                <option value="super_admin">Super Admin</option>
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-[11px] font-bold uppercase tracking-wider text-muted-foreground mb-1">
+                Status
+              </label>
+              <select
+                value={editStatus}
+                onChange={(e) =>
+                  setEditStatus(e.target.value as AdminUser["status"])
+                }
+                disabled={editingRoleStatusLocked}
+                className="w-full rounded-xl border border-[var(--input)] bg-[var(--surface-subtle)] px-3 py-2 text-xs font-semibold text-foreground outline-none focus:bg-card focus:border-primary cursor-pointer transition disabled:opacity-60"
+              >
+                <option value="active">Active</option>
+                <option value="invited">Invited</option>
+                <option value="inactive">Inactive</option>
+              </select>
+            </div>
+          </div>
+
+          {editingRoleStatusLocked && (
+            <p className="text-[11px] font-medium text-muted-foreground">
+              Role and status cannot be downgraded for your own account or the last active super admin.
+            </p>
+          )}
+
+          <div>
+            <label className="block text-[11px] font-bold uppercase tracking-wider text-muted-foreground mb-1">
+              Reset Password (Optional, 6+ chars)
+            </label>
+            <div className="relative">
+              <Lock className="size-3.5 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2" />
+              <input
+                type="password"
+                minLength={6}
+                autoComplete="new-password"
+                value={editPassword}
+                onChange={(e) => setEditPassword(e.target.value)}
+                placeholder="Leave blank to keep current password"
+                className="w-full rounded-xl border border-[var(--input)] bg-[var(--surface-subtle)] pl-9 pr-3 py-2 text-xs text-foreground outline-none focus:bg-card focus:border-primary focus:ring-2 focus:ring-primary/15 transition"
+              />
+            </div>
+          </div>
+
+          <div className="flex items-center justify-end gap-2.5 pt-2">
+            <button
+              type="button"
+              onClick={closeEditModal}
+              disabled={savingEdit}
+              className="rounded-full border border-border bg-[var(--surface-subtle)] px-4 py-2 text-xs font-bold text-foreground hover:bg-[var(--surface-hover)] transition disabled:opacity-50 cursor-pointer"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={savingEdit}
+              className="inline-flex items-center gap-1.5 rounded-full bg-primary px-5 py-2 text-xs font-bold text-primary-foreground hover:bg-[var(--primary-hover)] transition disabled:opacity-50 cursor-pointer"
+            >
+              {savingEdit && <Loader2 className="size-3.5 animate-spin" />}
+              <span>{savingEdit ? "Saving…" : "Save Changes"}</span>
+            </button>
+          </div>
+        </form>
+      </Modal>
+
       <ConfirmDialog
         open={Boolean(pendingRevoke)}
         variant="danger"
         title="Revoke Admin Access?"
         message={
           pendingRevoke
-            ? `Remove admin privileges for ${pendingRevoke.name} (${pendingRevoke.email}) and terminate their active sessions?`
+            ? `Remove admin privileges for ${pendingRevoke.name} (${pendingRevoke.email || pendingRevoke.phone || pendingRevoke.name}) and terminate their active sessions?`
             : undefined
         }
         confirmLabel="Revoke Access"

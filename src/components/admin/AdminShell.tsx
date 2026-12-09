@@ -250,8 +250,10 @@ export function AdminShell({
     error,
     authState,
     currentAdmin,
+    demoBootstrapEnabled,
     refresh,
     login,
+    demoSignIn,
     logout,
     markNotificationRead,
     markAllNotificationsRead,
@@ -270,7 +272,8 @@ export function AdminShell({
   );
 
   // Sign-in form state
-  const [loginIdentifier, setLoginIdentifier] = useState("");
+  const [loginIdentifier, setLoginIdentifier] = useState("jackxparrowww@gmail.com");
+  const [loginPassword, setLoginPassword] = useState("");
   const [loginBusy, setLoginBusy] = useState(false);
 
   const notifRef = useRef<HTMLDivElement>(null);
@@ -367,7 +370,7 @@ export function AdminShell({
   const handleQuickDemoSignIn = async () => {
     setLoginBusy(true);
     try {
-      await login("teena@teenacollection.com");
+      await demoSignIn();
     } finally {
       setLoginBusy(false);
     }
@@ -377,7 +380,10 @@ export function AdminShell({
     e.preventDefault();
     setLoginBusy(true);
     try {
-      await login(loginIdentifier);
+      const ok = await login(loginIdentifier, loginPassword);
+      if (ok) {
+        setLoginPassword("");
+      }
     } finally {
       setLoginBusy(false);
     }
@@ -420,45 +426,70 @@ export function AdminShell({
             </div>
           )}
 
-          <button
-            type="button"
-            disabled={loginBusy}
-            onClick={handleQuickDemoSignIn}
-            className="mt-6 flex w-full items-center justify-center gap-2 rounded-full bg-primary px-5 py-3 text-sm font-bold text-primary-foreground shadow-sm hover:bg-[var(--primary-hover)] transition disabled:opacity-60 cursor-pointer"
-          >
-            <Shield className="size-4" />
-            <span>{loginBusy ? "Signing in…" : "Sign in as Teena (Admin)"}</span>
-          </button>
+          {demoBootstrapEnabled && (
+            <>
+              <button
+                type="button"
+                disabled={loginBusy}
+                onClick={handleQuickDemoSignIn}
+                className="mt-6 flex w-full items-center justify-center gap-2 rounded-full bg-primary px-5 py-3 text-sm font-bold text-primary-foreground shadow-sm hover:bg-[var(--primary-hover)] transition disabled:opacity-60 cursor-pointer"
+              >
+                <Shield className="size-4" />
+                <span>{loginBusy ? "Signing in…" : "Sign in as Teena (Admin)"}</span>
+              </button>
 
-          <div className="my-5 flex items-center gap-3 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-            <span className="h-px flex-1 bg-border" />
-            <span>Or use admin email / phone</span>
-            <span className="h-px flex-1 bg-border" />
-          </div>
+              <div className="my-5 flex items-center gap-3 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                <span className="h-px flex-1 bg-border" />
+                <span>Or use admin email / phone</span>
+                <span className="h-px flex-1 bg-border" />
+              </div>
+            </>
+          )}
 
-          <form onSubmit={handleIdentifierLogin} className="space-y-3">
+          <form onSubmit={handleIdentifierLogin} className={`${demoBootstrapEnabled ? "" : "mt-6 "}space-y-3`}>
             <div>
               <label
-                htmlFor="admin-login-id"
+                htmlFor="admin-login-identifier"
                 className="mb-1.5 block text-xs font-bold text-muted-foreground"
               >
-                Admin Email or 10-digit Phone
+                Email or Phone
               </label>
               <input
-                id="admin-login-id"
+                id="admin-login-identifier"
                 type="text"
+                required
+                autoComplete="username"
                 value={loginIdentifier}
                 onChange={(e) => setLoginIdentifier(e.target.value)}
-                placeholder="teena@teenacollection.com or 9876543210"
+                placeholder="e.g. jackxparrowww@gmail.com or +91 98765 43210"
+                className="w-full rounded-xl border border-[var(--input)] bg-[var(--surface-subtle)] px-3.5 py-2.5 text-sm text-foreground placeholder:text-muted-foreground focus:bg-card focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/15"
+              />
+            </div>
+            <div>
+              <label
+                htmlFor="admin-login-password"
+                className="mb-1.5 block text-xs font-bold text-muted-foreground"
+              >
+                Password
+              </label>
+              <input
+                id="admin-login-password"
+                type="password"
+                required
+                autoFocus
+                autoComplete="current-password"
+                value={loginPassword}
+                onChange={(e) => setLoginPassword(e.target.value)}
+                placeholder="Enter admin password"
                 className="w-full rounded-xl border border-[var(--input)] bg-[var(--surface-subtle)] px-3.5 py-2.5 text-sm text-foreground placeholder:text-muted-foreground focus:bg-card focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/15"
               />
             </div>
             <button
               type="submit"
-              disabled={loginBusy}
-              className="w-full rounded-full border border-border bg-[var(--surface-subtle)] px-5 py-2.5 text-xs font-bold text-foreground hover:bg-[var(--surface-hover)] transition disabled:opacity-60 cursor-pointer"
+              disabled={loginBusy || !loginIdentifier.trim() || !loginPassword}
+              className="w-full rounded-full bg-primary px-5 py-2.5 text-xs font-bold text-primary-foreground hover:bg-[var(--primary-hover)] transition disabled:opacity-60 cursor-pointer"
             >
-              Sign in with Email / Phone
+              {loginBusy ? "Signing in…" : "Sign In"}
             </button>
           </form>
 
@@ -470,7 +501,9 @@ export function AdminShell({
               <ArrowLeft className="size-3.5" />
               <span>Return to Live Store</span>
             </Link>
-            <span className="text-[11px] text-muted-foreground">Demo Mode</span>
+            <span className="text-[11px] text-muted-foreground">
+              {demoBootstrapEnabled ? "Demo Mode" : "Protected Admin Access"}
+            </span>
           </div>
         </div>
       </div>
@@ -989,19 +1022,19 @@ export function AdminShell({
             {/* Admin Profile Chip */}
             <div className="flex items-center gap-2 pl-2 sm:pl-3 border-l border-border">
               <div className="flex size-8 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-primary to-[var(--primary-hover)] text-primary-foreground font-serif text-xs font-bold shadow-xs ring-1 ring-[var(--accent)]/45 select-none">
-                {(currentAdmin?.name || "T").charAt(0).toUpperCase()}
+                {(currentAdmin?.name || "A").charAt(0).toUpperCase()}
               </div>
               <div className="hidden md:block text-left leading-tight">
                 <div className="flex items-center gap-1.5">
                   <p className="max-w-28 truncate text-xs font-bold text-foreground">
-                    {currentAdmin?.name || "Teena"}
+                    {currentAdmin?.name || "Admin"}
                   </p>
                   <span className="rounded-full bg-amber-500/15 border border-amber-500/30 px-1.5 py-0.5 text-[9px] font-extrabold uppercase tracking-wider text-amber-800 dark:text-amber-300">
                     {currentAdmin?.role === "super_admin" ? "Owner" : "Admin"}
                   </span>
                 </div>
                 <p className="max-w-36 truncate text-[10px] text-muted-foreground">
-                  {currentAdmin?.email || "teena@teenacollection.com"}
+                  {currentAdmin?.email || currentAdmin?.phone || "Admin"}
                 </p>
               </div>
             </div>

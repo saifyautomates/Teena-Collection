@@ -28,6 +28,37 @@ export async function POST(req: Request) {
       return jsonError("Cannot hold an empty cart.", 400);
     }
 
+    for (const item of items) {
+      if (!item || typeof item !== "object" || Array.isArray(item)) {
+        return jsonError("Each held cart item must be an object.", 400);
+      }
+      const rec = item as Record<string, unknown>;
+      const qty =
+        rec.quantity === undefined || rec.quantity === null || String(rec.quantity).trim() === ""
+          ? Number.NaN
+          : Number(rec.quantity);
+      if (!Number.isFinite(qty) || qty < 1) {
+        return jsonError("Each held cart item must have a finite quantity >= 1.", 400);
+      }
+      const unitPrice =
+        rec.unitPrice === undefined || rec.unitPrice === null || String(rec.unitPrice).trim() === ""
+          ? Number.NaN
+          : Number(rec.unitPrice);
+      if (!Number.isFinite(unitPrice) || unitPrice < 0) {
+        return jsonError("Each held cart item must have a finite non-negative unitPrice.", 400);
+      }
+    }
+
+    const rawDiscountValue =
+      body?.discountValue !== undefined &&
+      body?.discountValue !== null &&
+      String(body.discountValue).trim() !== ""
+        ? Number(body.discountValue)
+        : 0;
+    if (!Number.isFinite(rawDiscountValue) || rawDiscountValue < 0) {
+      return jsonError("Discount value must be a non-negative finite number.", 400);
+    }
+
     const heldCart = await withDbWrite((db) => {
       const cart: HeldPOSCart = {
         id: generateId("held"),
@@ -40,7 +71,7 @@ export async function POST(req: Request) {
           body?.discountType === "percentage" || body?.discountType === "fixed"
             ? body.discountType
             : "none",
-        discountValue: Math.max(0, Number(body?.discountValue || 0)),
+        discountValue: rawDiscountValue,
         notes: body?.notes ? String(body.notes) : undefined,
         heldAt: nowISO(),
       };

@@ -6,6 +6,10 @@ export const metadata: Metadata = {
   title: "Admin Portal | Teena Collection",
   description:
     "Teena Collection boutique management portal: POS billing, inventory catalog, customers, analytics & settings.",
+  robots: {
+    index: false,
+    follow: false,
+  },
 };
 
 function AdminPageFallback() {

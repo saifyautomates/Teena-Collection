@@ -6,6 +6,18 @@ export const metadata: Metadata = {
   title: "Teena Collection | Designer Suits & Handloom Sarees",
   description:
     "Discover handpicked designer suits, luminous handloom sarees, and bridal ensembles curated at Teena Collection.",
+  alternates: {
+    canonical: "/",
+  },
+  openGraph: {
+    type: "website",
+    locale: "en_IN",
+    url: "/",
+    siteName: "Teena Collection",
+    title: "Teena Collection | Designer Suits & Handloom Sarees",
+    description:
+      "Discover handpicked designer suits, luminous handloom sarees, and bridal ensembles curated at Teena Collection.",
+  },
 };
 
 function StorefrontHomeFallback() {

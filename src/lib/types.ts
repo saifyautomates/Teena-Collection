@@ -400,6 +400,7 @@ export interface MediaAsset {
   id: string;
   name: string;
   url: string;
+  driveFileId?: string;
   type: "image" | "video";
   tags: string[];
   createdAt: string;
@@ -510,12 +511,14 @@ export interface AdminUser {
   email: string;
   phone: string;
   role: "super_admin" | "admin";
-  status: "active" | "invited";
+  status: "active" | "invited" | "inactive";
+  passwordHash?: string;
   createdAt: string;
 }
 
 export interface UserSession {
   id: string;
+  publicId?: string;
   userId: string;
   userName: string;
   userEmail: string;
@@ -527,6 +530,7 @@ export interface UserSession {
   location: string;
   isCurrentDevice: boolean;
   lastActiveAt: string;
+  expiresAt?: string;
 }
 
 export interface AdminNotification {

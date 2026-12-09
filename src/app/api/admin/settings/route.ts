@@ -1,54 +1,173 @@
-import { withDbWrite, requireAdminAuth, jsonOk, jsonError, generateId } from "@/lib/db";
+import {
+  generateId,
+  isMaskedSecretSentinel,
+  jsonError,
+  jsonOk,
+  requireSuperAdmin,
+  sanitizeSettingsForClient,
+  withDbWrite,
+} from "@/lib/db";
 import { nowISO } from "@/lib/date-utils";
+import { sanitizeSafeHref } from "@/lib/url-safety";
+import type { StoreSettings } from "@/lib/types";
+
+const STRING_SETTINGS_KEYS: Array<keyof StoreSettings> = [
+  "brandName",
+  "tagline",
+  "heroTitle",
+  "heroSubtitle",
+  "contactEmail",
+  "ordersEmail",
+  "contactPhone",
+  "whatsappNumber",
+  "storeAddress",
+  "storeHours",
+  "gstin",
+  "freeDeliveryMessage",
+  "maintenanceMessage",
+  "razorpayLabel",
+  "razorpayKeyId",
+  "shiprocketPickupLocation",
+];
+
+const BOOLEAN_SETTINGS_KEYS: Array<keyof StoreSettings> = [
+  "freeDeliveryEnabled",
+  "enableOpenBox",
+  "maintenanceMode",
+  "razorpayEnabled",
+  "shiprocketEnabled",
+  "shiprocketAutoPush",
+  "codEnabled",
+  "featureHoverSwap",
+  "featurePromoBadges",
+  "featureSizeGuide",
+  "featureImageMagnifier",
+  "featureUrgencyBadges",
+  "featureSwatches",
+  "featureStickyCart",
+];
+
+function parseNonNegativeNumber(value: unknown, fallback: number): number | null {
+  if (value === undefined) return fallback;
+  const num = Number(value);
+  if (!Number.isFinite(num) || num < 0) return null;
+  return num;
+}
 
 export async function PUT(req: Request) {
-  const auth = await requireAdminAuth(req);
+  const auth = await requireSuperAdmin(req);
   if (!auth.ok) return auth.response;
 
   try {
-    const body = await req.json();
+    const body = (await req.json()) as Record<string, unknown>;
 
-    const settings = await withDbWrite((db) => {
-      db.settings = {
+    let nextMapsUrl: string | undefined;
+    if (body.mapsUrl !== undefined) {
+      const rawMaps = String(body.mapsUrl ?? "").trim();
+      if (rawMaps === "") {
+        nextMapsUrl = "";
+      } else {
+        const safeMaps = sanitizeSafeHref(rawMaps, "");
+        if (!safeMaps || (!safeMaps.startsWith("http://") && !safeMaps.startsWith("https://"))) {
+          return jsonError("Invalid Maps URL. Provide a valid http:// or https:// URL.", 400);
+        }
+        nextMapsUrl = safeMaps;
+      }
+    }
+
+    const result = await withDbWrite((db) => {
+      const freeDeliveryThreshold = parseNonNegativeNumber(
+        body.freeDeliveryThreshold,
+        db.settings.freeDeliveryThreshold,
+      );
+      const standardShippingCharge = parseNonNegativeNumber(
+        body.standardShippingCharge,
+        db.settings.standardShippingCharge,
+      );
+      const codFee = parseNonNegativeNumber(body.codFee, db.settings.codFee);
+      const codMinOrder = parseNonNegativeNumber(
+        body.codMinOrder,
+        db.settings.codMinOrder,
+      );
+      const codMaxOrder = parseNonNegativeNumber(
+        body.codMaxOrder,
+        db.settings.codMaxOrder,
+      );
+      const urgencyRaw = parseNonNegativeNumber(
+        body.urgencyDispatchCutoffHour,
+        db.settings.urgencyDispatchCutoffHour,
+      );
+
+      if (
+        freeDeliveryThreshold === null ||
+        standardShippingCharge === null ||
+        codFee === null ||
+        codMinOrder === null ||
+        codMaxOrder === null ||
+        urgencyRaw === null
+      ) {
+        return { error: "Numeric settings must be valid non-negative numbers.", status: 400 as const };
+      }
+
+      const nextSettings: StoreSettings = {
         ...db.settings,
-        ...body,
-        freeDeliveryThreshold:
-          body.freeDeliveryThreshold !== undefined
-            ? Math.max(0, Number(body.freeDeliveryThreshold))
-            : db.settings.freeDeliveryThreshold,
-        standardShippingCharge:
-          body.standardShippingCharge !== undefined
-            ? Math.max(0, Number(body.standardShippingCharge))
-            : db.settings.standardShippingCharge,
-        codFee:
-          body.codFee !== undefined ? Math.max(0, Number(body.codFee)) : db.settings.codFee,
-        codMinOrder:
-          body.codMinOrder !== undefined
-            ? Math.max(0, Number(body.codMinOrder))
-            : db.settings.codMinOrder,
-        codMaxOrder:
-          body.codMaxOrder !== undefined
-            ? Math.max(0, Number(body.codMaxOrder))
-            : db.settings.codMaxOrder,
-        urgencyDispatchCutoffHour:
-          body.urgencyDispatchCutoffHour !== undefined
-            ? Math.min(23, Math.max(0, Number(body.urgencyDispatchCutoffHour)))
-            : db.settings.urgencyDispatchCutoffHour,
+        freeDeliveryThreshold,
+        standardShippingCharge,
+        codFee,
+        codMinOrder,
+        codMaxOrder,
+        urgencyDispatchCutoffHour: Math.min(23, Math.floor(urgencyRaw)),
       };
+
+      for (const key of STRING_SETTINGS_KEYS) {
+        if (body[key] !== undefined && typeof body[key] === "string") {
+          (nextSettings[key] as string) = body[key];
+        }
+      }
+
+      for (const key of BOOLEAN_SETTINGS_KEYS) {
+        if (body[key] !== undefined) {
+          (nextSettings[key] as boolean) = Boolean(body[key]);
+        }
+      }
+
+      if (nextMapsUrl !== undefined) {
+        nextSettings.mapsUrl = nextMapsUrl;
+      }
+
+      if (
+        body.razorpayKeySecret !== undefined &&
+        !isMaskedSecretSentinel(body.razorpayKeySecret)
+      ) {
+        nextSettings.razorpayKeySecret = String(body.razorpayKeySecret).trim();
+      }
+
+      if (
+        body.razorpayWebhookSecret !== undefined &&
+        !isMaskedSecretSentinel(body.razorpayWebhookSecret)
+      ) {
+        nextSettings.razorpayWebhookSecret = String(body.razorpayWebhookSecret).trim();
+      }
+
+      db.settings = nextSettings;
 
       db.activities.unshift({
         id: generateId("act"),
         type: "settings",
         title: "Updated Store Settings",
-        detail: `${auth.admin.name} updated boutique settings${body.maintenanceMode !== undefined ? ` (Maintenance: ${body.maintenanceMode ? "ON" : "OFF"})` : ""}.`,
+        detail: `${auth.admin.name} updated boutique settings${body.maintenanceMode !== undefined ? ` (Maintenance: ${nextSettings.maintenanceMode ? "ON" : "OFF"})` : ""}.`,
         actor: auth.admin.name,
         createdAt: nowISO(),
       });
 
-      return db.settings;
+      return { settings: sanitizeSettingsForClient(db.settings), status: 200 as const };
     });
 
-    return jsonOk({ settings });
+    if ("error" in result && result.error) {
+      return jsonError(result.error, result.status);
+    }
+
+    return jsonOk({ settings: result.settings });
   } catch (err) {
     return jsonError((err as Error).message || "Failed to update settings", 400);
   }

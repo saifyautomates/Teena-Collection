@@ -1,4 +1,11 @@
-import { readDb, requireAdminAuth, jsonOk, jsonError } from "@/lib/db";
+import {
+  jsonError,
+  jsonOk,
+  readDb,
+  requireAdminAuth,
+  sanitizeAdminForClient,
+  sanitizeDbForAdminClient,
+} from "@/lib/db";
 
 export async function GET(req: Request) {
   try {
@@ -6,16 +13,12 @@ export async function GET(req: Request) {
     if (!auth.ok) return auth.response;
 
     const db = await readDb();
-    const sessions = db.sessions.map((s) => ({
-      ...s,
-      isCurrentDevice: s.id === auth.session.id,
-    }));
+    const safeDb = sanitizeDbForAdminClient(db, auth.session.id);
 
     return jsonOk({
-      ...db,
-      sessions,
-      currentAdmin: auth.admin,
-      currentSessionId: auth.session.id,
+      ...safeDb,
+      currentAdmin: sanitizeAdminForClient(auth.admin),
+      currentSessionId: auth.session.publicId || auth.session.id,
     });
   } catch (err) {
     return jsonError((err as Error).message || "Failed to load admin bootstrap", 500);

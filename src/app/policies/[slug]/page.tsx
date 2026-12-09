@@ -1,12 +1,69 @@
 import React, { Suspense } from "react";
 import type { Metadata } from "next";
 import { PolicyPageClient } from "@/components/storefront/PolicyPageClient";
+import { SHOP_POLICIES } from "@/lib/shop-copy";
 
-export const metadata: Metadata = {
-  title: "Boutique Policies | Teena Collection",
-  description:
-    "Shipping, returns, cancellation, privacy, and terms & conditions for Teena Collection.",
-};
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ slug: string }>;
+}): Promise<Metadata> {
+  const { slug } = await params;
+  let decodedSlug = slug;
+  try {
+    decodedSlug = decodeURIComponent(slug);
+  } catch {
+    decodedSlug = slug;
+  }
+
+  const clean = decodedSlug.trim().toLowerCase();
+  const policy = SHOP_POLICIES.find((p) => p.slug.toLowerCase() === clean) ?? null;
+
+  if (!policy) {
+    return {
+      title: "Policy Not Found",
+      description:
+        "Boutique visit, in-store exchange, booking, privacy, and terms & conditions for Teena Collection.",
+      robots: {
+        index: false,
+        follow: false,
+      },
+    };
+  }
+
+  const canonicalPath = `/policies/${encodeURIComponent(policy.slug)}`;
+  const description = (
+    policy.intro ||
+    `Read ${policy.title} for Teena Collection.`
+  )
+    .trim()
+    .slice(0, 160);
+
+  return {
+    title: policy.title,
+    description,
+    alternates: {
+      canonical: canonicalPath,
+    },
+    openGraph: {
+      type: "website",
+      locale: "en_IN",
+      siteName: "Teena Collection",
+      url: canonicalPath,
+      title: `${policy.title} | Teena Collection`,
+      description,
+    },
+    twitter: {
+      card: "summary",
+      title: `${policy.title} | Teena Collection`,
+      description,
+    },
+    robots: {
+      index: true,
+      follow: true,
+    },
+  };
+}
 
 function PolicyPageFallback() {
   return (

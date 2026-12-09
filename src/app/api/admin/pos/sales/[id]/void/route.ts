@@ -4,9 +4,11 @@ import {
   jsonOk,
   jsonError,
   generateId,
+  phoneDigits,
   restoreCatalogStockForItems,
 } from "@/lib/db";
 import { nowISO } from "@/lib/date-utils";
+import { calculateCouponDiscount, round2 } from "@/lib/pricing";
 
 export async function POST(
   req: Request,
@@ -30,21 +32,83 @@ export async function POST(
         return { sale, alreadyVoided: true, status: 200 as const };
       }
 
+      const ts = nowISO();
       sale.status = "voided";
       sale.voidReason = reason;
 
       if (restoreStock && !sale.stockRestored) {
-        restoreCatalogStockForItems(db.products, sale.items);
+        const unreturnedItems = sale.items
+          .map((item) => {
+            const soldQty = Math.max(0, Math.floor(item.quantity || 0));
+            const retQty = Math.max(0, Math.floor(item.returnedQty || 0));
+            return {
+              ...item,
+              quantity: Math.max(0, soldQty - retQty),
+            };
+          })
+          .filter((item) => item.quantity > 0);
+
+        if (unreturnedItems.length > 0) {
+          restoreCatalogStockForItems(db.products, unreturnedItems);
+        }
         sale.stockRestored = true;
+      }
+
+      if (sale.creditApplied > 0 && sale.creditVoucherCode) {
+        const voucher = db.returnVouchers.find(
+          (v) => v.code.toUpperCase() === sale.creditVoucherCode!.toUpperCase(),
+        );
+        if (voucher) {
+          voucher.remainingBalance = round2(voucher.remainingBalance + sale.creditApplied);
+          voucher.status = voucher.remainingBalance > 0 ? "active" : "consumed";
+          voucher.updatedAt = ts;
+          voucher.ledger.push({
+            id: generateId("vled"),
+            type: "BALANCE_ADJUSTED",
+            amount: sale.creditApplied,
+            reference: sale.invoiceNumber,
+            note: "Restored on POS bill void",
+            createdAt: ts,
+          });
+        }
+      }
+
+      if (sale.couponCode) {
+        const coupon = db.coupons.find(
+          (c) => c.code.toUpperCase() === sale.couponCode!.toUpperCase(),
+        );
+        if (coupon) {
+          coupon.usageCount = Math.max(0, coupon.usageCount - 1);
+          coupon.totalRevenue = Math.max(0, round2(coupon.totalRevenue - sale.total));
+          const couponSavings = Math.min(
+            Math.max(0, sale.discountAmount),
+            calculateCouponDiscount(sale.subtotal, coupon),
+          );
+          coupon.totalSavings = Math.max(0, round2(coupon.totalSavings - couponSavings));
+        }
+      }
+
+      const customer = sale.customerId
+        ? db.customers.find((c) => c.id === sale.customerId)
+        : sale.customerPhone
+          ? db.customers.find(
+              (c) =>
+                phoneDigits(sale.customerPhone!).length >= 8 &&
+                phoneDigits(c.phone) === phoneDigits(sale.customerPhone!),
+            )
+          : undefined;
+      if (customer) {
+        customer.totalOrders = Math.max(0, customer.totalOrders - 1);
+        customer.totalSpent = Math.max(0, round2(customer.totalSpent - sale.total));
       }
 
       db.activities.unshift({
         id: generateId("act"),
         type: "pos_sale",
         title: `Voided POS Invoice ${sale.invoiceNumber}`,
-        detail: `${reason}${restoreStock ? " (stock restored)" : ""}`,
+        detail: `${reason}${restoreStock ? " (unreturned stock restored)" : ""}`,
         actor: auth.admin.name,
-        createdAt: nowISO(),
+        createdAt: ts,
       });
 
       return { sale, alreadyVoided: false, status: 200 as const };

@@ -1,5 +1,6 @@
 import { withDbWrite, requireAdminAuth, jsonOk, jsonError, generateId } from "@/lib/db";
 import { nowISO } from "@/lib/date-utils";
+import { isSafeHref } from "@/lib/url-safety";
 
 export async function PUT(req: Request) {
   const auth = await requireAdminAuth(req);
@@ -7,6 +8,19 @@ export async function PUT(req: Request) {
 
   try {
     const body = await req.json();
+
+    for (const [field, label] of [
+      ["announcementLink", "Announcement link"],
+      ["instagramUrl", "Instagram URL"],
+      ["facebookUrl", "Facebook URL"],
+    ] as const) {
+      if (body?.[field] !== undefined) {
+        const val = String(body[field]).trim();
+        if (val !== "" && !isSafeHref(val)) {
+          return jsonError(`Invalid or unsafe ${label}.`, 400);
+        }
+      }
+    }
 
     const marketing = await withDbWrite((db) => {
       db.marketing = {

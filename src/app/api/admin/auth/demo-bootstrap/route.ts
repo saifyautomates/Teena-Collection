@@ -1,14 +1,30 @@
 import { NextResponse } from "next/server";
 import {
   ADMIN_SESSION_COOKIE,
+  assertSameOrigin,
   establishDemoSession,
+  getRequestCookieOptions,
+  isDemoBootstrapEnabled,
   jsonError,
+  sanitizeAdminForClient,
+  sanitizeSessionForClient,
 } from "@/lib/db";
 
 export async function POST(req: Request) {
   try {
+    const originError = assertSameOrigin(req);
+    if (originError) return originError;
+
+    if (!isDemoBootstrapEnabled()) {
+      return jsonError("Demo authentication bootstrap is disabled.", 403);
+    }
+
     const result = await establishDemoSession(req);
-    if (!result.authenticated || !result.cookieValue) {
+    if (result.disabled) {
+      return jsonError("Demo authentication bootstrap is disabled.", 403);
+    }
+
+    if (!result.authenticated || !result.cookieValue || !result.admin || !result.session) {
       return NextResponse.json({
         ok: true,
         data: {
@@ -25,17 +41,16 @@ export async function POST(req: Request) {
       data: {
         authenticated: true,
         loggedOut: false,
-        admin: result.admin,
-        session: result.session,
+        admin: sanitizeAdminForClient(result.admin),
+        session: sanitizeSessionForClient(result.session, result.session.id),
       },
     });
 
-    res.cookies.set(ADMIN_SESSION_COOKIE, result.cookieValue, {
-      httpOnly: true,
-      sameSite: "lax",
-      path: "/",
-      maxAge: 60 * 60 * 24 * 7,
-    });
+    res.cookies.set(
+      ADMIN_SESSION_COOKIE,
+      result.cookieValue,
+      getRequestCookieOptions(req, 60 * 60 * 24 * 7),
+    );
 
     return res;
   } catch (err) {

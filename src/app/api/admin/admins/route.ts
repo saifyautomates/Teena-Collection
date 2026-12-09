@@ -1,12 +1,17 @@
 import {
-  readDb,
-  withDbWrite,
-  requireAdminAuth,
-  jsonOk,
-  jsonError,
   generateId,
+  getAdminDisplayIdentifier,
+  hashPassword,
+  isValidEmail,
+  jsonError,
+  jsonOk,
   normalizePhone,
   phoneDigits,
+  readDb,
+  requireAdminAuth,
+  requireSuperAdmin,
+  sanitizeAdminForClient,
+  withDbWrite,
 } from "@/lib/db";
 import { nowISO } from "@/lib/date-utils";
 import type { AdminUser } from "@/lib/types";
@@ -16,11 +21,11 @@ export async function GET(req: Request) {
   if (!auth.ok) return auth.response;
 
   const db = await readDb();
-  return jsonOk({ admins: db.admins });
+  return jsonOk({ admins: db.admins.map(sanitizeAdminForClient) });
 }
 
 export async function POST(req: Request) {
-  const auth = await requireAdminAuth(req);
+  const auth = await requireSuperAdmin(req);
   if (!auth.ok) return auth.response;
 
   try {
@@ -28,18 +33,30 @@ export async function POST(req: Request) {
     const email = String(body?.email || "").trim().toLowerCase();
     const phone = String(body?.phone || "").trim();
     const name = String(body?.name || "").trim();
+    const password = typeof body?.password === "string" ? body.password : "";
     const role: AdminUser["role"] = body?.role === "super_admin" ? "super_admin" : "admin";
 
+    if (email && !isValidEmail(email)) {
+      return jsonError("Please enter a valid email address.", 400);
+    }
+
     const digits = phoneDigits(phone);
+    if (phone && digits.length < 10) {
+      return jsonError("Phone number must contain at least 10 digits.", 400);
+    }
+
     if (!email && digits.length < 10) {
       return jsonError("Provide a valid email address or 10+ digit phone number.", 400);
+    }
+    if (password.length < 6) {
+      return jsonError("Initial password must be at least 6 characters long.", 400);
     }
 
     const result = await withDbWrite((db) => {
       const exists = db.admins.some(
         (a) =>
-          (email && a.email.toLowerCase() === email) ||
-          (digits.length >= 10 && phoneDigits(a.phone) === digits),
+          (Boolean(email) && Boolean(a.email) && a.email.trim().toLowerCase() === email) ||
+          (digits.length >= 10 && Boolean(a.phone) && phoneDigits(a.phone) === digits),
       );
       if (exists) {
         return { error: "An admin with that email or phone already exists.", status: 409 as const };
@@ -47,15 +64,20 @@ export async function POST(req: Request) {
 
       const derivedName =
         name ||
-        (email ? email.split("@")[0].replace(/[._-]+/g, " ") : "Boutique Staff");
+        (email
+          ? email.split("@")[0].replace(/[._-]+/g, " ")
+          : digits
+            ? `Staff ${digits.slice(-4)}`
+            : "Boutique Staff");
 
       const newAdmin: AdminUser = {
         id: generateId("admin"),
         name: derivedName,
-        email: email || `staff-${digits.slice(-4)}@teenacollection.com`,
-        phone: phone ? normalizePhone(phone) : "+91 98000 00000",
+        email: email || "",
+        phone: digits.length >= 10 ? normalizePhone(phone) : "",
         role,
-        status: "invited",
+        status: "active",
+        passwordHash: hashPassword(password),
         createdAt: nowISO(),
       };
       db.admins.push(newAdmin);
@@ -64,12 +86,12 @@ export async function POST(req: Request) {
         id: generateId("act"),
         type: "auth",
         title: "Admin Access Granted",
-        detail: `${auth.admin.name} granted ${role} access to ${newAdmin.email}.`,
+        detail: `${auth.admin.name} granted ${role} access to ${getAdminDisplayIdentifier(newAdmin)}.`,
         actor: auth.admin.name,
         createdAt: nowISO(),
       });
 
-      return { admin: newAdmin, status: 201 as const };
+      return { admin: sanitizeAdminForClient(newAdmin), status: 201 as const };
     });
 
     if ("error" in result && result.error) {

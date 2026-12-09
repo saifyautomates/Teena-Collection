@@ -8,7 +8,8 @@ import {
   syncProductStockFromVariants,
 } from "@/lib/db";
 import { nowISO, slugify } from "@/lib/date-utils";
-import type { ProductVariant } from "@/lib/types";
+import { isSafeMediaUrl } from "@/lib/url-safety";
+import type { ProductGalleryItem, ProductVariant } from "@/lib/types";
 
 export async function PATCH(
   req: Request,
@@ -21,6 +22,76 @@ export async function PATCH(
 
   try {
     const body = await req.json();
+
+    if (body.image !== undefined) {
+      const img = String(body.image).trim();
+      if (img !== "" && !isSafeMediaUrl(img, { allowInlineSvg: true })) {
+        return jsonError("Invalid or unsafe product image URL.", 400);
+      }
+    }
+
+    let validatedGallery: ProductGalleryItem[] | undefined;
+    if (Array.isArray(body.gallery)) {
+      validatedGallery = [];
+      for (const item of body.gallery) {
+        const gUrl = String(item?.url || "").trim();
+        if (!gUrl || !isSafeMediaUrl(gUrl, { allowInlineSvg: true })) {
+          return jsonError("Invalid or unsafe product gallery media URL.", 400);
+        }
+        validatedGallery.push({
+          url: gUrl,
+          color: item?.color ? String(item.color) : undefined,
+          alt: item?.alt ? String(item.alt) : undefined,
+          isVideo: item?.isVideo ? true : undefined,
+        });
+      }
+    }
+
+    for (const numField of ["price", "mrp", "costPrice", "gstRate", "deliveryFee", "lowStockAt", "stock"] as const) {
+      if (body[numField] !== undefined) {
+        const val =
+          body[numField] === null || String(body[numField]).trim() === ""
+            ? Number.NaN
+            : Number(body[numField]);
+        if (!Number.isFinite(val) || val < 0) {
+          return jsonError(`Field "${numField}" must be a non-negative finite number.`, 400);
+        }
+      }
+    }
+
+    if (body.price !== undefined && Number(body.price) <= 0) {
+      return jsonError("Selling price must be greater than ₹0.", 400);
+    }
+    if (body.gstRate !== undefined && Number(body.gstRate) > 100) {
+      return jsonError("GST rate cannot exceed 100%.", 400);
+    }
+
+    if (body.variants !== undefined) {
+      if (!Array.isArray(body.variants)) {
+        return jsonError("Variants must be an array.", 400);
+      }
+      for (const v of body.variants) {
+        if (!v || typeof v !== "object") {
+          return jsonError("Each variant must be an object.", 400);
+        }
+        if (v.stock !== undefined && v.stock !== null && String(v.stock).trim() !== "") {
+          const vStock = Number(v.stock);
+          if (!Number.isFinite(vStock) || vStock < 0) {
+            return jsonError("Variant stock must be a non-negative finite number.", 400);
+          }
+        }
+        if (
+          v.priceOverride !== undefined &&
+          v.priceOverride !== null &&
+          String(v.priceOverride).trim() !== ""
+        ) {
+          const vPrice = Number(v.priceOverride);
+          if (!Number.isFinite(vPrice) || vPrice <= 0) {
+            return jsonError("Variant price override must be a finite number greater than 0.", 400);
+          }
+        }
+      }
+    }
 
     const result = await withDbWrite((db) => {
       const idx = db.products.findIndex((p) => p.id === id);
@@ -40,7 +111,16 @@ export async function PATCH(
       }
 
       if (body.name !== undefined) prod.name = String(body.name).trim() || prod.name;
-      if (body.slug !== undefined) prod.slug = slugify(String(body.slug)) || prod.slug;
+      if (body.slug !== undefined) {
+        const nextSlug = slugify(String(body.slug));
+        if (
+          nextSlug &&
+          db.products.some((p) => p.id !== id && p.slug.toLowerCase() === nextSlug.toLowerCase())
+        ) {
+          return { error: `Slug "${nextSlug}" is already in use.`, status: 409 as const };
+        }
+        prod.slug = nextSlug || prod.slug;
+      }
       if (body.brand !== undefined) prod.brand = String(body.brand).trim();
       if (body.barcode !== undefined) prod.barcode = String(body.barcode).trim() || prod.barcode;
       if (body.collectionTag !== undefined) prod.collectionTag = body.collectionTag || undefined;
@@ -74,8 +154,8 @@ export async function PATCH(
       }
       if (body.isActive !== undefined) prod.isActive = Boolean(body.isActive);
       if (body.isFeatured !== undefined) prod.isFeatured = Boolean(body.isFeatured);
-      if (body.image !== undefined) prod.image = String(body.image);
-      if (Array.isArray(body.gallery)) prod.gallery = body.gallery;
+      if (body.image !== undefined) prod.image = String(body.image).trim();
+      if (validatedGallery !== undefined) prod.gallery = validatedGallery;
       if (body.description !== undefined) prod.description = String(body.description);
       if (Array.isArray(body.highlights)) prod.highlights = body.highlights.map(String);
       if (Array.isArray(body.sectionIds)) prod.sectionIds = body.sectionIds.map(String);

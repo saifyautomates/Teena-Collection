@@ -3,6 +3,7 @@
 import React from "react";
 import Link from "next/link";
 import { useStorefront } from "@/components/storefront/StorefrontContext";
+import { sanitizeSafeHref } from "@/lib/url-safety";
 
 export function AnnouncementBar() {
   const { data } = useStorefront();
@@ -12,7 +13,8 @@ export function AnnouncementBar() {
     return null;
   }
 
-  const href = marketing.announcementLink?.trim() || "";
+  const rawHref = marketing.announcementLink?.trim() || "";
+  const href = rawHref ? sanitizeSafeHref(rawHref, "") : "";
   const style: React.CSSProperties = {
     background: marketing.announcementBgColor || "#9D4E4E",
     color: marketing.announcementTextColor || "#FFFFFF",

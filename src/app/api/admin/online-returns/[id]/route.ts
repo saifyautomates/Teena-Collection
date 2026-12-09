@@ -1,13 +1,38 @@
+import crypto from "node:crypto";
 import {
   withDbWrite,
   requireAdminAuth,
   jsonOk,
   jsonError,
   generateId,
+  normalizePhone,
+  phoneDigits,
   restoreCatalogStockForItems,
 } from "@/lib/db";
 import { nowISO } from "@/lib/date-utils";
 import { round2 } from "@/lib/pricing";
+import type {
+  OnlineReturnRequest,
+  ReturnStatus,
+  ReturnVoucher,
+} from "@/lib/types";
+
+const ALLOWED_RETURN_STATUSES: ReadonlySet<ReturnStatus> = new Set([
+  "requested",
+  "approved",
+  "pickup_scheduled",
+  "received",
+  "qc_passed",
+  "qc_rejected",
+  "refunded",
+  "rejected",
+]);
+
+const ALLOWED_REFUND_MODES = new Set([
+  "OriginalMethod",
+  "ManualBankUPI",
+  "StoreCredit",
+]);
 
 export async function PATCH(
   req: Request,
@@ -31,6 +56,7 @@ export async function PATCH(
 
       const ts = nowISO();
       const action = body?.action ? String(body.action) : "";
+      let issuedVoucher: ReturnVoucher | undefined;
 
       if (action === "approve") {
         ret.status = "approved";
@@ -51,6 +77,21 @@ export async function PATCH(
         let passedCount = 0;
         let passedValue = 0;
         const toRestock: Array<{ productId: string; variantId?: string; quantity: number }> = [];
+
+        for (let idx = 0; idx < ret.items.length; idx++) {
+          const item = ret.items[idx];
+          const patch =
+            incomingItems.find(
+              (p: Record<string, unknown>) =>
+                p.productId === item.productId && p.sku === item.sku,
+            ) || incomingItems[idx];
+          if (patch && patch.qcInspectedQty !== undefined) {
+            const qNum = Number(patch.qcInspectedQty);
+            if (!Number.isFinite(qNum) || qNum < 0) {
+              return { error: "Invalid QC inspected quantity.", status: 400 as const };
+            }
+          }
+        }
 
         ret.items = ret.items.map((item, idx) => {
           const patch =
@@ -96,21 +137,148 @@ export async function PATCH(
           ret.stockRestored = true;
         }
       } else if (action === "execute_refund") {
-        ret.status = "refunded";
-        ret.refundMode = body.refundMode || ret.refundMode || "OriginalMethod";
-        ret.refundReference =
-          body.refundReference ||
-          ret.refundReference ||
-          `RFND-${Math.floor(100000 + Math.random() * 899999)}`;
-        if (body.refundAmount !== undefined) {
-          ret.refundAmount = Math.max(0, round2(Number(body.refundAmount)));
+        if (ret.status === "refunded") {
+          return {
+            error: `Refund has already been executed for ${ret.returnNumber}.`,
+            status: 409 as const,
+          };
+        }
+        if (ret.status === "rejected" || ret.status === "qc_rejected") {
+          return {
+            error: `Cannot execute refund for return in "${ret.status}" state.`,
+            status: 409 as const,
+          };
         }
 
+        const rawMode = body.refundMode ?? ret.refundMode ?? "OriginalMethod";
+        if (!ALLOWED_REFUND_MODES.has(String(rawMode))) {
+          return { error: `Invalid refund mode "${String(rawMode)}".`, status: 400 as const };
+        }
+        const refundMode = String(rawMode) as NonNullable<OnlineReturnRequest["refundMode"]>;
+
         const linkedOrder = db.orders.find((o) => o.id === ret.orderId);
+        let priorOrderRefunded = 0;
+        let remainingOrderRefundable = Number.POSITIVE_INFINITY;
+
         if (linkedOrder) {
+          if (linkedOrder.paymentStatus === "unpaid") {
+            return {
+              error: `Cannot execute refund: order ${linkedOrder.orderNumber} is unpaid.`,
+              status: 409 as const,
+            };
+          }
+          if (linkedOrder.paymentStatus === "refunded") {
+            return {
+              error: `Order ${linkedOrder.orderNumber} has already been fully refunded.`,
+              status: 409 as const,
+            };
+          }
+
+          priorOrderRefunded = db.onlineReturns
+            .filter(
+              (r) =>
+                r.orderId === linkedOrder.id &&
+                r.id !== ret.id &&
+                r.status === "refunded",
+            )
+            .reduce((sum, r) => round2(sum + Math.max(0, Number(r.refundAmount || 0))), 0);
+
+          remainingOrderRefundable = round2(
+            Math.max(0, linkedOrder.total - priorOrderRefunded),
+          );
+          if (remainingOrderRefundable <= 0) {
+            return {
+              error: `No remaining refundable balance on order ${linkedOrder.orderNumber}.`,
+              status: 409 as const,
+            };
+          }
+        }
+
+        const requestedRaw =
+          body.refundAmount !== undefined ? Number(body.refundAmount) : Number(ret.refundAmount || 0);
+        if (!Number.isFinite(requestedRaw) || requestedRaw < 0.01) {
+          return {
+            error: "Refund amount must be a finite number of at least ₹0.01.",
+            status: 400 as const,
+          };
+        }
+
+        const finalRefundAmount = Number.isFinite(remainingOrderRefundable)
+          ? round2(Math.min(remainingOrderRefundable, Math.max(0.01, requestedRaw)))
+          : round2(Math.max(0.01, requestedRaw));
+
+        if (finalRefundAmount < 0.01) {
+          return {
+            error: "Refund amount must be at least ₹0.01.",
+            status: 400 as const,
+          };
+        }
+
+        if (refundMode === "StoreCredit") {
+          let code = "";
+          for (let attempt = 0; attempt < 20; attempt++) {
+            const suffix = crypto.randomBytes(4).toString("hex").toUpperCase();
+            const candidate = `TC-CR-${suffix}`;
+            if (!db.returnVouchers.some((v) => v.code === candidate)) {
+              code = candidate;
+              break;
+            }
+          }
+          if (!code) {
+            return {
+              error: "Failed to generate unique store credit voucher code.",
+              status: 500 as const,
+            };
+          }
+
+          const normPhone = normalizePhone(ret.customerPhone);
+          const digits = phoneDigits(normPhone);
+          const matchedCust = db.customers.find(
+            (c) =>
+              (linkedOrder?.customerId && c.id === linkedOrder.customerId) ||
+              (digits.length >= 8 && phoneDigits(c.phone) === digits),
+          );
+
+          issuedVoucher = {
+            id: generateId("vouch"),
+            code,
+            customerId: matchedCust?.id || linkedOrder?.customerId,
+            customerName: ret.customerName,
+            customerPhone: normPhone,
+            sourceInvoiceNumber: ret.orderNumber,
+            originalAmount: finalRefundAmount,
+            remainingBalance: finalRefundAmount,
+            status: "active",
+            ledger: [
+              {
+                id: generateId("led"),
+                type: "CREDIT_ISSUED",
+                amount: finalRefundAmount,
+                reference: ret.returnNumber,
+                note: `Issued on Online Return (${ret.reason})`,
+                createdAt: ts,
+              },
+            ],
+            createdAt: ts,
+            updatedAt: ts,
+          };
+          db.returnVouchers.unshift(issuedVoucher);
+        }
+
+        ret.status = "refunded";
+        ret.refundMode = refundMode;
+        ret.refundAmount = finalRefundAmount;
+        ret.refundReference =
+          (body.refundReference ? String(body.refundReference).trim() : "") ||
+          issuedVoucher?.code ||
+          ret.refundReference ||
+          `RFND-${crypto.randomBytes(3).toString("hex").toUpperCase()}`;
+
+        if (linkedOrder) {
+          const totalRefunded = round2(priorOrderRefunded + finalRefundAmount);
           linkedOrder.paymentStatus =
-            ret.refundAmount >= linkedOrder.total ? "refunded" : "partially_refunded";
-          if (ret.refundAmount >= linkedOrder.total) {
+            totalRefunded >= linkedOrder.total ? "refunded" : "partially_refunded";
+          if (totalRefunded >= linkedOrder.total) {
             linkedOrder.status = "refunded";
             if (ret.stockRestored) {
               linkedOrder.stockRestored = true;
@@ -119,7 +287,20 @@ export async function PATCH(
           linkedOrder.updatedAt = ts;
         }
       } else if (body.status !== undefined) {
-        ret.status = body.status;
+        const nextStatus = String(body.status) as ReturnStatus;
+        if (!ALLOWED_RETURN_STATUSES.has(nextStatus)) {
+          return {
+            error: `Invalid return status "${nextStatus}".`,
+            status: 400 as const,
+          };
+        }
+        if (nextStatus === "refunded" && ret.status !== "refunded") {
+          return {
+            error: 'Use action "execute_refund" to mark an online return as refunded.',
+            status: 400 as const,
+          };
+        }
+        ret.status = nextStatus;
       }
 
       ret.updatedAt = ts;
@@ -133,13 +314,16 @@ export async function PATCH(
         createdAt: ts,
       });
 
-      return { onlineReturn: ret, status: 200 as const };
+      return { onlineReturn: ret, voucher: issuedVoucher, status: 200 as const };
     });
 
     if ("error" in result && result.error) {
       return jsonError(result.error, result.status);
     }
-    return jsonOk({ onlineReturn: result.onlineReturn });
+    return jsonOk({
+      onlineReturn: result.onlineReturn,
+      ...(result.voucher ? { voucher: result.voucher } : {}),
+    });
   } catch (err) {
     return jsonError((err as Error).message || "Failed to update online return", 400);
   }

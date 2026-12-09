@@ -546,7 +546,7 @@ function MediaLibraryContent({
         title="Delete Media Asset?"
         message={
           pendingDelete
-            ? `Remove "${pendingDelete.name}" from the Media Library? Existing products or hero slides referencing its URL will keep working.`
+            ? `Remove "${pendingDelete.name}" from the Media Library? This also deletes the stored file from Google Drive, so any products or hero slides using its URL will stop displaying it.`
             : undefined
         }
         confirmLabel="Delete Asset"
