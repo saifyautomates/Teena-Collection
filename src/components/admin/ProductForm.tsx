@@ -1157,9 +1157,11 @@ function ProductFormInner({
                   </p>
                 </div>
                 <div className="text-right">
-                  <p className="text-[10px] font-semibold text-muted-foreground">Margin</p>
+                  <p className="text-[10px] font-semibold text-muted-foreground">Profit %</p>
                   <p className="font-extrabold text-foreground tabular-nums">
-                    {profitStats.marginPct.toFixed(1)}%
+                    {draft.costPrice > 0
+                      ? `${((profitStats.profit / draft.costPrice) * 100).toFixed(1)}%`
+                      : `${profitStats.marginPct.toFixed(1)}%`}
                   </p>
                 </div>
               </div>
