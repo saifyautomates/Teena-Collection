@@ -1075,7 +1075,9 @@ export function ProductsTab({
                             {formatINR(Math.abs(profitInfo.profit))}
                           </p>
                           <p className="text-[10px] font-semibold text-muted-foreground">
-                            {profitInfo.marginPct.toFixed(1)}%
+                            {p.costPrice > 0
+                              ? `${((profitInfo.profit / p.costPrice) * 100).toFixed(1)}%`
+                              : `${profitInfo.marginPct.toFixed(1)}%`}
                           </p>
                         </div>
                       </div>
