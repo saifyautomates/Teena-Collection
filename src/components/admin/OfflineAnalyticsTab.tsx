@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   Ban,
   Banknote,
@@ -48,9 +48,13 @@ const DATE_PRESETS: Array<{ id: DatePreset; label: string }> = [
 
 export interface OfflineAnalyticsTabProps {
   initialSaleId?: string;
+  deepLinkToken?: number;
 }
 
-export function OfflineAnalyticsTab({ initialSaleId }: OfflineAnalyticsTabProps) {
+export function OfflineAnalyticsTab({
+  initialSaleId,
+  deepLinkToken,
+}: OfflineAnalyticsTabProps) {
   const { db, apiFetch } = useAdminStore();
   const { toast } = useToast();
 
@@ -74,6 +78,45 @@ export function OfflineAnalyticsTab({ initialSaleId }: OfflineAnalyticsTabProps)
 
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(15);
+
+  const lastAppliedKeyRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (!initialSaleId) return;
+    const key = `${deepLinkToken ?? 0}:${initialSaleId}`;
+    if (lastAppliedKeyRef.current === key) return;
+
+    let cancelled = false;
+    if (allPosSales.length === 0) {
+      queueMicrotask(() => {
+        if (cancelled) return;
+        setPreset("all");
+        setExpandedSaleId(initialSaleId);
+      });
+      return () => {
+        cancelled = true;
+      };
+    }
+
+    const hit = allPosSales.find(
+      (s) => s.id === initialSaleId || s.invoiceNumber === initialSaleId,
+    );
+    lastAppliedKeyRef.current = key;
+    queueMicrotask(() => {
+      if (cancelled) return;
+      setPreset("all");
+      setSearch("");
+      setPaymentFilter("ALL");
+      if (hit?.status === "voided") {
+        setIncludeVoided(true);
+      }
+      setPage(1);
+      setExpandedSaleId(hit?.id || initialSaleId);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [initialSaleId, deepLinkToken, allPosSales]);
 
   // Reprint modals
   const [thermalSale, setThermalSale] = useState<POSSale | null>(null);

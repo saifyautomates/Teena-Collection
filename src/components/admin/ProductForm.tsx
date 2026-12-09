@@ -20,7 +20,6 @@ import {
   Store,
   Tag,
   Trash2,
-  Truck,
   UploadCloud,
   X,
 } from "lucide-react";
@@ -919,9 +918,10 @@ function ProductFormInner({
     ],
   );
 
-  // Ctrl+S shortcut
+  // Ctrl+S shortcut (guarded while sub-modals are open)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      if (mediaPickerOpen || printModalOpen || showPostSavePrompt) return;
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
         e.preventDefault();
         void handleSave(false);
@@ -929,7 +929,7 @@ function ProductFormInner({
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [handleSave]);
+  }, [handleSave, mediaPickerOpen, printModalOpen, showPostSavePrompt]);
 
   const filteredSections = useMemo(() => {
     const q = sectionSearch.trim().toLowerCase();
@@ -1387,8 +1387,8 @@ function ProductFormInner({
                   }));
                 }}
               >
-                <option value="ONLINE_AND_OFFLINE">Online Storefront + Offline POS</option>
-                <option value="OFFLINE_ONLY">Only Offline POS (Hidden Online)</option>
+                <option value="ONLINE_AND_OFFLINE">Catalog Showcase + Offline POS</option>
+                <option value="OFFLINE_ONLY">Offline POS Counter Only</option>
               </select>
             </label>
           </div>
@@ -1453,12 +1453,12 @@ function ProductFormInner({
             </div>
           </div>
 
-          {/* 5. Pricing, Cost, Profit/Margin %, HSN/GST & Delivery */}
+          {/* 5. Pricing, Cost, Profit/Margin % & HSN/GST */}
           <div className="rounded-2xl border border-border bg-[var(--surface-subtle)] p-4 space-y-4 shadow-[var(--shadow-card)]">
             <div className="flex items-center gap-2">
               <Tag className="size-4 text-primary" />
               <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
-                Pricing, Profit, HSN / GST &amp; Delivery
+                Pricing, Profit &amp; HSN / GST
               </span>
             </div>
 
@@ -1592,57 +1592,6 @@ function ProductFormInner({
                 </select>
               </label>
             </div>
-
-            {/* Delivery Fee */}
-            {draft.salesChannel !== "OFFLINE_ONLY" && (
-              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-background px-3.5 py-2.5">
-                <div className="flex items-center gap-2">
-                  <Truck className="size-4 text-primary" />
-                  <div>
-                    <p className="text-xs font-bold text-foreground">Delivery Fee</p>
-                    <p className="text-[11px] text-muted-foreground">
-                      Per-product shipping charge override
-                    </p>
-                  </div>
-                </div>
-                <div className="flex flex-wrap items-center gap-1.5">
-                  {[
-                    { label: "Free (₹0)", value: 0 },
-                    { label: "Standard (₹65)", value: 65 },
-                    { label: "Express (₹149)", value: 149 },
-                  ].map((opt) => (
-                    <button
-                      key={opt.value}
-                      type="button"
-                      onClick={() => setField("deliveryFee", opt.value)}
-                      className={`rounded-lg px-2.5 py-1 text-xs font-bold transition cursor-pointer ${
-                        draft.deliveryFee === opt.value
-                          ? "bg-primary text-primary-foreground"
-                          : "bg-muted text-muted-foreground hover:text-foreground"
-                      }`}
-                    >
-                      {opt.label}
-                    </button>
-                  ))}
-                  <input
-                    type="number"
-                    min={0}
-                    placeholder="Custom ₹"
-                    value={
-                      draft.deliveryFee === 0 ||
-                      draft.deliveryFee === 65 ||
-                      draft.deliveryFee === 149
-                        ? ""
-                        : draft.deliveryFee
-                    }
-                    onChange={(e) =>
-                      setField("deliveryFee", Math.max(0, Number(e.target.value) || 0))
-                    }
-                    className="w-24 rounded-lg border border-border bg-background px-2.5 py-1 text-xs font-bold text-foreground outline-none focus:border-primary"
-                  />
-                </div>
-              </div>
-            )}
 
             {/* Profit & Margin Box */}
             <div className="grid grid-cols-3 gap-3 rounded-xl border border-border bg-card p-3.5">
@@ -2081,9 +2030,9 @@ function ProductFormInner({
                   }`}
                 >
                   <div>
-                    <p className="text-xs font-bold text-foreground">Active in Storefront</p>
+                    <p className="text-xs font-bold text-foreground">Active in Catalog &amp; POS</p>
                     <p className="text-[11px] text-muted-foreground">
-                      {draft.isActive ? "Visible to shoppers" : "Archived / Draft"}
+                      {draft.isActive ? "Available for POS billing" : "Archived / Hidden"}
                     </p>
                   </div>
                   <span

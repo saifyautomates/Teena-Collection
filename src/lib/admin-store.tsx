@@ -47,8 +47,8 @@ export interface AdminStoreContextValue {
   broadcastChange: (reason?: string) => void;
   markNotificationRead: (id: string) => Promise<void>;
   markAllNotificationsRead: () => Promise<void>;
-  deleteNotification: (id: string) => Promise<void>;
-  clearNotifications: () => Promise<void>;
+  deleteNotification: (id: string, pin: string) => Promise<void>;
+  clearNotifications: (pin: string) => Promise<void>;
 }
 
 const SYNC_CHANNEL_NAME = "teena_admin_sync";
@@ -89,6 +89,16 @@ export function AdminDataProvider({ children }: { children: React.ReactNode }) {
   const tabIdRef = useRef<string>("");
   const channelRef = useRef<BroadcastChannel | null>(null);
   const mountedRef = useRef(true);
+  const authStateRef = useRef<AdminAuthState>(authState);
+
+  const updateAuthState = useCallback((next: AdminAuthState) => {
+    authStateRef.current = next;
+    setAuthState(next);
+  }, []);
+
+  useEffect(() => {
+    authStateRef.current = authState;
+  }, [authState]);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -124,7 +134,7 @@ export function AdminDataProvider({ children }: { children: React.ReactNode }) {
 
       if (res.status === 401) {
         if (!mountedRef.current) return false;
-        setAuthState("unauthenticated");
+        updateAuthState("unauthenticated");
         setCurrentAdmin(null);
         setCurrentSessionId(null);
         setDb(null);
@@ -134,7 +144,7 @@ export function AdminDataProvider({ children }: { children: React.ReactNode }) {
 
       if (res.status === 403) {
         if (!mountedRef.current) return false;
-        setAuthState("unauthorized");
+        updateAuthState("unauthorized");
         setDb(null);
         setError("You do not have admin access.");
         return false;
@@ -150,7 +160,7 @@ export function AdminDataProvider({ children }: { children: React.ReactNode }) {
       setDb(storeDb);
       setCurrentAdmin(adminUser ?? null);
       setCurrentSessionId(sessionId ?? null);
-      setAuthState("authenticated");
+      updateAuthState("authenticated");
       setError(null);
       return true;
     } catch (err) {
@@ -168,7 +178,7 @@ export function AdminDataProvider({ children }: { children: React.ReactNode }) {
         setRefreshing(false);
       }
     }
-  }, [toast]);
+  }, [toast, updateAuthState]);
 
   const performDemoBootstrap = useCallback(async () => {
     try {
@@ -176,11 +186,13 @@ export function AdminDataProvider({ children }: { children: React.ReactNode }) {
         method: "POST",
         cache: "no-store",
         credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ passive: true }),
       });
 
       if (res.status === 403) {
         if (!mountedRef.current) return;
-        setAuthState("unauthenticated");
+        updateAuthState("unauthenticated");
         setCurrentAdmin(null);
         setCurrentSessionId(null);
         setDb(null);
@@ -193,7 +205,7 @@ export function AdminDataProvider({ children }: { children: React.ReactNode }) {
 
       if (!res.ok || !json.ok || !json.data.authenticated) {
         if (!mountedRef.current) return;
-        setAuthState("unauthenticated");
+        updateAuthState("unauthenticated");
         setCurrentAdmin(null);
         setCurrentSessionId(null);
         setDb(null);
@@ -207,11 +219,12 @@ export function AdminDataProvider({ children }: { children: React.ReactNode }) {
         setCurrentSessionId(
           json.data.session?.publicId ?? json.data.session?.id ?? null,
         );
+        updateAuthState("authenticated");
       }
       await fetchBootstrap(true);
     } catch {
       if (mountedRef.current) {
-        setAuthState("unauthenticated");
+        updateAuthState("unauthenticated");
         setCurrentAdmin(null);
         setCurrentSessionId(null);
         setDb(null);
@@ -219,11 +232,11 @@ export function AdminDataProvider({ children }: { children: React.ReactNode }) {
         setLoading(false);
       }
     }
-  }, [fetchBootstrap]);
+  }, [fetchBootstrap, updateAuthState]);
 
   const initSession = useCallback(async () => {
     setLoading(true);
-    setAuthState("checking");
+    updateAuthState("checking");
     setError(null);
     try {
       const res = await fetch("/api/admin/auth/session", {
@@ -236,7 +249,7 @@ export function AdminDataProvider({ children }: { children: React.ReactNode }) {
 
       if (!res.ok || !json.ok) {
         setDemoBootstrapEnabled(false);
-        setAuthState("unauthenticated");
+        updateAuthState("unauthenticated");
         setCurrentAdmin(null);
         setCurrentSessionId(null);
         setDb(null);
@@ -252,6 +265,7 @@ export function AdminDataProvider({ children }: { children: React.ReactNode }) {
         setCurrentSessionId(
           json.data.session?.publicId ?? json.data.session?.id ?? null,
         );
+        updateAuthState("authenticated");
         await fetchBootstrap(true);
         return;
       }
@@ -261,21 +275,21 @@ export function AdminDataProvider({ children }: { children: React.ReactNode }) {
         return;
       }
 
-      setAuthState("unauthenticated");
+      updateAuthState("unauthenticated");
       setCurrentAdmin(null);
       setCurrentSessionId(null);
       setDb(null);
       setLoading(false);
     } catch {
       if (!mountedRef.current) return;
-      setAuthState("unauthenticated");
+      updateAuthState("unauthenticated");
       setCurrentAdmin(null);
       setCurrentSessionId(null);
       setDb(null);
       setError(null);
       setLoading(false);
     }
-  }, [fetchBootstrap, performDemoBootstrap]);
+  }, [fetchBootstrap, performDemoBootstrap, updateAuthState]);
 
   useEffect(() => {
     let active = true;
@@ -290,7 +304,7 @@ export function AdminDataProvider({ children }: { children: React.ReactNode }) {
 
         if (!res.ok || !json.ok) {
           setDemoBootstrapEnabled(false);
-          setAuthState("unauthenticated");
+          updateAuthState("unauthenticated");
           setCurrentAdmin(null);
           setCurrentSessionId(null);
           setDb(null);
@@ -306,6 +320,7 @@ export function AdminDataProvider({ children }: { children: React.ReactNode }) {
           setCurrentSessionId(
             json.data.session?.publicId ?? json.data.session?.id ?? null,
           );
+          updateAuthState("authenticated");
           await fetchBootstrap(true);
           return;
         }
@@ -315,7 +330,7 @@ export function AdminDataProvider({ children }: { children: React.ReactNode }) {
           return;
         }
 
-        setAuthState("unauthenticated");
+        updateAuthState("unauthenticated");
         setCurrentAdmin(null);
         setCurrentSessionId(null);
         setDb(null);
@@ -323,7 +338,7 @@ export function AdminDataProvider({ children }: { children: React.ReactNode }) {
       })
       .catch(() => {
         if (!active || !mountedRef.current) return;
-        setAuthState("unauthenticated");
+        updateAuthState("unauthenticated");
         setCurrentAdmin(null);
         setCurrentSessionId(null);
         setDb(null);
@@ -334,7 +349,7 @@ export function AdminDataProvider({ children }: { children: React.ReactNode }) {
     return () => {
       active = false;
     };
-  }, [fetchBootstrap, performDemoBootstrap]);
+  }, [fetchBootstrap, performDemoBootstrap, updateAuthState]);
 
   // Cross-tab sync via BroadcastChannel('teena_admin_sync')
   useEffect(() => {
@@ -350,6 +365,7 @@ export function AdminDataProvider({ children }: { children: React.ReactNode }) {
     ch.onmessage = (event: MessageEvent) => {
       const data = event.data as { type?: string; sourceId?: string } | undefined;
       if (!data || data.type !== "sync" || data.sourceId === tabIdRef.current) return;
+      if (authStateRef.current !== "authenticated") return;
       void fetchBootstrap(true);
     };
 
@@ -384,7 +400,7 @@ export function AdminDataProvider({ children }: { children: React.ReactNode }) {
         const json = (await res.json()) as ApiResponse<LoginPayload>;
 
         if (res.status === 403) {
-          setAuthState("unauthorized");
+          updateAuthState("unauthorized");
           const msg = json.ok ? "Unauthorized." : json.error;
           setError(msg);
           toast.error(msg);
@@ -415,7 +431,7 @@ export function AdminDataProvider({ children }: { children: React.ReactNode }) {
         return false;
       }
     },
-    [broadcastChange, fetchBootstrap, toast],
+    [broadcastChange, fetchBootstrap, toast, updateAuthState],
   );
 
   const demoSignIn = useCallback(async (): Promise<boolean> => {
@@ -468,12 +484,12 @@ export function AdminDataProvider({ children }: { children: React.ReactNode }) {
       setDb(null);
       setCurrentAdmin(null);
       setCurrentSessionId(null);
-      setAuthState("unauthenticated");
+      updateAuthState("unauthenticated");
       setError(null);
       broadcastChange("logout");
       toast.info("Signed out of Teena Collection Admin");
     }
-  }, [broadcastChange, toast]);
+  }, [broadcastChange, toast, updateAuthState]);
 
   const apiFetch = useCallback(
     async <T = unknown>(url: string, init: ApiFetchOptions = {}): Promise<T> => {
@@ -495,7 +511,7 @@ export function AdminDataProvider({ children }: { children: React.ReactNode }) {
 
       if (res.status === 401) {
         if (mountedRef.current) {
-          setAuthState("unauthenticated");
+          updateAuthState("unauthenticated");
           setCurrentAdmin(null);
           setCurrentSessionId(null);
           setDb(null);
@@ -539,20 +555,24 @@ export function AdminDataProvider({ children }: { children: React.ReactNode }) {
 
       return parsed.data;
     },
-    [broadcastChange, fetchBootstrap, toast],
+    [broadcastChange, fetchBootstrap, toast, updateAuthState],
   );
 
   const mutateNotifications = useCallback(
     async (payload: {
       action: "mark_read" | "mark_all_read" | "delete" | "clear_all";
       id?: string;
+      pin?: string;
     }) => {
+      const isPinProtected =
+        payload.action === "delete" || payload.action === "clear_all";
       const data = await apiFetch<{ notifications: StoreDatabase["notifications"] }>(
         "/api/admin/notifications",
         {
           method: "POST",
           body: JSON.stringify(payload),
           skipRefresh: true,
+          silent: isPinProtected,
         },
       );
       if (mountedRef.current && data?.notifications) {
@@ -575,15 +595,18 @@ export function AdminDataProvider({ children }: { children: React.ReactNode }) {
   }, [mutateNotifications]);
 
   const deleteNotification = useCallback(
-    async (id: string) => {
-      await mutateNotifications({ action: "delete", id });
+    async (id: string, pin: string) => {
+      await mutateNotifications({ action: "delete", id, pin });
     },
     [mutateNotifications],
   );
 
-  const clearNotifications = useCallback(async () => {
-    await mutateNotifications({ action: "clear_all" });
-  }, [mutateNotifications]);
+  const clearNotifications = useCallback(
+    async (pin: string) => {
+      await mutateNotifications({ action: "clear_all", pin });
+    },
+    [mutateNotifications],
+  );
 
   const value = useMemo<AdminStoreContextValue>(
     () => ({

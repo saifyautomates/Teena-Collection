@@ -14,7 +14,12 @@ export function AnnouncementBar() {
   }
 
   const rawHref = marketing.announcementLink?.trim() || "";
-  const href = rawHref ? sanitizeSafeHref(rawHref, "") : "";
+  const sanitizedHref = rawHref ? sanitizeSafeHref(rawHref, "") : "";
+  const href =
+    sanitizedHref.startsWith("#") ||
+    (sanitizedHref.startsWith("/#") && sanitizedHref !== "/#visit")
+      ? "/#visit"
+      : sanitizedHref;
   const style: React.CSSProperties = {
     background: marketing.announcementBgColor || "#9D4E4E",
     color: marketing.announcementTextColor || "#FFFFFF",
@@ -29,7 +34,7 @@ export function AnnouncementBar() {
           target="_blank"
           rel="noopener noreferrer"
           style={style}
-          className="block text-[11px] sm:text-xs font-medium text-center py-2 px-4 hover:opacity-95 transition-opacity"
+          className="block text-[11px] sm:text-xs font-medium text-center py-2.5 px-4 hover:opacity-95 transition-opacity focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-white"
         >
           {marketing.announcementText}
         </a>
@@ -39,7 +44,7 @@ export function AnnouncementBar() {
       <Link
         href={href}
         style={style}
-        className="block text-[11px] sm:text-xs font-medium text-center py-2 px-4 hover:opacity-95 transition-opacity"
+        className="block text-[11px] sm:text-xs font-medium text-center py-2.5 px-4 hover:opacity-95 transition-opacity focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-white"
       >
         {marketing.announcementText}
       </Link>

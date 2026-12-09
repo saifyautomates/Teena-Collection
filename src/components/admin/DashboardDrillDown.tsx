@@ -1478,7 +1478,9 @@ export function DashboardDrillDown({
                               min={0}
                               value={editingStockVal}
                               onChange={(e) =>
-                                setEditingStockVal(Math.max(0, Number(e.target.value) || 0))
+                                setEditingStockVal(
+                                  Math.max(0, Math.floor(Number(e.target.value) || 0)),
+                                )
                               }
                               onKeyDown={(e) => {
                                 if (e.key === "Enter") {

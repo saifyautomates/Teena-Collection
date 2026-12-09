@@ -20,11 +20,18 @@ export function SettingsTab() {
   };
 
   const handleSaveAll = async () => {
+    if (!form.brandName.trim()) {
+      toast.error("Brand name cannot be empty.");
+      return;
+    }
     setSaving(true);
     try {
       await apiFetch<{ settings: StoreSettings }>("/api/admin/settings", {
         method: "PUT",
-        body: JSON.stringify({ ...form }),
+        body: JSON.stringify({
+          ...form,
+          brandName: form.brandName.trim(),
+        }),
       });
       setDraft(null);
       toast.success("Boutique settings saved for POS billing, GST invoices & receipts!");

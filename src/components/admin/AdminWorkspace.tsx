@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useMemo, useState } from "react";
+import React, { createContext, useCallback, useContext, useMemo, useState } from "react";
 import dynamic from "next/dynamic";
 import { useRouter, useSearchParams } from "next/navigation";
 import { AdminDataProvider } from "@/lib/admin-store";
@@ -67,18 +67,39 @@ export type DrillDownType =
   | "visitors"
   | "credits";
 
+const AdminProvidersContext = createContext(false);
+
+export function AdminProviders({ children }: { children: React.ReactNode }) {
+  const alreadyProvided = useContext(AdminProvidersContext);
+  if (alreadyProvided) return <>{children}</>;
+  return (
+    <AdminProvidersContext.Provider value={true}>
+      <ToastProvider>
+        <AdminDataProvider>{children}</AdminDataProvider>
+      </ToastProvider>
+    </AdminProvidersContext.Provider>
+  );
+}
+
 export interface AdminWorkspaceProps {
   initialTab?: string;
   initialSubtab?: string;
   initialFilter?: string;
   initialEntityId?: string;
   initialVoucherCode?: string;
+  initialShowBulkImport?: boolean;
 }
 
 function normalizeTabId(rawTab?: string | null): AdminTabId {
   const t = String(rawTab || "").trim().toLowerCase();
-  if (t === "inventory") return "products";
-  if (t === "pos" || t === "labels" || t === "pos/returns" || t === "analytics") {
+  if (t === "inventory" || t === "bulk-import") return "products";
+  if (
+    t === "pos" ||
+    t === "labels" ||
+    t === "pos/returns" ||
+    t === "pos-returns" ||
+    t === "analytics"
+  ) {
     return "billing";
   }
   if ((VALID_ADMIN_TABS as readonly string[]).includes(t)) {
@@ -93,6 +114,7 @@ function AdminWorkspaceInner({
   initialFilter,
   initialEntityId,
   initialVoucherCode,
+  initialShowBulkImport,
 }: AdminWorkspaceProps) {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -115,7 +137,7 @@ function AdminWorkspaceInner({
       const t = urlTab.trim().toLowerCase();
       if (t === "labels") return "labels";
       if (t === "analytics") return "sales";
-      if (t === "pos/returns") return "returns";
+      if (t === "pos/returns" || t === "pos-returns") return "returns";
     }
     if (!urlTab && initialSubtab) return initialSubtab;
     return undefined;
@@ -124,8 +146,14 @@ function AdminWorkspaceInner({
   const activeFilter = urlFilter || initialFilter || undefined;
   const activeEntityId = urlEntityId || initialEntityId || undefined;
   const activeVoucherCode = urlVoucherCode || initialVoucherCode || undefined;
+  const activeShowBulkImport = Boolean(
+    urlTab?.trim().toLowerCase() === "bulk-import" ||
+      activeFilter === "bulk-import" ||
+      (!urlTab && initialShowBulkImport),
+  );
 
   const [drillDown, setDrillDown] = useState<string | null>(null);
+  const [deepLinkToken, setDeepLinkToken] = useState(0);
   const activeDrillDown = activeTab === "dashboard" ? drillDown : null;
 
   const pushRouteParams = useCallback(
@@ -158,9 +186,22 @@ function AdminWorkspaceInner({
       filter?: string,
       entityId?: string,
     ) => {
+      const rawLower = String(targetTab || "").trim().toLowerCase();
       const resolvedTab = normalizeTabId(targetTab);
+      const resolvedSubtab =
+        subtab ??
+        (rawLower === "labels"
+          ? "labels"
+          : rawLower === "analytics"
+            ? "sales"
+            : rawLower === "pos/returns" || rawLower === "pos-returns"
+              ? "returns"
+              : undefined);
+      const resolvedFilter =
+        filter ?? (rawLower === "bulk-import" ? "bulk-import" : undefined);
       setDrillDown(null);
-      pushRouteParams(resolvedTab, subtab, filter, entityId, undefined);
+      setDeepLinkToken((prev) => prev + 1);
+      pushRouteParams(resolvedTab, resolvedSubtab, resolvedFilter, entityId, undefined);
     },
     [pushRouteParams],
   );
@@ -211,6 +252,7 @@ function AdminWorkspaceInner({
             initialSubtab={activeSubtab}
             initialEntityId={activeEntityId}
             initialVoucherCode={activeVoucherCode}
+            deepLinkToken={deepLinkToken}
             onSubtabChange={handleSubtabChange}
           />
         );
@@ -219,12 +261,19 @@ function AdminWorkspaceInner({
           <ProductsTab
             initialFilter={activeFilter}
             initialProductId={activeEntityId}
+            initialShowBulkImport={activeShowBulkImport}
+            deepLinkToken={deepLinkToken}
           />
         );
       case "categories":
         return <CategoriesManager />;
       case "customers":
-        return <CustomersTab initialCustomerId={activeEntityId} />;
+        return (
+          <CustomersTab
+            initialCustomerId={activeEntityId}
+            deepLinkToken={deepLinkToken}
+          />
+        );
       case "settings":
         return <SettingsTab />;
       case "admins":
@@ -257,10 +306,8 @@ function AdminWorkspaceInner({
 
 export function AdminWorkspace(props: AdminWorkspaceProps) {
   return (
-    <ToastProvider>
-      <AdminDataProvider>
-        <AdminWorkspaceInner {...props} />
-      </AdminDataProvider>
-    </ToastProvider>
+    <AdminProviders>
+      <AdminWorkspaceInner {...props} />
+    </AdminProviders>
   );
 }

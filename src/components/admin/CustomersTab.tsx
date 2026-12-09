@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useDeferredValue, useMemo, useState } from "react";
+import React, { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import {
   Eye,
   Mail,
@@ -37,20 +37,24 @@ function phoneKey(raw?: string): string {
   return digits.length >= 10 ? digits.slice(-10) : digits;
 }
 
-export function CustomersTab({ initialCustomerId }: { initialCustomerId?: string }) {
+export interface CustomersTabProps {
+  initialCustomerId?: string;
+  deepLinkToken?: number;
+}
+
+export function CustomersTab({ initialCustomerId, deepLinkToken }: CustomersTabProps) {
   const { db, apiFetch } = useAdminStore();
   const { toast } = useToast();
 
-  const [activeSection, setActiveSection] = useState<"online" | "offline" | "sessions">(
-    "online",
+  const [activeSection, setActiveSection] = useState<"directory" | "offline" | "sessions">(
+    "directory",
   );
+  const [channelFilter, setChannelFilter] = useState<"all" | "POS" | "Online">("all");
   const [search, setSearch] = useState("");
   const deferredSearch = useDeferredValue(search);
 
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
   const [detailCustomerId, setDetailCustomerId] = useState<string | null>(null);
-  const [dismissedInitialId, setDismissedInitialId] = useState<string | null>(null);
-  const [prevInitialId, setPrevInitialId] = useState<string | undefined>(initialCustomerId);
 
   const [avatarLightbox, setAvatarLightbox] = useState<{
     url: string;
@@ -60,18 +64,38 @@ export function CustomersTab({ initialCustomerId }: { initialCustomerId?: string
   const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false);
   const [busy, setBusy] = useState(false);
 
-  if (initialCustomerId !== prevInitialId) {
-    setPrevInitialId(initialCustomerId);
-    setDismissedInitialId(null);
-  }
-
   const customers = useMemo(() => db?.customers ?? [], [db?.customers]);
   const orders = useMemo(() => db?.orders ?? [], [db?.orders]);
   const posSales = useMemo(() => db?.posSales ?? [], [db?.posSales]);
   const products = useMemo(() => db?.products ?? [], [db?.products]);
 
-  const onlineCustomers = useMemo(
-    () => customers.filter((c) => c.channel === "Online" || c.channel === "Both"),
+  const appliedCustomerKeyRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (!initialCustomerId || customers.length === 0) return;
+    const key = `${deepLinkToken ?? 0}:${initialCustomerId}`;
+    if (appliedCustomerKeyRef.current === key) return;
+
+    const t = initialCustomerId.trim().toLowerCase();
+    const target = customers.find(
+      (c) => c.id.toLowerCase() === t || phoneKey(c.phone) === phoneKey(t),
+    );
+    if (!target) return;
+
+    appliedCustomerKeyRef.current = key;
+    let cancelled = false;
+    queueMicrotask(() => {
+      if (!cancelled) {
+        setDetailCustomerId(target.id);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [initialCustomerId, deepLinkToken, customers]);
+
+  const posDirectoryCount = useMemo(
+    () => customers.filter((c) => c.channel === "POS" || c.channel === "Both").length,
     [customers],
   );
 
@@ -141,7 +165,11 @@ export function CustomersTab({ initialCustomerId }: { initialCustomerId?: string
 
   const filtered = useMemo(() => {
     const q = deferredSearch.trim().toLowerCase();
-    const base = onlineCustomers.length > 0 ? onlineCustomers : customers;
+    const base = customers.filter((c) => {
+      if (channelFilter === "POS") return c.channel === "POS" || c.channel === "Both";
+      if (channelFilter === "Online") return c.channel === "Online" || c.channel === "Both";
+      return true;
+    });
     if (!q) return base;
     return base.filter(
       (c) =>
@@ -151,7 +179,7 @@ export function CustomersTab({ initialCustomerId }: { initialCustomerId?: string
         c.city.toLowerCase().includes(q) ||
         c.address.toLowerCase().includes(q),
     );
-  }, [onlineCustomers, customers, deferredSearch]);
+  }, [customers, channelFilter, deferredSearch]);
 
   const selectedCustomers = useMemo(
     () => filtered.filter((c) => selectedIds.has(c.id)),
@@ -197,20 +225,13 @@ export function CustomersTab({ initialCustomerId }: { initialCustomerId?: string
     });
   };
 
-  const activeDetailCustomer = useMemo(() => {
-    if (detailCustomerId) {
-      return customers.find((c) => c.id === detailCustomerId) || null;
-    }
-    if (initialCustomerId && dismissedInitialId !== initialCustomerId) {
-      const t = initialCustomerId.trim().toLowerCase();
-      return (
-        customers.find(
-          (c) => c.id.toLowerCase() === t || phoneKey(c.phone) === phoneKey(t),
-        ) || null
-      );
-    }
-    return null;
-  }, [customers, detailCustomerId, initialCustomerId, dismissedInitialId]);
+  const activeDetailCustomer = useMemo(
+    () =>
+      detailCustomerId
+        ? customers.find((c) => c.id === detailCustomerId) || null
+        : null,
+    [customers, detailCustomerId],
+  );
 
   const handleDeleteCustomer = async () => {
     if (!customerToDelete) return;
@@ -260,23 +281,23 @@ export function CustomersTab({ initialCustomerId }: { initialCustomerId?: string
         <div className="flex items-center gap-1 rounded-xl border border-border bg-muted/80 p-1 overflow-x-auto">
           <button
             type="button"
-            onClick={() => setActiveSection("online")}
+            onClick={() => setActiveSection("directory")}
             className={`flex items-center gap-2 rounded-lg px-4 py-2 text-xs sm:text-sm font-bold transition shrink-0 cursor-pointer ${
-              activeSection === "online"
+              activeSection === "directory"
                 ? "bg-card text-foreground shadow-xs border border-border/60"
                 : "text-muted-foreground hover:bg-[var(--surface-hover)] hover:text-foreground border border-transparent"
             }`}
           >
-            <Users className={`size-4 ${activeSection === "online" ? "text-primary" : ""}`} />
-            <span>Online Customers</span>
+            <Users className={`size-4 ${activeSection === "directory" ? "text-primary" : ""}`} />
+            <span>Customer Directory</span>
             <span
               className={`rounded-full px-2 py-0.5 text-[10px] font-black tabular-nums ${
-                activeSection === "online"
+                activeSection === "directory"
                   ? "bg-primary/15 text-primary"
                   : "bg-muted text-muted-foreground"
               }`}
             >
-              {onlineCustomers.length}
+              {customers.length}
             </span>
           </button>
 
@@ -290,7 +311,7 @@ export function CustomersTab({ initialCustomerId }: { initialCustomerId?: string
             }`}
           >
             <Receipt className={`size-4 ${activeSection === "offline" ? "text-primary" : ""}`} />
-            <span>Offline POS Customers</span>
+            <span>POS Walk-in &amp; Credit History</span>
             <span
               className={`rounded-full px-2 py-0.5 text-[10px] font-black tabular-nums ${
                 activeSection === "offline"
@@ -329,7 +350,7 @@ export function CustomersTab({ initialCustomerId }: { initialCustomerId?: string
 
         <div className="px-3 text-xs">
           <span className="text-[11px] text-muted-foreground block font-medium">
-            Total Combined Spend (Online + POS)
+            Total Boutique Spend (POS + Records)
           </span>
           <strong className="text-base font-extrabold text-primary tabular-nums">
             {formatINR(combinedMetrics.combinedSpend)}
@@ -344,15 +365,37 @@ export function CustomersTab({ initialCustomerId }: { initialCustomerId?: string
         <UserSessionsManager defaultRole="customer" />
       ) : (
         <div className="space-y-4">
-          {/* Header & Search */}
+          {/* Header, Channel Pills & Search */}
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2.5">
               <h3 className="font-serif text-lg font-bold text-foreground">
-                Online Storefront Customers
+                Boutique Customer Directory
               </h3>
               <span className="rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-bold text-primary tabular-nums">
                 {filtered.length}
               </span>
+              <div className="inline-flex items-center gap-1 rounded-xl border border-border bg-muted/70 p-0.5 text-[11px] font-bold">
+                {(
+                  [
+                    { id: "all", label: `All (${customers.length})` },
+                    { id: "POS", label: `POS / Walk-in (${posDirectoryCount})` },
+                    { id: "Online", label: "Legacy Online" },
+                  ] as const
+                ).map((pill) => (
+                  <button
+                    key={pill.id}
+                    type="button"
+                    onClick={() => setChannelFilter(pill.id)}
+                    className={`rounded-lg px-2.5 py-1 transition cursor-pointer ${
+                      channelFilter === pill.id
+                        ? "bg-card text-foreground shadow-2xs border border-border/60"
+                        : "text-muted-foreground hover:text-foreground"
+                    }`}
+                  >
+                    {pill.label}
+                  </button>
+                ))}
+              </div>
             </div>
 
             <div className="relative min-w-[260px]">
@@ -487,9 +530,19 @@ export function CustomersTab({ initialCustomerId }: { initialCustomerId?: string
                                 <p className="font-bold text-foreground text-sm truncate">
                                   {c.name}
                                 </p>
-                                <span className="inline-flex items-center gap-1 rounded-full border border-indigo-500/25 bg-indigo-500/10 px-2 py-0.5 text-[10px] font-bold text-indigo-800 dark:text-indigo-300">
-                                  <span className="size-1.5 rounded-full bg-indigo-500" />
-                                  {c.channel}
+                                <span
+                                  className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-bold ${
+                                    c.channel === "POS"
+                                      ? "border-teal-500/30 bg-teal-500/12 text-teal-800 dark:text-teal-300"
+                                      : "border-indigo-500/25 bg-indigo-500/10 text-indigo-800 dark:text-indigo-300"
+                                  }`}
+                                >
+                                  <span
+                                    className={`size-1.5 rounded-full ${
+                                      c.channel === "POS" ? "bg-teal-500" : "bg-indigo-500"
+                                    }`}
+                                  />
+                                  {c.channel === "POS" ? "POS Walk-in" : c.channel}
                                 </span>
                               </div>
                             </div>
@@ -569,14 +622,11 @@ export function CustomersTab({ initialCustomerId }: { initialCustomerId?: string
       {/* View Full Info Modal */}
       <Modal
         open={Boolean(activeDetailCustomer)}
-        onClose={() => {
-          setDetailCustomerId(null);
-          if (initialCustomerId) setDismissedInitialId(initialCustomerId);
-        }}
+        onClose={() => setDetailCustomerId(null)}
         title={activeDetailCustomer?.name || "Customer Profile"}
         subtitle={
           activeDetailCustomer
-            ? `${activeDetailCustomer.channel} Patron · Member since ${formatISTDate(
+            ? `${activeDetailCustomer.channel === "POS" ? "POS Walk-in" : activeDetailCustomer.channel} Patron · Member since ${formatISTDate(
                 activeDetailCustomer.createdAt,
               )}`
             : undefined
@@ -599,10 +649,7 @@ export function CustomersTab({ initialCustomerId }: { initialCustomerId?: string
               </button>
               <button
                 type="button"
-                onClick={() => {
-                  setDetailCustomerId(null);
-                  if (initialCustomerId) setDismissedInitialId(initialCustomerId);
-                }}
+                onClick={() => setDetailCustomerId(null)}
                 className="rounded-full bg-primary px-5 py-2 text-xs font-bold text-primary-foreground cursor-pointer"
               >
                 Close
@@ -717,7 +764,7 @@ export function CustomersTab({ initialCustomerId }: { initialCustomerId?: string
               {(detailStats?.orders.length ?? 0) === 0 &&
               (detailStats?.posSales.length ?? 0) === 0 ? (
                 <div className="rounded-2xl border border-dashed border-border p-6 text-center text-xs text-muted-foreground">
-                  No online orders or POS bills matched for this customer yet.
+                  No POS bills or historical order records matched for this customer yet.
                 </div>
               ) : (
                 <div className="space-y-3">

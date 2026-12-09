@@ -32,6 +32,8 @@ import { useAdminStore } from "@/lib/admin-store";
 import { formatRelativeTime } from "@/lib/date-utils";
 import type { AdminNotification } from "@/lib/types";
 import { AdminGlobalSearch } from "./AdminGlobalSearch";
+import { Modal } from "@/components/admin/ui/Overlays";
+import { useToast } from "@/components/admin/ui/Toast";
 
 export type AdminTabId =
   | "dashboard"
@@ -255,16 +257,26 @@ export function AdminShell({
     login,
     demoSignIn,
     logout,
+    retryBootstrap,
     markNotificationRead,
     markAllNotificationsRead,
     deleteNotification,
     clearNotifications,
   } = useAdminStore();
+  const { toast } = useToast();
 
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [isNotifOpen, setIsNotifOpen] = useState(false);
+  const [pinModalState, setPinModalState] = useState<{
+    mode: "delete" | "clear_all";
+    notificationId?: string;
+    notificationTitle?: string;
+  } | null>(null);
+  const [notifPin, setNotifPin] = useState("");
+  const [notifPinError, setNotifPinError] = useState<string | null>(null);
+  const [notifPinBusy, setNotifPinBusy] = useState(false);
   const isDark = useSyncExternalStore(
     subscribeToTheme,
     getThemeSnapshot,
@@ -277,6 +289,7 @@ export function AdminShell({
   const [loginBusy, setLoginBusy] = useState(false);
 
   const notifRef = useRef<HTMLDivElement>(null);
+  const pinInputRef = useRef<HTMLInputElement>(null);
 
   // Sync dark class onto <html> while mounted in /admin; remove on unmount so storefront stays bright
   useEffect(() => {
@@ -307,17 +320,18 @@ export function AdminShell({
         e.preventDefault();
         setIsSearchOpen((prev) => !prev);
       } else if (e.key === "Escape") {
+        if (pinModalState) return;
         setIsMobileMenuOpen(false);
         setIsNotifOpen(false);
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, []);
+  }, [pinModalState]);
 
-  // Outside click closes notifications popover
+  // Outside click closes notifications popover (paused while PIN modal is open)
   useEffect(() => {
-    if (!isNotifOpen) return;
+    if (!isNotifOpen || pinModalState) return;
     const onMouseDown = (e: MouseEvent) => {
       if (notifRef.current && !notifRef.current.contains(e.target as Node)) {
         setIsNotifOpen(false);
@@ -325,7 +339,16 @@ export function AdminShell({
     };
     document.addEventListener("mousedown", onMouseDown);
     return () => document.removeEventListener("mousedown", onMouseDown);
-  }, [isNotifOpen]);
+  }, [isNotifOpen, pinModalState]);
+
+  useEffect(() => {
+    if (!pinModalState) return;
+    const t = setTimeout(() => {
+      pinInputRef.current?.focus();
+      pinInputRef.current?.select();
+    }, 40);
+    return () => clearTimeout(t);
+  }, [pinModalState]);
 
   const isMac = useMemo(() => {
     if (typeof navigator === "undefined") return false;
@@ -342,7 +365,7 @@ export function AdminShell({
   }, [db]);
 
   // Notifications (exclude removed online/engagement targets)
-  const notifications = useMemo(() => {
+  const visibleNotifications = useMemo(() => {
     const raw = db?.notifications || [];
     return raw.filter((n) => {
       const target = (n.targetTab || "").toLowerCase();
@@ -358,9 +381,92 @@ export function AdminShell({
   );
 
   const unreadCount = useMemo(
-    () => notifications.filter((n) => !n.isRead).length,
-    [notifications],
+    () => visibleNotifications.filter((n) => !n.isRead).length,
+    [visibleNotifications],
   );
+
+  const handleMarkNotificationRead = useCallback(
+    async (id: string) => {
+      try {
+        await markNotificationRead(id);
+      } catch {
+        // handled by apiFetch toast
+      }
+    },
+    [markNotificationRead],
+  );
+
+  const handleMarkAllNotificationsRead = useCallback(async () => {
+    if (unreadCount === 0) return;
+    try {
+      await markAllNotificationsRead();
+    } catch {
+      // handled by apiFetch toast
+    }
+  }, [markAllNotificationsRead, unreadCount]);
+
+  const openDeletePinModal = useCallback((notif: AdminNotification) => {
+    setNotifPin("");
+    setNotifPinError(null);
+    setPinModalState({
+      mode: "delete",
+      notificationId: notif.id,
+      notificationTitle: notif.title,
+    });
+  }, []);
+
+  const openClearAllPinModal = useCallback(() => {
+    setNotifPin("");
+    setNotifPinError(null);
+    setPinModalState({
+      mode: "clear_all",
+    });
+  }, []);
+
+  const closePinModal = useCallback(() => {
+    if (notifPinBusy) return;
+    setPinModalState(null);
+    setNotifPin("");
+    setNotifPinError(null);
+  }, [notifPinBusy]);
+
+  const handlePinSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!pinModalState || notifPinBusy) return;
+    const trimmedPin = notifPin.trim();
+    if (!trimmedPin) {
+      setNotifPinError("Please enter the notification delete PIN.");
+      pinInputRef.current?.focus();
+      return;
+    }
+
+    setNotifPinBusy(true);
+    setNotifPinError(null);
+    try {
+      if (pinModalState.mode === "delete" && pinModalState.notificationId) {
+        await deleteNotification(pinModalState.notificationId, trimmedPin);
+        toast.success("Notification deleted");
+      } else {
+        await clearNotifications(trimmedPin);
+        toast.success("All notifications cleared");
+      }
+      setPinModalState(null);
+      setNotifPin("");
+      setNotifPinError(null);
+    } catch (err) {
+      const msg =
+        err instanceof Error && err.message
+          ? err.message
+          : "Invalid or missing notification delete PIN.";
+      setNotifPinError(msg);
+      setTimeout(() => {
+        pinInputRef.current?.focus();
+        pinInputRef.current?.select();
+      }, 20);
+    } finally {
+      setNotifPinBusy(false);
+    }
+  };
 
   const activeNavMeta = useMemo(
     () => ADMIN_NAV_ITEMS.find((item) => item.key === activeTab) || ADMIN_NAV_ITEMS[0],
@@ -392,6 +498,41 @@ export function AdminShell({
   // 1. Auth Checking / Initial Loading Skeleton
   if (authState === "checking" || (loading && !db && authState === "authenticated")) {
     return <AdminSkeletonShell />;
+  }
+
+  // 1b. Authenticated bootstrap failure fallback (avoids blank workspace if /api/admin/bootstrap fails)
+  if (authState === "authenticated" && !db && !loading) {
+    return (
+      <div className="admin-theme min-h-[100dvh] bg-background text-foreground flex items-center justify-center p-4">
+        <div className="w-full max-w-md rounded-3xl border border-[var(--border-strong)] bg-card p-8 text-center shadow-[var(--shadow-popover)]">
+          <div className="mx-auto flex size-14 items-center justify-center rounded-full bg-rose-500/12 text-rose-600 dark:text-rose-400 border border-rose-500/25">
+            <AlertCircle className="size-6" />
+          </div>
+          <h1 className="mt-4 font-serif text-2xl font-bold">Unable to load admin store</h1>
+          <p className="mt-2 text-sm text-muted-foreground">
+            {error || "Could not connect to the boutique admin store. Please retry."}
+          </p>
+          <div className="mt-6 flex flex-col gap-2.5">
+            <button
+              type="button"
+              onClick={() => void retryBootstrap()}
+              className="inline-flex items-center justify-center gap-2 rounded-full bg-primary px-6 py-2.5 text-sm font-bold text-primary-foreground hover:bg-[var(--primary-hover)] transition cursor-pointer"
+            >
+              <RefreshCw className="size-4" />
+              <span>Retry Loading</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => void logout()}
+              className="inline-flex items-center justify-center gap-2 rounded-full border border-border bg-[var(--surface-subtle)] px-6 py-2.5 text-sm font-semibold text-muted-foreground hover:bg-[var(--surface-hover)] hover:text-foreground transition cursor-pointer"
+            >
+              <LogOut className="size-4" />
+              <span>Sign Out</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    );
   }
 
   // 2. Unauthenticated Screen (after explicit Sign Out or expired session)
@@ -759,6 +900,7 @@ export function AdminShell({
               type="button"
               onClick={() => setIsMobileMenuOpen(true)}
               aria-label="Open sidebar menu"
+              aria-expanded={isMobileMenuOpen}
               className="flex size-9 shrink-0 items-center justify-center rounded-xl border border-border bg-[var(--surface-subtle)] text-muted-foreground hover:bg-[var(--surface-hover)] hover:text-foreground lg:hidden cursor-pointer"
             >
               <Menu className="size-4" />
@@ -843,6 +985,8 @@ export function AdminShell({
                 type="button"
                 onClick={() => setIsNotifOpen((prev) => !prev)}
                 aria-label={`Notifications (${unreadCount} unread)`}
+                aria-expanded={isNotifOpen}
+                aria-haspopup="dialog"
                 title="Notifications"
                 className={`relative flex size-8 items-center justify-center rounded-full border border-border bg-[var(--surface-subtle)] text-foreground hover:bg-[var(--surface-hover)] transition cursor-pointer ${
                   isNotifOpen ? "ring-2 ring-primary/25 border-primary" : ""
@@ -878,16 +1022,16 @@ export function AdminShell({
                         {unreadCount > 0 && (
                           <button
                             type="button"
-                            onClick={() => void markAllNotificationsRead()}
+                            onClick={() => void handleMarkAllNotificationsRead()}
                             className="text-xs font-bold text-primary dark:text-rose-400 hover:underline cursor-pointer"
                           >
                             Mark all read
                           </button>
                         )}
-                        {notifications.length > 0 && (
+                        {visibleNotifications.length > 0 && (
                           <button
                             type="button"
-                            onClick={() => void clearNotifications()}
+                            onClick={openClearAllPinModal}
                             className="inline-flex items-center gap-1 text-xs font-bold text-rose-600 dark:text-rose-400 hover:underline cursor-pointer"
                           >
                             <Trash2 className="size-3" />
@@ -899,7 +1043,7 @@ export function AdminShell({
                   </div>
 
                   <div className="max-h-[min(420px,calc(100vh-140px))] overflow-y-auto admin-scrollbar p-2">
-                    {notifications.length === 0 ? (
+                    {visibleNotifications.length === 0 ? (
                       <div className="py-10 text-center">
                         <Bell className="mx-auto size-6 text-muted-foreground/40" />
                         <p className="mt-2 text-xs font-bold text-foreground">
@@ -911,7 +1055,7 @@ export function AdminShell({
                       </div>
                     ) : (
                       <ul className="space-y-1">
-                        {notifications.map((notif) => {
+                        {visibleNotifications.map((notif) => {
                           const posAlert = isPosNotif(notif);
                           const badgeLabel = posAlert
                             ? "POS Billing"
@@ -929,7 +1073,7 @@ export function AdminShell({
                                 type="button"
                                 onClick={() => {
                                   if (!notif.isRead) {
-                                    void markNotificationRead(notif.id);
+                                    void handleMarkNotificationRead(notif.id);
                                   }
                                   onNavigate(
                                     notif.targetTab || "dashboard",
@@ -987,7 +1131,7 @@ export function AdminShell({
                                     type="button"
                                     onClick={(e) => {
                                       e.stopPropagation();
-                                      void markNotificationRead(notif.id);
+                                      void handleMarkNotificationRead(notif.id);
                                     }}
                                     title="Mark as read"
                                     aria-label="Mark notification as read"
@@ -1000,7 +1144,7 @@ export function AdminShell({
                                   type="button"
                                   onClick={(e) => {
                                     e.stopPropagation();
-                                    void deleteNotification(notif.id);
+                                    openDeletePinModal(notif);
                                   }}
                                   title="Delete notification"
                                   aria-label="Delete notification"
@@ -1061,6 +1205,91 @@ export function AdminShell({
           {children}
         </main>
       </div>
+
+      {/* Notification Delete / Clear-All PIN Confirmation Modal */}
+      <Modal
+        open={Boolean(pinModalState)}
+        onClose={closePinModal}
+        closeOnBackdrop={!notifPinBusy}
+        closeOnEscape={!notifPinBusy}
+        maxWidthClass="max-w-sm"
+        zIndexClass="z-[210]"
+        title={
+          <span className="flex items-center gap-2">
+            <Lock className="size-4 text-rose-600 dark:text-rose-400" />
+            <span>
+              {pinModalState?.mode === "clear_all"
+                ? "Clear All Notifications"
+                : "Delete Notification"}
+            </span>
+          </span>
+        }
+        subtitle={
+          pinModalState?.mode === "clear_all"
+            ? `Enter your notification delete PIN to clear ${visibleNotifications.length} notification(s).`
+            : pinModalState?.notificationTitle
+              ? `Enter PIN to delete "${pinModalState.notificationTitle}".`
+              : "Enter your notification delete PIN to confirm."
+        }
+      >
+        <form onSubmit={handlePinSubmit} className="space-y-4">
+          <div>
+            <label
+              htmlFor="notif-delete-pin"
+              className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-muted-foreground"
+            >
+              Security PIN
+            </label>
+            <input
+              ref={pinInputRef}
+              id="notif-delete-pin"
+              type="password"
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              disabled={notifPinBusy}
+              value={notifPin}
+              onChange={(e) => {
+                setNotifPin(e.target.value);
+                if (notifPinError) setNotifPinError(null);
+              }}
+              placeholder="Enter notification delete PIN"
+              aria-invalid={Boolean(notifPinError)}
+              className="w-full rounded-xl border border-[var(--input)] bg-[var(--surface-subtle)] px-3.5 py-2.5 text-sm font-bold tracking-widest text-foreground placeholder:tracking-normal placeholder:font-normal placeholder:text-muted-foreground focus:bg-card focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/15"
+            />
+            {notifPinError && (
+              <p
+                role="alert"
+                className="mt-2 flex items-center gap-1.5 rounded-xl border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs font-semibold text-rose-700 dark:text-rose-300"
+              >
+                <AlertCircle className="size-3.5 shrink-0" />
+                <span>{notifPinError}</span>
+              </p>
+            )}
+          </div>
+
+          <div className="flex items-center gap-2.5 pt-1">
+            <button
+              type="button"
+              onClick={closePinModal}
+              disabled={notifPinBusy}
+              className="flex-1 rounded-full border border-border bg-[var(--surface-subtle)] px-4 py-2.5 text-xs font-semibold text-foreground hover:bg-[var(--surface-hover)] transition disabled:opacity-50 cursor-pointer"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={notifPinBusy}
+              className="flex-1 rounded-full bg-destructive px-4 py-2.5 text-xs font-bold text-destructive-foreground shadow-xs hover:bg-destructive/90 transition disabled:opacity-50 cursor-pointer"
+            >
+              {notifPinBusy
+                ? "Verifying…"
+                : pinModalState?.mode === "clear_all"
+                  ? "Clear All"
+                  : "Delete"}
+            </button>
+          </div>
+        </form>
+      </Modal>
     </div>
   );
 }

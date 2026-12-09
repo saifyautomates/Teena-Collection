@@ -17,7 +17,6 @@ import {
   Settings2,
   Store,
   Trash2,
-  Truck,
   Upload,
   X,
 } from "lucide-react";
@@ -39,6 +38,8 @@ import { calculateProfitAndMargin, formatINR } from "@/lib/pricing";
 export interface ProductsTabProps {
   initialFilter?: string;
   initialProductId?: string;
+  initialShowBulkImport?: boolean;
+  deepLinkToken?: number;
 }
 
 type ChannelTab = "all" | "ONLINE_AND_OFFLINE" | "OFFLINE_ONLY" | "archived";
@@ -61,13 +62,20 @@ function applyInitialFilter(raw?: string): {
   return { channel: "all", status: "all" };
 }
 
-export function ProductsTab({ initialFilter, initialProductId }: ProductsTabProps) {
+export function ProductsTab({
+  initialFilter,
+  initialProductId,
+  initialShowBulkImport,
+  deepLinkToken,
+}: ProductsTabProps) {
   const { db, apiFetch } = useAdminStore();
   const { toast } = useToast();
 
   const initialStates = applyInitialFilter(initialFilter);
 
-  const [showBulkImport, setShowBulkImport] = useState(false);
+  const [showBulkImport, setShowBulkImport] = useState(
+    Boolean(initialShowBulkImport || initialFilter === "bulk-import"),
+  );
   const [channelTab, setChannelTab] = useState<ChannelTab>(initialStates.channel);
   const [statusFilter, setStatusFilter] = useState<StockStatusFilter>(initialStates.status);
   const [categoryFilter, setCategoryFilter] = useState<string>("all");
@@ -90,7 +98,6 @@ export function ProductsTab({ initialFilter, initialProductId }: ProductsTabProp
   const [editingStockVal, setEditingStockVal] = useState<number>(0);
 
   // Dialogs
-  const [deliveryPromptProduct, setDeliveryPromptProduct] = useState<Product | null>(null);
   const [archiveConfirmProduct, setArchiveConfirmProduct] = useState<Product | null>(null);
   const [deleteConfirmProduct, setDeleteConfirmProduct] = useState<Product | null>(null);
   const [deleteSelectedOpen, setDeleteSelectedOpen] = useState(false);
@@ -102,13 +109,14 @@ export function ProductsTab({ initialFilter, initialProductId }: ProductsTabProp
   const [lastSelectedId, setLastSelectedId] = useState<string | null>(null);
   const headerCheckboxRef = useRef<HTMLInputElement>(null);
 
-  // Deep link tracking (React state-during-render adjustment when prop changes)
-  const [prevInitialFilter, setPrevInitialFilter] = useState<string | undefined>(
-    initialFilter,
+  // Deep link tracking refs (synced cleanly in useEffect with monotonic deepLinkToken)
+  const appliedFilterKeyRef = useRef<string | undefined>(
+    initialFilter ? `${deepLinkToken ?? 0}:${initialFilter}` : undefined,
   );
-  const [handledDeepLinkId, setHandledDeepLinkId] = useState<string | undefined>(
-    undefined,
+  const appliedBulkImportTokenRef = useRef<number | undefined>(
+    initialShowBulkImport ? (deepLinkToken ?? 0) : undefined,
   );
+  const appliedProductKeyRef = useRef<string | null>(null);
 
   const products = useMemo(() => db?.products || [], [db?.products]);
   const categories = useMemo(
@@ -116,35 +124,77 @@ export function ProductsTab({ initialFilter, initialProductId }: ProductsTabProp
     [db?.categories],
   );
 
-  if (initialFilter !== prevInitialFilter) {
-    setPrevInitialFilter(initialFilter);
-    if (initialFilter) {
+  useEffect(() => {
+    if (!initialFilter) return;
+    const key = `${deepLinkToken ?? 0}:${initialFilter}`;
+    if (appliedFilterKeyRef.current === key) return;
+    appliedFilterKeyRef.current = key;
+    let cancelled = false;
+    queueMicrotask(() => {
+      if (cancelled) return;
+      if (initialFilter === "bulk-import") {
+        setShowBulkImport(true);
+        return;
+      }
       const mapped = applyInitialFilter(initialFilter);
       setChannelTab(mapped.channel);
       setStatusFilter(mapped.status);
-    }
-  }
+      setShowBulkImport(false);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [initialFilter, deepLinkToken]);
 
-  if (
-    initialProductId &&
-    products.length > 0 &&
-    handledDeepLinkId !== initialProductId
-  ) {
+  useEffect(() => {
+    let cancelled = false;
+    if (initialShowBulkImport) {
+      const tok = deepLinkToken ?? 0;
+      if (appliedBulkImportTokenRef.current !== tok) {
+        appliedBulkImportTokenRef.current = tok;
+        queueMicrotask(() => {
+          if (!cancelled) setShowBulkImport(true);
+        });
+      }
+    } else if (
+      deepLinkToken !== undefined &&
+      appliedBulkImportTokenRef.current !== undefined
+    ) {
+      appliedBulkImportTokenRef.current = undefined;
+      queueMicrotask(() => {
+        if (!cancelled) setShowBulkImport(false);
+      });
+    }
+    return () => {
+      cancelled = true;
+    };
+  }, [initialShowBulkImport, deepLinkToken]);
+
+  useEffect(() => {
+    if (!initialProductId || products.length === 0) return;
+    const key = `${deepLinkToken ?? 0}:${initialProductId}`;
+    if (appliedProductKeyRef.current === key) return;
     const target = products.find(
       (p) =>
         p.id === initialProductId ||
         p.slug === initialProductId ||
         p.sku.toLowerCase() === initialProductId.toLowerCase(),
     );
-    if (target) {
-      setHandledDeepLinkId(initialProductId);
+    if (!target) return;
+    appliedProductKeyRef.current = key;
+    let cancelled = false;
+    queueMicrotask(() => {
+      if (cancelled) return;
+      setShowBulkImport(false);
       if (!target.isActive || target.stock <= 0) {
         setChannelTab("archived");
       }
-      setSearch(target.sku);
       setFormState({ open: true, product: target, mode: "edit" });
-    }
-  }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [initialProductId, deepLinkToken, products]);
 
   // Derived KPI stats
   const activeProducts = useMemo(
@@ -327,24 +377,8 @@ export function ProductsTab({ initialFilter, initialProductId }: ProductsTabProp
       });
       toast.success(
         nextChannel === "ONLINE_AND_OFFLINE"
-          ? `"${prod.name}" is now Live on Website & POS`
-          : `"${prod.name}" switched to Offline POS Only`,
-      );
-    } catch {
-      // handled
-    }
-  };
-
-  const handleUpdateDeliveryFee = async (prod: Product, fee: number) => {
-    try {
-      await apiFetch(`/api/admin/products/${encodeURIComponent(prod.id)}`, {
-        method: "PATCH",
-        body: JSON.stringify({ deliveryFee: Math.max(0, fee) }),
-      });
-      toast.success(
-        fee === 0
-          ? `Free delivery enabled for "${prod.name}"`
-          : `Delivery fee set to ${formatINR(fee)} for "${prod.name}"`,
+          ? `"${prod.name}" enabled for Catalog & POS`
+          : `"${prod.name}" switched to Counter POS Only`,
       );
     } catch {
       // handled
@@ -424,7 +458,7 @@ export function ProductsTab({ initialFilter, initialProductId }: ProductsTabProp
   };
 
   const handleBulkAction = async (
-    action: "set_stock" | "free_delivery" | "archive" | "restore" | "delete" | "delete_all",
+    action: "set_stock" | "archive" | "restore" | "delete" | "delete_all",
     value?: number,
   ) => {
     setBusyAction(true);
@@ -445,9 +479,6 @@ export function ProductsTab({ initialFilter, initialProductId }: ProductsTabProp
         setSelectedIds(new Set());
       } else if (action === "set_stock") {
         toast.success(`Set stock to ${value ?? 10} for ${ids.length} product(s).`);
-        setSelectedIds(new Set());
-      } else if (action === "free_delivery") {
-        toast.success(`Enabled Free Delivery for ${ids.length} product(s).`);
         setSelectedIds(new Set());
       } else if (action === "archive") {
         toast.success(`Archived ${ids.length} product(s).`);
@@ -588,12 +619,12 @@ export function ProductsTab({ initialFilter, initialProductId }: ProductsTabProp
             { key: "all", label: `All (${kpis.activeCount})`, Icon: Layers },
             {
               key: "ONLINE_AND_OFFLINE",
-              label: `Online & Offline (${kpis.onlineAndOfflineCount})`,
+              label: `Catalog + POS (${kpis.onlineAndOfflineCount})`,
               Icon: Package,
             },
             {
               key: "OFFLINE_ONLY",
-              label: `Offline Only (${kpis.offlineOnlyCount})`,
+              label: `Counter Only (${kpis.offlineOnlyCount})`,
               Icon: Store,
             },
             {
@@ -767,15 +798,6 @@ export function ProductsTab({ initialFilter, initialProductId }: ProductsTabProp
               <Check className="size-3.5" />
               Set Stock 10
             </button>
-            <button
-              type="button"
-              disabled={busyAction}
-              onClick={() => void handleBulkAction("free_delivery")}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-teal-500/30 bg-teal-500/12 px-2.5 py-1.5 text-xs font-bold text-teal-800 hover:bg-teal-500/20 dark:text-teal-300 transition cursor-pointer"
-            >
-              <Truck className="size-3.5" />
-              Free Delivery
-            </button>
             {channelTab === "archived" ? (
               <button
                 type="button"
@@ -829,7 +851,6 @@ export function ProductsTab({ initialFilter, initialProductId }: ProductsTabProp
               <th className="px-4 py-3.5">Category</th>
               <th className="px-4 py-3.5">SKU / Barcode</th>
               <th className="px-4 py-3.5">Pricing &amp; Profit</th>
-              <th className="px-4 py-3.5">Delivery</th>
               <th className="px-4 py-3.5">Stock</th>
               <th className="px-4 py-3.5">Status</th>
               <th className="px-4 py-3.5 text-right">Actions</th>
@@ -839,7 +860,7 @@ export function ProductsTab({ initialFilter, initialProductId }: ProductsTabProp
             {filteredProducts.length === 0 ? (
               <tr>
                 <td
-                  colSpan={10}
+                  colSpan={9}
                   className="px-4 py-14 text-center text-sm text-muted-foreground"
                 >
                   No products match the active filters.
@@ -923,7 +944,7 @@ export function ProductsTab({ initialFilter, initialProductId }: ProductsTabProp
                             <button
                               type="button"
                               onClick={() => void handleToggleChannel(p)}
-                              title="Click to toggle Online+POS vs Offline Only"
+                              title="Click to toggle Catalog + POS vs Counter Only"
                               className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[9.5px] font-extrabold uppercase transition cursor-pointer ${
                                 isOffline
                                   ? "border-violet-500/30 bg-violet-500/12 text-violet-800 hover:bg-violet-500/20 dark:text-violet-300"
@@ -933,12 +954,12 @@ export function ProductsTab({ initialFilter, initialProductId }: ProductsTabProp
                               {isOffline ? (
                                 <>
                                   <Store className="size-2.5" />
-                                  Offline Only
+                                  Counter Only
                                 </>
                               ) : (
                                 <>
                                   <Package className="size-2.5" />
-                                  Online &amp; POS
+                                  Catalog + POS
                                 </>
                               )}
                             </button>
@@ -983,41 +1004,6 @@ export function ProductsTab({ initialFilter, initialProductId }: ProductsTabProp
                           </p>
                         </div>
                       </div>
-                    </td>
-                    <td className="px-4 py-3.5">
-                      {isOffline ? (
-                        <span className="text-xs italic text-muted-foreground">
-                          — In-Store —
-                        </span>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            void handleUpdateDeliveryFee(
-                              p,
-                              p.deliveryFee === 0 ? 65 : 0,
-                            )
-                          }
-                          onDoubleClick={(e) => {
-                            e.stopPropagation();
-                            setDeliveryPromptProduct(p);
-                          }}
-                          title="Click to toggle Free (₹0) / ₹65 · Double-click for custom fee"
-                          className="cursor-pointer transition hover:scale-105"
-                        >
-                          {(p.deliveryFee ?? 0) === 0 ? (
-                            <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-500/12 px-2.5 py-1 text-xs font-bold text-emerald-800 dark:text-emerald-300">
-                              <Truck className="size-3" />
-                              Free (₹0)
-                            </span>
-                          ) : (
-                            <span className="inline-flex items-center gap-1 rounded-full border border-border bg-[var(--surface-subtle)] px-2.5 py-1 text-xs font-bold text-foreground">
-                              <Truck className="size-3 text-muted-foreground" />
-                              {formatINR(p.deliveryFee)}
-                            </span>
-                          )}
-                        </button>
-                      )}
                     </td>
                     <td className="px-4 py-3.5">
                       {hasVariants ? (
@@ -1264,33 +1250,6 @@ export function ProductsTab({ initialFilter, initialProductId }: ProductsTabProp
         open={printLabelIds !== null}
         initialProductIds={printLabelIds ?? undefined}
         onClose={() => setPrintLabelIds(null)}
-      />
-
-      {/* Custom Delivery Fee Prompt */}
-      <PromptDialog
-        open={Boolean(deliveryPromptProduct)}
-        title="Set Custom Delivery Fee"
-        message={
-          deliveryPromptProduct
-            ? `Enter delivery fee in INR (₹) for "${deliveryPromptProduct.name}". Enter 0 for Free Delivery.`
-            : ""
-        }
-        label="Delivery Fee (₹)"
-        inputType="number"
-        initialValue={String(deliveryPromptProduct?.deliveryFee ?? 65)}
-        validate={(val) => {
-          const n = Number(val);
-          if (!Number.isFinite(n) || n < 0) return "Enter a valid amount (0 or higher).";
-          return null;
-        }}
-        confirmLabel="Update Fee"
-        onCancel={() => setDeliveryPromptProduct(null)}
-        onConfirm={async (val) => {
-          if (deliveryPromptProduct) {
-            await handleUpdateDeliveryFee(deliveryPromptProduct, Number(val));
-            setDeliveryPromptProduct(null);
-          }
-        }}
       />
 
       {/* Archive Single Product Confirm */}

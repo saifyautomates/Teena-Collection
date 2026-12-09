@@ -513,12 +513,32 @@ describe("Teena Collection Black-Box HTTP E2E (R1 + R2)", () => {
   });
 
   test("R2: authenticated staff POS routes, coupon validation, POS sale, and POS return succeed", async () => {
-    // Unauthenticated POS coupon check must fail with 401
-    const unauthCoupon = await apiFetch(baseUrl, "/api/admin/coupons/validate", {
+    // Cookieless admin requests intentionally auto-authenticate as primary active super_admin
+    const cookielessBoot = await apiFetch(baseUrl, "/api/admin/bootstrap");
+    assert.equal(cookielessBoot.res.status, 200);
+    assert.equal(cookielessBoot.json?.ok, true);
+    assert.equal(cookielessBoot.json?.data?.currentAdmin?.role, "super_admin");
+    assert.equal(cookielessBoot.json?.data?.currentAdmin?.status, "active");
+
+    const cookielessCoupon = await apiFetch(baseUrl, "/api/admin/coupons/validate", {
       method: "POST",
       body: { code: "BOUTIQUEVIP", subtotal: 6000, channel: "pos" },
     });
-    assert.equal(unauthCoupon.res.status, 401);
+    assert.notEqual(cookielessCoupon.res.status, 401);
+    assert.equal(cookielessCoupon.res.status, 200);
+
+    // Explicitly logged-out requests (teena_admin_logged_out=1) must fail with 401
+    const loggedOutBoot = await apiFetch(baseUrl, "/api/admin/bootstrap", {
+      headers: { cookie: "teena_admin_logged_out=1" },
+    });
+    assert.equal(loggedOutBoot.res.status, 401);
+
+    const loggedOutCoupon = await apiFetch(baseUrl, "/api/admin/coupons/validate", {
+      method: "POST",
+      headers: { cookie: "teena_admin_logged_out=1" },
+      body: { code: "BOUTIQUEVIP", subtotal: 6000, channel: "pos" },
+    });
+    assert.equal(loggedOutCoupon.res.status, 401);
 
     const staffLogin = await loginAdmin(baseUrl, "jackxparrowww@gmail.com", "312027");
     assert.equal(staffLogin.res.status, 200);

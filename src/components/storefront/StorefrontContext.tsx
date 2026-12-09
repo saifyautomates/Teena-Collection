@@ -212,7 +212,7 @@ export function StorefrontProvider({ children }: { children: React.ReactNode }) 
           path: window.location.pathname || "/",
           device: isMobile ? "Mobile" : "Desktop",
           referrer: document.referrer ? new URL(document.referrer).hostname : "Direct",
-          city: "Jaipur",
+          city: "Kota",
           durationSec: 45,
         }),
       });

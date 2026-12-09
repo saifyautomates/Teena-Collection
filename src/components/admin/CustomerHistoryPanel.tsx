@@ -418,7 +418,7 @@ export function CustomerHistoryPanel() {
             <div className="flex flex-wrap items-center justify-between gap-4 border-t border-border pt-4">
               <div className="flex items-center gap-3.5">
                 <div className="flex size-12 items-center justify-center rounded-2xl bg-primary text-lg font-black text-primary-foreground">
-                  {selectedCustomer.name.charAt(0).toUpperCase()}
+                  {selectedCustomer.name.charAt(0).toUpperCase() || "W"}
                 </div>
                 <div>
                   <h3 className="text-base font-extrabold text-foreground">

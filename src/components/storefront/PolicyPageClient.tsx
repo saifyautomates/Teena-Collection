@@ -10,7 +10,6 @@ import {
 import { AnnouncementBar } from "@/components/storefront/AnnouncementBar";
 import { Header } from "@/components/storefront/Header";
 import { StorefrontFooter } from "@/components/storefront/StorefrontFooter";
-import { AdminModeFloatingToggle } from "@/components/admin/InlineAdmin";
 import { SHOP_POLICIES } from "@/lib/shop-copy";
 
 const POLICY_TABS = [
@@ -27,7 +26,13 @@ function PolicyInner({ slug }: { slug: string }) {
   const policies =
     data?.policies && data.policies.length > 0 ? data.policies : SHOP_POLICIES;
 
-  const normalizedSlug = slug.trim().toLowerCase();
+  let decodedSlug = slug;
+  try {
+    decodedSlug = decodeURIComponent(slug);
+  } catch {
+    decodedSlug = slug;
+  }
+  const normalizedSlug = decodedSlug.trim().toLowerCase();
   const policy = policies.find((p) => p.slug === normalizedSlug);
 
   return (
@@ -39,7 +44,7 @@ function PolicyInner({ slug }: { slug: string }) {
         <div className="flex flex-wrap items-center justify-between gap-3">
           <Link
             href="/"
-            className="inline-flex items-center gap-1.5 text-xs font-bold text-[#6E565F] hover:text-[#8B2020]"
+            className="inline-flex min-h-[44px] items-center gap-1.5 px-1 text-xs font-bold text-[#6E565F] hover:text-[#8B2020] rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8B2020] focus-visible:ring-offset-2"
           >
             <ArrowLeft className="size-3.5" />
             <span>Back to Teena Collection</span>
@@ -47,7 +52,7 @@ function PolicyInner({ slug }: { slug: string }) {
 
           <Link
             href="/#visit"
-            className="inline-flex items-center gap-1.5 text-xs font-bold text-[#8B2020] hover:underline"
+            className="inline-flex min-h-[44px] items-center gap-1.5 px-1 text-xs font-bold text-[#8B2020] hover:underline rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8B2020] focus-visible:ring-offset-2"
           >
             <MapPin className="size-3.5" />
             <span>Visit Physical Boutique</span>
@@ -55,14 +60,15 @@ function PolicyInner({ slug }: { slug: string }) {
         </div>
 
         {/* Policy Navigation Tabs */}
-        <div className="flex items-center gap-2 overflow-x-auto pb-1">
+        <nav aria-label="Boutique policies" className="flex items-center gap-2 overflow-x-auto pb-1">
           {POLICY_TABS.map((tab) => {
             const active = tab.slug === normalizedSlug;
             return (
               <Link
                 key={tab.slug}
                 href={`/policies/${tab.slug}`}
-                className={`rounded-full px-4 py-2 text-xs font-bold whitespace-nowrap transition ${
+                aria-current={active ? "page" : undefined}
+                className={`inline-flex min-h-[44px] items-center rounded-full px-4 py-2 text-xs font-bold whitespace-nowrap transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8B2020] focus-visible:ring-offset-2 ${
                   active
                     ? "bg-[#8B2020] text-white"
                     : "bg-white border border-[#EAE4DC] text-[#5C4750] hover:border-[#8B2020]"
@@ -72,7 +78,7 @@ function PolicyInner({ slug }: { slug: string }) {
               </Link>
             );
           })}
-        </div>
+        </nav>
 
         {policy ? (
           <article className="rounded-3xl border border-[#EAE4DC] bg-white p-6 sm:p-10 shadow-xs space-y-6">
@@ -118,18 +124,25 @@ function PolicyInner({ slug }: { slug: string }) {
             <p className="text-sm text-[#6E565F]">
               Select one of our boutique policies above to view in-store visit, exchange, booking, privacy, or terms.
             </p>
-            <Link
-              href="/policies/shipping"
-              className="inline-flex items-center gap-2 rounded-full bg-[#8B2020] px-6 py-2.5 text-xs font-bold text-white"
-            >
-              View Boutique Visit &amp; Pickup Policy
-            </Link>
+            <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
+              <Link
+                href="/policies/shipping"
+                className="inline-flex min-h-[44px] items-center gap-2 rounded-full bg-[#8B2020] px-6 py-2.5 text-xs font-bold text-white hover:bg-[#721919] transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8B2020] focus-visible:ring-offset-2"
+              >
+                View Boutique Visit &amp; Pickup Policy
+              </Link>
+              <Link
+                href="/#visit"
+                className="inline-flex min-h-[44px] items-center gap-2 rounded-full border border-[#EAE4DC] bg-[#FAF8F5] px-5 py-2.5 text-xs font-bold text-[#2C1E24] hover:bg-[#EFEAE3] transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8B2020] focus-visible:ring-offset-2"
+              >
+                Visit Kota Boutique
+              </Link>
+            </div>
           </div>
         )}
       </main>
 
       <StorefrontFooter />
-      <AdminModeFloatingToggle />
     </div>
   );
 }

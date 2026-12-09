@@ -15,11 +15,12 @@ export const metadata: Metadata = {
 function resolveSlugRoute(segments: string[]): {
   initialTab: string;
   initialSubtab?: string;
+  initialShowBulkImport?: boolean;
 } {
   const clean = segments.map((s) => s.trim().toLowerCase()).filter(Boolean);
   const joined = clean.join("/");
 
-  if (joined === "pos/returns") {
+  if (joined === "pos/returns" || joined === "pos-returns") {
     return { initialTab: "billing", initialSubtab: "returns" };
   }
   if (joined === "billing" || joined === "pos") {
@@ -33,6 +34,9 @@ function resolveSlugRoute(segments: string[]): {
   }
   if (joined === "products" || joined === "inventory") {
     return { initialTab: "products" };
+  }
+  if (joined === "bulk-import") {
+    return { initialTab: "products", initialShowBulkImport: true };
   }
 
   const single = clean[0] || "dashboard";
@@ -49,9 +53,10 @@ function resolveSlugRoute(segments: string[]): {
   }
 
   if (single === "billing" || single === "pos") {
+    const sub = clean[1] || "pos";
     return {
       initialTab: "billing",
-      initialSubtab: clean[1] || "pos",
+      initialSubtab: sub === "analytics" ? "sales" : sub,
     };
   }
 
@@ -104,6 +109,7 @@ async function SlugAdminContent({
     <AdminWorkspace
       initialTab={resolved.initialTab}
       initialSubtab={resolved.initialSubtab}
+      initialShowBulkImport={resolved.initialShowBulkImport}
     />
   );
 }

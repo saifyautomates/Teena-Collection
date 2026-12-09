@@ -301,9 +301,10 @@ export function CategoriesManager() {
     }
   };
 
-  // Ctrl+S / Cmd+S shortcut
+  // Ctrl+S / Cmd+S shortcut (guarded when sub-modals are open)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      if (deletingCategory || pickerTarget !== null) return;
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
         e.preventDefault();
         void handleSaveAll();
@@ -311,7 +312,7 @@ export function CategoriesManager() {
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [handleSaveAll]);
+  }, [deletingCategory, handleSaveAll, pickerTarget]);
 
   const inputCls =
     "w-full rounded-xl border border-[var(--input)] bg-[var(--surface-subtle)] px-3.5 py-2 text-sm text-foreground outline-none focus:bg-card focus:border-primary focus:ring-2 focus:ring-primary/15 transition";

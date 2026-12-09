@@ -289,27 +289,28 @@ export function POSReturnsTab({ onUseCreditInPOS }: POSReturnsTabProps) {
     }
 
     setSelectedSaleId(sale.id);
-    setCart((prev) => {
-      const idx = prev.findIndex(
-        (c) =>
-          c.saleId === sale.id &&
-          c.productId === item.productId &&
-          (c.variantId || "") === (item.variantId || "") &&
-          c.sku === item.sku,
-      );
-      if (idx >= 0) {
-        const existing = prev[idx];
-        if (existing.quantity >= existing.maxReturnableQty) {
-          toast.warning(
-            `Max returnable qty (${existing.maxReturnableQty}) reached for ${existing.name}.`,
-          );
-          return prev;
-        }
-        const next = [...prev];
-        next[idx] = { ...existing, quantity: existing.quantity + 1 };
-        return next;
+    const existingIdx = cart.findIndex(
+      (c) =>
+        c.saleId === sale.id &&
+        c.productId === item.productId &&
+        (c.variantId || "") === (item.variantId || "") &&
+        c.sku === item.sku,
+    );
+    if (existingIdx >= 0) {
+      const existing = cart[existingIdx];
+      if (existing.quantity >= existing.maxReturnableQty) {
+        toast.warning(
+          `Max returnable qty (${existing.maxReturnableQty}) reached for ${existing.name}.`,
+        );
+        return;
       }
-      return [
+      setCart((prev) =>
+        prev.map((c, idx) =>
+          idx === existingIdx ? { ...c, quantity: c.quantity + 1 } : c,
+        ),
+      );
+    } else {
+      setCart((prev) => [
         ...prev,
         {
           saleId: sale.id,
@@ -327,25 +328,32 @@ export function POSReturnsTab({ onUseCreditInPOS }: POSReturnsTabProps) {
           quantity: 1,
           unitPaidPrice: meta.unitPaidPrice,
         },
-      ];
-    });
+      ]);
+    }
     setIdempotencyKey(makeReturnIdempotencyKey());
   };
 
   const updateCartQty = (idx: number, delta: number) => {
-    setCart((prev) => {
-      const item = prev[idx];
-      if (!item) return prev;
-      const nextQty = item.quantity + delta;
-      if (nextQty <= 0) return prev.filter((_, i) => i !== idx);
-      if (nextQty > item.maxReturnableQty) {
-        toast.warning(
-          `Cannot exceed sold minus already returned (${item.maxReturnableQty}).`,
-        );
-        return prev;
+    const item = cart[idx];
+    if (!item) return;
+    const nextQty = item.quantity + delta;
+    if (nextQty <= 0) {
+      const nextCart = cart.filter((_, i) => i !== idx);
+      setCart(nextCart);
+      if (nextCart.length === 0) {
+        setSelectedSaleId(null);
       }
-      return prev.map((it, i) => (i === idx ? { ...it, quantity: nextQty } : it));
-    });
+      return;
+    }
+    if (nextQty > item.maxReturnableQty) {
+      toast.warning(
+        `Cannot exceed sold minus already returned (${item.maxReturnableQty}).`,
+      );
+      return;
+    }
+    setCart((prev) =>
+      prev.map((it, i) => (i === idx ? { ...it, quantity: nextQty } : it)),
+    );
   };
 
   const priorRefundsOnSelectedSale = useMemo(() => {
@@ -784,55 +792,61 @@ export function POSReturnsTab({ onUseCreditInPOS }: POSReturnsTabProps) {
                 </div>
 
                 <div className="max-h-[480px] overflow-y-auto admin-scrollbar space-y-3">
-                  {invoiceMatches.map((sale) => (
-                    <div
-                      key={sale.id}
-                      className="rounded-xl border border-border bg-[var(--surface-subtle)] p-3 space-y-2"
-                    >
-                      <div className="flex items-center justify-between text-xs border-b border-border pb-2">
-                        <div className="flex items-center gap-2">
-                          <span className="font-extrabold text-foreground">
-                            {sale.invoiceNumber}
-                          </span>
-                          <span className="rounded-full bg-primary px-2.5 py-0.5 text-[10px] font-bold text-primary-foreground tabular-nums">
-                            Token #{sale.tokenNumber}
+                  {invoiceMatches.length === 0 ? (
+                    <div className="py-12 text-center text-xs text-muted-foreground">
+                      No matching POS invoices or tokens found.
+                    </div>
+                  ) : (
+                    invoiceMatches.map((sale) => (
+                      <div
+                        key={sale.id}
+                        className="rounded-xl border border-border bg-[var(--surface-subtle)] p-3 space-y-2"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2 text-xs border-b border-border pb-2">
+                          <div className="flex items-center gap-2">
+                            <span className="font-extrabold text-foreground">
+                              {sale.invoiceNumber}
+                            </span>
+                            <span className="rounded-full bg-primary px-2.5 py-0.5 text-[10px] font-bold text-primary-foreground tabular-nums">
+                              Token #{sale.tokenNumber}
+                            </span>
+                          </div>
+                          <span className="text-[11px] text-muted-foreground tabular-nums">
+                            {sale.customerName} · <strong className="text-foreground">{formatINR(sale.total)}</strong>
                           </span>
                         </div>
-                        <span className="text-[11px] text-muted-foreground tabular-nums">
-                          {sale.customerName} · <strong className="text-foreground">{formatINR(sale.total)}</strong>
-                        </span>
-                      </div>
-                      <div className="divide-y divide-border/70">
-                        {sale.items.map((item, idx) => {
-                          const meta = getSaleItemReturnMeta(sale, item);
-                          return (
-                            <div
-                              key={`${item.sku}-${idx}`}
-                              className="flex items-center justify-between gap-2 py-2 first:pt-0 last:pb-0 text-xs"
-                            >
-                              <div>
-                                <p className="font-bold text-foreground">{item.name}</p>
-                                <p className="text-[10.5px] text-muted-foreground tabular-nums">
-                                  Sold: {meta.soldQty} · Returned: {meta.alreadyReturnedQty} · Net:{" "}
-                                  <strong className="text-foreground">{formatINR(meta.unitPaidPrice)}</strong>
-                                </p>
-                              </div>
-                              <button
-                                type="button"
-                                disabled={meta.maxReturnableQty <= 0}
-                                onClick={() => addSaleItemToReturnCart(sale, item)}
-                                className="rounded-lg bg-primary px-3 py-1 text-[11px] font-bold text-primary-foreground shadow-2xs hover:bg-[var(--primary-hover)] disabled:opacity-40 transition cursor-pointer tabular-nums"
+                        <div className="divide-y divide-border/70">
+                          {sale.items.map((item, idx) => {
+                            const meta = getSaleItemReturnMeta(sale, item);
+                            return (
+                              <div
+                                key={`${item.sku}-${idx}`}
+                                className="flex items-center justify-between gap-2 py-2 first:pt-0 last:pb-0 text-xs"
                               >
-                                {meta.maxReturnableQty <= 0
-                                  ? "Returned"
-                                  : `Add (${meta.maxReturnableQty})`}
-                              </button>
-                            </div>
-                          );
-                        })}
+                                <div>
+                                  <p className="font-bold text-foreground">{item.name}</p>
+                                  <p className="text-[10.5px] text-muted-foreground tabular-nums">
+                                    Sold: {meta.soldQty} · Returned: {meta.alreadyReturnedQty} · Net:{" "}
+                                    <strong className="text-foreground">{formatINR(meta.unitPaidPrice)}</strong>
+                                  </p>
+                                </div>
+                                <button
+                                  type="button"
+                                  disabled={meta.maxReturnableQty <= 0}
+                                  onClick={() => addSaleItemToReturnCart(sale, item)}
+                                  className="rounded-lg bg-primary px-3 py-1 text-[11px] font-bold text-primary-foreground shadow-2xs hover:bg-[var(--primary-hover)] disabled:opacity-40 transition cursor-pointer tabular-nums"
+                                >
+                                  {meta.maxReturnableQty <= 0
+                                    ? "Returned"
+                                    : `Add (${meta.maxReturnableQty})`}
+                                </button>
+                              </div>
+                            );
+                          })}
+                        </div>
                       </div>
-                    </div>
-                  ))}
+                    ))
+                  )}
                 </div>
               </div>
             )}
@@ -1255,7 +1269,7 @@ export function POSReturnsTab({ onUseCreditInPOS }: POSReturnsTabProps) {
         <div className="space-y-3 text-xs">
           <div className="rounded-xl border border-border bg-[var(--surface-subtle)] p-3 space-y-1.5">
             {cart.map((c, idx) => (
-              <div key={idx} className="flex justify-between">
+              <div key={`${c.saleId}-${c.sku}-${idx}`} className="flex justify-between">
                 <span>
                   {c.name} ×{c.quantity}
                 </span>

@@ -73,6 +73,14 @@ const QUICK_NAV_ACTIONS: SearchResultItem[] = [
     tab: "products",
   },
   {
+    id: "nav-bulk-import",
+    category: "navigation",
+    title: "Bulk Import Catalog (CSV / XML)",
+    subtitle: "Batch upload or update products, variants & barcodes",
+    tab: "products",
+    filter: "bulk-import",
+  },
+  {
     id: "nav-categories",
     category: "navigation",
     title: "Categories",

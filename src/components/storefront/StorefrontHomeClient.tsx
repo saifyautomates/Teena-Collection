@@ -1,19 +1,15 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React from "react";
+import Image from "next/image";
 import Link from "next/link";
 import {
   AlertTriangle,
-  ArrowRight,
-  CheckCircle2,
   AtSign,
-  Clock,
   Eye,
-  Loader2,
   MapPin,
   MessageCircle,
   Phone,
-  Store,
 } from "lucide-react";
 import {
   StorefrontProvider,
@@ -21,36 +17,8 @@ import {
 } from "@/components/storefront/StorefrontContext";
 import { AnnouncementBar } from "@/components/storefront/AnnouncementBar";
 import { Header } from "@/components/storefront/Header";
-import { HeroCarousel } from "@/components/storefront/HeroCarousel";
 import { StorefrontFooter } from "@/components/storefront/StorefrontFooter";
-import {
-  AdminEditableCategory,
-  AdminModeFloatingToggle,
-} from "@/components/admin/InlineAdmin";
-import { sanitizeSafeHref, sanitizeSafeMediaUrl } from "@/lib/url-safety";
-import { FadeIn, StaggerGrid, StaggerItem } from "@/components/ui/motion-primitives";
-
-const HIGHLIGHTS = [
-  {
-    title: "Handpicked Fabrics",
-    desc: "Every suit and saree is sourced directly from trusted weavers so you can feel the authentic texture and drape in person at our boutique.",
-  },
-  {
-    title: "In-Store Boutique Styling",
-    desc: "Visit our flagship showroom for personalised shade matching, saree draping trials, and one-on-one bridal trousseau guidance.",
-  },
-  {
-    title: "Custom Tailoring",
-    desc: "Precision in-house stitching, blouse tailoring, and fit refinements tailored directly from your boutique measurements.",
-  },
-];
-
-const CATEGORY_TINTS = [
-  "bg-[#F7E8E4]",
-  "bg-[#E6EFEA]",
-  "bg-[#F3EAF4]",
-  "bg-[#FBF1DC]",
-];
+import { FadeIn } from "@/components/ui/motion-primitives";
 
 function MaintenanceGate() {
   const { data, isAdmin, setMaintenanceBypass } = useStorefront();
@@ -87,7 +55,7 @@ function MaintenanceGate() {
             )}`}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex items-center gap-2 rounded-full bg-[#8B2020] px-6 py-3 text-xs font-bold text-white hover:bg-[#721919] transition"
+            className="inline-flex min-h-[44px] items-center gap-2 rounded-full bg-[#8B2020] px-6 py-3 text-xs font-bold text-white hover:bg-[#721919] transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8B2020] focus-visible:ring-offset-2"
           >
             <MessageCircle className="size-4" />
             <span>Message on WhatsApp</span>
@@ -97,7 +65,7 @@ function MaintenanceGate() {
             <button
               type="button"
               onClick={() => setMaintenanceBypass(true)}
-              className="inline-flex items-center gap-2 rounded-full border border-[#EAE4DC] bg-[#FAF8F5] px-5 py-3 text-xs font-bold text-[#2C1E24] hover:bg-[#EFEAE3] cursor-pointer"
+              className="inline-flex min-h-[44px] items-center gap-2 rounded-full border border-[#EAE4DC] bg-[#FAF8F5] px-5 py-3 text-xs font-bold text-[#2C1E24] hover:bg-[#EFEAE3] transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8B2020] focus-visible:ring-offset-2"
             >
               <Eye className="size-4" />
               <span>Admin Preview Page</span>
@@ -106,7 +74,7 @@ function MaintenanceGate() {
 
           <Link
             href="/admin"
-            className="inline-flex items-center gap-2 rounded-full border border-[#EAE4DC] bg-white px-5 py-3 text-xs font-bold text-[#2C1E24] hover:bg-[#FAF8F5]"
+            className="inline-flex min-h-[44px] items-center gap-2 rounded-full border border-[#EAE4DC] bg-white px-5 py-3 text-xs font-bold text-[#2C1E24] hover:bg-[#FAF8F5] transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8B2020] focus-visible:ring-offset-2"
           >
             <span>Open Admin Portal</span>
           </Link>
@@ -124,71 +92,9 @@ function StorefrontContent() {
     maintenanceBypass,
     setMaintenanceBypass,
     refreshStore,
-    notifySync,
-    notifyStore,
   } = useStorefront();
 
-  // Boutique Visit & Inquiry Form State
-  const [qName, setQName] = useState("");
-  const [qPhone, setQPhone] = useState("");
-  const [qEmail, setQEmail] = useState("");
-  const [qSubject, setQSubject] = useState("Boutique Visit & Styling Consultation");
-  const [qMessage, setQMessage] = useState("");
-  const [qSubmitting, setQSubmitting] = useState(false);
-  const [qTicket, setQTicket] = useState<string | null>(null);
-
   const settings = data?.settings;
-  const categories = useMemo(() => data?.categories ?? [], [data?.categories]);
-
-  const waDigits = (
-    data?.marketing.whatsappNumber ||
-    settings?.whatsappNumber ||
-    "919876543210"
-  ).replace(/\D/g, "");
-  const waUrl = `https://wa.me/${waDigits || "919876543210"}?text=${encodeURIComponent(
-    "Hi Teena Collection! I would like to inquire about visiting your physical boutique.",
-  )}`;
-
-  const handleInquirySubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!qName.trim() || (!qPhone.trim() && !qEmail.trim()) || !qMessage.trim()) {
-      notifyStore("error", "Please enter your name, phone or email, and message.");
-      return;
-    }
-    setQSubmitting(true);
-    try {
-      const res = await fetch("/api/store/queries", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          name: qName.trim(),
-          phone: qPhone.trim(),
-          email: qEmail.trim(),
-          subject: qSubject.trim() || "Boutique Visit Inquiry",
-          message: qMessage.trim(),
-        }),
-      });
-      const json = (await res.json()) as {
-        ok: boolean;
-        data?: { query: { ticketId: string } };
-        error?: string;
-      };
-      if (!res.ok || !json.ok || !json.data?.query) {
-        throw new Error(json.error || "Unable to send inquiry");
-      }
-      setQTicket(json.data.query.ticketId);
-      setQName("");
-      setQPhone("");
-      setQEmail("");
-      setQMessage("");
-      notifySync("query-created");
-      notifyStore("success", `Inquiry ${json.data.query.ticketId} received!`);
-    } catch (err) {
-      notifyStore("error", (err as Error).message);
-    } finally {
-      setQSubmitting(false);
-    }
-  };
 
   if (loading && !data) {
     return (
@@ -217,7 +123,7 @@ function StorefrontContent() {
             <button
               type="button"
               onClick={() => void refreshStore()}
-              className="rounded-full bg-[#8B2020] px-6 py-2.5 text-xs font-bold text-white cursor-pointer"
+              className="inline-flex min-h-[44px] items-center justify-center rounded-full bg-[#8B2020] px-6 py-2.5 text-xs font-bold text-white hover:bg-[#721919] transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8B2020] focus-visible:ring-offset-2"
             >
               Try Again
             </button>
@@ -240,7 +146,7 @@ function StorefrontContent() {
           <button
             type="button"
             onClick={() => setMaintenanceBypass(false)}
-            className="underline cursor-pointer"
+            className="underline rounded px-1.5 py-0.5 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-900"
           >
             View Visitor Gate
           </button>
@@ -252,17 +158,23 @@ function StorefrontContent() {
           <MaintenanceGate />
         </main>
       ) : (
-        <main className="flex-1 flex items-center justify-center px-4 py-12 sm:py-20">
-          <FadeIn className="max-w-4xl w-full rounded-2xl border border-[#E6DDD3] bg-white overflow-hidden shadow-[0_24px_60px_-24px_rgba(30,20,24,0.14)] grid md:grid-cols-2">
-            <div className="relative aspect-[4/5] md:aspect-auto bg-[#F7EFEA] overflow-hidden">
-              <img
+        <main className="flex-1 flex items-center justify-center px-4 py-10 sm:py-20">
+          <FadeIn
+            id="visit"
+            className="scroll-mt-24 max-w-4xl w-full rounded-2xl border border-[#E6DDD3] bg-white overflow-hidden shadow-[0_24px_60px_-24px_rgba(30,20,24,0.14)] grid md:grid-cols-2"
+          >
+            <div className="relative aspect-[4/5] md:aspect-auto md:min-h-[380px] bg-[#F7EFEA] overflow-hidden">
+              <Image
                 src="/boutique-hero.jpg"
                 alt="Teena Collection — Designer Suits, Sarees & Lehengas"
-                className="size-full object-cover"
+                fill
+                sizes="(max-width: 768px) 100vw, 448px"
+                priority
+                className="object-cover"
               />
             </div>
 
-            <div className="p-8 sm:p-12 flex flex-col justify-center text-center md:text-left space-y-7">
+            <div className="p-7 sm:p-12 flex flex-col justify-center text-center md:text-left space-y-7">
               <div className="space-y-2.5">
                 <p className="text-[11px] font-semibold uppercase tracking-[0.26em] text-[#8B2020]">
                   Flagship Boutique · Kota
@@ -274,12 +186,12 @@ function StorefrontContent() {
 
               <div className="h-px w-16 mx-auto md:mx-0 bg-[#D4B475]/60" />
 
-              <div className="space-y-4 text-sm text-[#4A373E]">
+              <div className="space-y-2 text-sm text-[#4A373E]">
                 <a
                   href="https://www.google.com/maps/place/teena+collection/data=!4m2!3m1!1s0x396f855242e1a0f9:0xab9b993982f3888f?sa=X&ved=1t:242&ictx=111"
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="flex items-start justify-center md:justify-start gap-2.5 hover:text-[#8B2020] transition-colors"
+                  className="inline-flex min-h-[44px] items-start justify-center md:justify-start gap-2.5 py-2 rounded-lg hover:text-[#8B2020] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8B2020] focus-visible:ring-offset-2"
                 >
                   <MapPin className="size-4 text-[#8B2020] shrink-0 mt-0.5" />
                   <span>
@@ -287,25 +199,25 @@ function StorefrontContent() {
                   </span>
                 </a>
 
-                <div className="flex items-center justify-center md:justify-start gap-2.5">
-                  <Phone className="size-4 text-[#8B2020] shrink-0" />
+                <div className="flex items-center justify-center md:justify-start">
                   <a
                     href={`tel:${(settings?.whatsappNumber || "+919876543210").replace(/\s+/g, "")}`}
-                    className="hover:text-[#8B2020] transition-colors font-medium"
+                    className="inline-flex min-h-[44px] items-center gap-2.5 py-1.5 rounded-lg hover:text-[#8B2020] transition-colors font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8B2020] focus-visible:ring-offset-2"
                   >
-                    {settings?.whatsappNumber || "+91 98765 43210"}
+                    <Phone className="size-4 text-[#8B2020] shrink-0" />
+                    <span>{settings?.whatsappNumber || "+91 98765 43210"}</span>
                   </a>
                 </div>
 
-                <div className="flex items-center justify-center md:justify-start gap-2.5">
-                  <AtSign className="size-4 text-[#8B2020] shrink-0" />
+                <div className="flex items-center justify-center md:justify-start">
                   <a
                     href="https://www.instagram.com/teena_collection_kota/?hl=en"
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="hover:text-[#8B2020] transition-colors font-medium"
+                    className="inline-flex min-h-[44px] items-center gap-2.5 py-1.5 rounded-lg hover:text-[#8B2020] transition-colors font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8B2020] focus-visible:ring-offset-2"
                   >
-                    @teena_collection_kota
+                    <AtSign className="size-4 text-[#8B2020] shrink-0" />
+                    <span>@teena_collection_kota</span>
                   </a>
                 </div>
               </div>
@@ -314,9 +226,7 @@ function StorefrontContent() {
         </main>
       )}
 
-
       <StorefrontFooter />
-      <AdminModeFloatingToggle />
     </div>
   );
 }

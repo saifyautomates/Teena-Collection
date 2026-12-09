@@ -6,7 +6,7 @@ import {
   sanitizeMarketingForShopOnly,
   sanitizeSettingsForShopOnly,
 } from "@/lib/shop-copy";
-import type { PublicStoreSettings, StoreBootstrapPayload } from "@/lib/types";
+import type { PublicStoreSettings, StoreBootstrapPayload, StoreSettings } from "@/lib/types";
 
 export async function GET() {
   try {
@@ -35,10 +35,12 @@ export async function GET() {
     const {
       razorpayKeySecret: _secret,
       razorpayWebhookSecret: _whSecret,
+      admin_notification_delete_pin: _pin,
       ...restSettings
-    } = db.settings;
+    } = db.settings as StoreSettings & { admin_notification_delete_pin?: unknown };
     void _secret;
     void _whSecret;
+    void _pin;
 
     const publicSettings: PublicStoreSettings = sanitizeSettingsForShopOnly({
       ...restSettings,

@@ -117,6 +117,29 @@ function createEmptyTab(index: number, initialVoucherCode?: string): POSCartTab 
   };
 }
 
+function resetTabForNewSale(tab: POSCartTab): POSCartTab {
+  return {
+    ...tab,
+    items: [],
+    discountType: "none",
+    discountValue: 0,
+    finalPaidOverride: "",
+    appliedCoupon: null,
+    customerId: undefined,
+    customerName: "Walk-in Customer",
+    customerPhone: "",
+    creditVoucherCode: "",
+    creditDismissed: false,
+    splitCash: "",
+    splitUpi: "",
+    splitCard: "",
+    cashTendered: "",
+    step: "cart",
+    idempotencyKey: makeIdempotencyKey(),
+    completedSale: null,
+  };
+}
+
 function phoneDigitsOnly(v: string): string {
   const d = String(v || "").replace(/\D/g, "");
   return d.length >= 10 ? d.slice(-10) : d;
@@ -280,26 +303,28 @@ export function POSTab({
       (v) => v.code.toUpperCase() === code && v.status === "active" && v.remainingBalance > 0,
     );
     queueMicrotask(() => {
-      setTabs((prev) =>
-        prev.map((t, idx) =>
-          (t.id === resolvedActiveTabId || idx === 0)
-            ? {
-                ...t,
-                creditVoucherCode: code,
-                creditDismissed: false,
-                customerId: matchedVoucher?.customerId || t.customerId,
-                customerName:
-                  matchedVoucher?.customerName && t.customerName === "Walk-in Customer"
-                    ? matchedVoucher.customerName
-                    : t.customerName,
-                customerPhone:
-                  matchedVoucher?.customerPhone && !t.customerPhone
-                    ? matchedVoucher.customerPhone
-                    : t.customerPhone,
-              }
-            : t,
-        ),
-      );
+      setTabs((prev) => {
+        const hasActiveMatch = prev.some((t) => t.id === resolvedActiveTabId);
+        const targetTabId = hasActiveMatch ? resolvedActiveTabId : prev[0]?.id;
+        return prev.map((t) => {
+          if (t.id !== targetTabId) return t;
+          const baseTab = t.step === "success" ? resetTabForNewSale(t) : t;
+          return {
+            ...baseTab,
+            creditVoucherCode: code,
+            creditDismissed: false,
+            customerId: matchedVoucher?.customerId || baseTab.customerId,
+            customerName:
+              matchedVoucher?.customerName && baseTab.customerName === "Walk-in Customer"
+                ? matchedVoucher.customerName
+                : baseTab.customerName,
+            customerPhone:
+              matchedVoucher?.customerPhone && !baseTab.customerPhone
+                ? matchedVoucher.customerPhone
+                : baseTab.customerPhone,
+          };
+        });
+      });
       toast.success(`Exchange voucher ${code} ready in POS`);
       onConsumeIncomingVoucher?.();
     });
@@ -338,7 +363,7 @@ export function POSTab({
   const [newCustName, setNewCustName] = useState("");
   const [newCustPhone, setNewCustPhone] = useState("");
   const [newCustEmail, setNewCustEmail] = useState("");
-  const [newCustCity, setNewCustCity] = useState("Jaipur");
+  const [newCustCity, setNewCustCity] = useState("Kota");
   const [creatingCustomer, setCreatingCustomer] = useState(false);
 
   // Custom item modal form
@@ -492,7 +517,8 @@ export function POSTab({
         return;
       }
 
-      const existingQty = activeTab.items
+      const baseItems = activeTab.step === "success" ? [] : activeTab.items;
+      const existingQty = baseItems
         .filter(
           (i) =>
             !i.isCustom &&
@@ -510,14 +536,19 @@ export function POSTab({
       const sku = targetVariant?.sku || product.sku;
       const barcode = targetVariant?.barcode || product.barcode;
 
+      if (activeTab.step === "success") {
+        setEditingLineIdx(null);
+      }
+
       updateActiveTab((tab) => {
-        const idx = tab.items.findIndex(
+        const baseTab = tab.step === "success" ? resetTabForNewSale(tab) : tab;
+        const idx = baseTab.items.findIndex(
           (i) =>
             !i.isCustom &&
             i.productId === product.id &&
             (i.variantId || "") === (targetVariant?.id || ""),
         );
-        const nextItems = [...tab.items];
+        const nextItems = [...baseTab.items];
         if (idx >= 0) {
           nextItems[idx] = {
             ...nextItems[idx],
@@ -542,8 +573,8 @@ export function POSTab({
           });
         }
         return {
-          ...tab,
-          step: tab.step === "success" ? "cart" : tab.step,
+          ...baseTab,
+          step: "cart",
           idempotencyKey: makeIdempotencyKey(),
           items: nextItems,
         };
@@ -553,7 +584,7 @@ export function POSTab({
         `Added ${product.name}${targetVariant ? ` (${targetVariant.size}/${targetVariant.color})` : ""}`,
       );
     },
-    [activeTab.items, selectedVariantByProduct, toast, updateActiveTab],
+    [activeTab.items, activeTab.step, selectedVariantByProduct, toast, updateActiveTab],
   );
 
   const handleBarcodeLookup = useCallback(
@@ -578,6 +609,18 @@ export function POSTab({
       toast.error(`No active product found for barcode/SKU "${rawCode}".`);
     },
     [products, addCatalogItemToCart, toast],
+  );
+
+  const handleCloseCamera = useCallback(() => {
+    setCameraOpen(false);
+  }, []);
+
+  const handleCameraScan = useCallback(
+    (code: string) => {
+      handleBarcodeLookup(code);
+      setCameraOpen(false);
+    },
+    [handleBarcodeLookup],
   );
 
   const handleUpdateQty = (idx: number, delta: number) => {
@@ -637,12 +680,19 @@ export function POSTab({
       hsnCode: customHsn.trim() || "6204",
     };
 
-    updateActiveTab((tab) => ({
-      ...tab,
-      step: tab.step === "success" ? "cart" : tab.step,
-      items: [...tab.items, customItem],
-      idempotencyKey: makeIdempotencyKey(),
-    }));
+    if (activeTab.step === "success") {
+      setEditingLineIdx(null);
+    }
+
+    updateActiveTab((tab) => {
+      const baseTab = tab.step === "success" ? resetTabForNewSale(tab) : tab;
+      return {
+        ...baseTab,
+        step: "cart",
+        items: [...baseTab.items, customItem],
+        idempotencyKey: makeIdempotencyKey(),
+      };
+    });
 
     setCustomName("");
     setCustomPrice("");
@@ -721,8 +771,8 @@ export function POSTab({
   };
 
   const handleHoldCurrentCart = async () => {
-    if (activeTab.items.length === 0) {
-      toast.warning("Add items to the cart before holding.");
+    if (activeTab.step === "success" || activeTab.items.length === 0) {
+      toast.warning("Add items to an active cart before holding.");
       return;
     }
     setHoldingCart(true);
@@ -801,7 +851,7 @@ export function POSTab({
             name: newCustName.trim(),
             phone: newCustPhone.trim(),
             email: newCustEmail.trim(),
-            city: newCustCity.trim() || "Jaipur",
+            city: newCustCity.trim() || "Kota",
             channel: "POS",
           }),
         },
@@ -904,6 +954,7 @@ export function POSTab({
   };
 
   const handleStartNewSale = () => {
+    setEditingLineIdx(null);
     updateActiveTab((tab) => ({
       ...createEmptyTab(1),
       id: tab.id,
@@ -960,20 +1011,23 @@ export function POSTab({
     <div className="flex flex-col gap-4">
       {/* Multi-Cart Tabs Bar */}
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-border bg-card p-2.5 shadow-[var(--shadow-card)]">
-        <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+        <div className="flex w-full sm:w-auto items-center gap-1.5 min-w-0 overflow-x-auto scrollbar-none pb-0.5 sm:pb-0 sm:flex-wrap">
           {tabs.map((tab) => {
             const isActive = tab.id === activeTab.id;
             const count = tab.items.reduce((s, i) => s + i.quantity, 0);
             return (
               <div
                 key={tab.id}
-                onClick={() => setActiveTabId(tab.id)}
+                onClick={() => {
+                  setEditingLineIdx(null);
+                  setActiveTabId(tab.id);
+                }}
                 onDoubleClick={() => {
                   setEditingTabId(tab.id);
                   setEditingTabName(tab.name);
                 }}
                 title="Double-click to rename counter tab"
-                className={`group flex items-center gap-2 rounded-xl border px-3 py-1.5 text-xs font-bold transition cursor-pointer ${
+                className={`group shrink-0 flex items-center gap-2 rounded-xl border px-3 py-1.5 text-xs font-bold transition cursor-pointer ${
                   isActive
                     ? "border-primary bg-primary text-primary-foreground shadow-xs"
                     : "border-[var(--border-strong)]/70 bg-[var(--surface-subtle)] text-foreground hover:bg-[var(--surface-hover)]"
@@ -1055,7 +1109,7 @@ export function POSTab({
           <button
             type="button"
             onClick={() => void handleHoldCurrentCart()}
-            disabled={activeTab.items.length === 0 || holdingCart}
+            disabled={activeTab.items.length === 0 || activeTab.step === "success" || holdingCart}
             className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-strong)] bg-[var(--surface-subtle)] px-3 py-1.5 text-xs font-bold text-foreground hover:bg-[var(--surface-hover)] disabled:opacity-45 transition cursor-pointer"
           >
             <PauseCircle className="size-3.5 text-amber-600 dark:text-amber-400" />
@@ -2126,11 +2180,8 @@ export function POSTab({
       {/* Camera Scanner Modal */}
       <POSCameraScanner
         open={cameraOpen}
-        onClose={() => setCameraOpen(false)}
-        onScan={(code) => {
-          handleBarcodeLookup(code);
-          setCameraOpen(false);
-        }}
+        onClose={handleCloseCamera}
+        onScan={handleCameraScan}
       />
 
       {/* Quick Custom Item Modal */}
@@ -2279,41 +2330,47 @@ export function POSTab({
           </div>
 
           <div className="max-h-48 overflow-y-auto admin-scrollbar divide-y divide-border/70 rounded-xl border border-border bg-card">
-            {filteredCustomers.map((c) => {
-              const selected = activeTab.customerId === c.id;
-              return (
-                <button
-                  key={c.id}
-                  type="button"
-                  onClick={() => {
-                    updateActiveTab((t) => ({
-                      ...t,
-                      customerId: c.id,
-                      customerName: c.name,
-                      customerPhone: c.phone,
-                      creditDismissed: false,
-                    }));
-                    setCustomerModalOpen(false);
-                  }}
-                  className={`flex w-full items-center justify-between px-3 py-2.5 text-left hover:bg-[var(--surface-hover)] transition cursor-pointer ${
-                    selected ? "bg-primary/[0.06]" : ""
-                  }`}
-                >
-                  <div>
-                    <p className="font-bold text-foreground">{c.name}</p>
-                    <p className="font-mono text-[11px] text-muted-foreground">
-                      {c.phone} · {c.city}
-                    </p>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <span className="text-[11px] font-bold text-primary tabular-nums">
-                      {formatINR(c.totalSpent)}
-                    </span>
-                    {selected && <Check className="size-4 text-primary" />}
-                  </div>
-                </button>
-              );
-            })}
+            {filteredCustomers.length === 0 ? (
+              <div className="py-8 text-center text-xs text-muted-foreground">
+                No matching customers found. Create a new customer below.
+              </div>
+            ) : (
+              filteredCustomers.map((c) => {
+                const selected = activeTab.customerId === c.id;
+                return (
+                  <button
+                    key={c.id}
+                    type="button"
+                    onClick={() => {
+                      updateActiveTab((t) => ({
+                        ...t,
+                        customerId: c.id,
+                        customerName: c.name,
+                        customerPhone: c.phone,
+                        creditDismissed: false,
+                      }));
+                      setCustomerModalOpen(false);
+                    }}
+                    className={`flex w-full items-center justify-between px-3 py-2.5 text-left hover:bg-[var(--surface-hover)] transition cursor-pointer ${
+                      selected ? "bg-primary/[0.06]" : ""
+                    }`}
+                  >
+                    <div>
+                      <p className="font-bold text-foreground">{c.name}</p>
+                      <p className="font-mono text-[11px] text-muted-foreground">
+                        {c.phone} · {c.city}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <span className="text-[11px] font-bold text-primary tabular-nums">
+                        {formatINR(c.totalSpent)}
+                      </span>
+                      {selected && <Check className="size-4 text-primary" />}
+                    </div>
+                  </button>
+                );
+              })
+            )}
           </div>
 
           <form

@@ -721,8 +721,11 @@ export function isMaskedSecretSentinel(value: unknown): boolean {
 }
 
 export function sanitizeSettingsForClient(settings: StoreSettings): StoreSettings {
+  const { admin_notification_delete_pin: _pin, ...rest } =
+    settings as StoreSettings & { admin_notification_delete_pin?: unknown };
+  void _pin;
   return {
-    ...settings,
+    ...rest,
     razorpayKeySecret: maskSecretValue(settings.razorpayKeySecret),
     razorpayWebhookSecret: maskSecretValue(settings.razorpayWebhookSecret),
   };
@@ -788,6 +791,9 @@ export async function requireAdminAuth(req: Request): Promise<AdminAuthResult> {
   const db = await readDb();
   if (!sessionId || sessionId === LEGACY_DEMO_SESSION_ID) {
     const defaultAdmin =
+      db.admins.find(
+        (a) => a.id === "adm-jack" && a.status === "active" && a.role === "super_admin",
+      ) ??
       db.admins.find((a) => a.status === "active" && a.role === "super_admin") ??
       db.admins.find((a) => a.status === "active") ??
       db.admins[0];
@@ -889,7 +895,10 @@ export async function requireSuperAdmin(req: Request): Promise<AdminAuthResult> 
   return auth;
 }
 
-export async function establishDemoSession(req: Request): Promise<{
+export async function establishDemoSession(
+  req: Request,
+  options: { ignoreLoggedOutCookie?: boolean } = {},
+): Promise<{
   authenticated: boolean;
   disabled?: boolean;
   loggedOut?: boolean;
@@ -901,7 +910,7 @@ export async function establishDemoSession(req: Request): Promise<{
     return { authenticated: false, disabled: true };
   }
 
-  if (isLoggedOutCookieSet(req)) {
+  if (!options.ignoreLoggedOutCookie && isLoggedOutCookieSet(req)) {
     return { authenticated: false, loggedOut: true };
   }
 
@@ -940,7 +949,10 @@ export async function establishDemoSession(req: Request): Promise<{
     }
 
     const defaultAdmin =
-      db.admins.find((a) => a.role === "super_admin" && a.status === "active") ||
+      db.admins.find(
+        (a) => a.id === "adm-jack" && a.role === "super_admin" && a.status === "active",
+      ) ??
+      db.admins.find((a) => a.role === "super_admin" && a.status === "active") ??
       db.admins.find((a) => a.status === "active");
 
     if (!defaultAdmin) {

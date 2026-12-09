@@ -35,6 +35,9 @@ export function POSCameraScanner({ open, onClose, onScan }: POSCameraScannerProp
   const streamRef = useRef<MediaStream | null>(null);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const lastScanRef = useRef<{ code: string; at: number }>({ code: "", at: 0 });
+  const onScanRef = useRef(onScan);
+  const cameraSessionIdRef = useRef(0);
+  const mountedRef = useRef(true);
 
   const [manualCode, setManualCode] = useState("");
   const [statusMessage, setStatusMessage] = useState<string>("Initializing camera…");
@@ -42,7 +45,19 @@ export function POSCameraScanner({ open, onClose, onScan }: POSCameraScannerProp
   const [lastDetected, setLastDetected] = useState<string | null>(null);
   const [cameraReady, setCameraReady] = useState(false);
 
+  useEffect(() => {
+    onScanRef.current = onScan;
+  }, [onScan]);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
   const stopMediaTracks = useCallback(() => {
+    cameraSessionIdRef.current += 1;
     if (timerRef.current) {
       clearInterval(timerRef.current);
       timerRef.current = null;
@@ -67,24 +82,23 @@ export function POSCameraScanner({ open, onClose, onScan }: POSCameraScannerProp
     setCameraReady(false);
   }, [stopMediaTracks]);
 
-  const emitScan = useCallback(
-    (rawCode: string) => {
-      const clean = String(rawCode || "").trim();
-      if (!clean) return;
-      const now = Date.now();
-      if (lastScanRef.current.code === clean && now - lastScanRef.current.at < 1500) {
-        return;
-      }
-      lastScanRef.current = { code: clean, at: now };
-      setLastDetected(clean);
-      onScan(clean);
-    },
-    [onScan],
-  );
+  const emitScan = useCallback((rawCode: string) => {
+    const clean = String(rawCode || "").trim();
+    if (!clean) return;
+    const now = Date.now();
+    if (lastScanRef.current.code === clean && now - lastScanRef.current.at < 1500) {
+      return;
+    }
+    lastScanRef.current = { code: clean, at: now };
+    setLastDetected(clean);
+    onScanRef.current(clean);
+  }, []);
 
   const startCamera = useCallback(async () => {
     stopCamera();
+    const sessionId = ++cameraSessionIdRef.current;
     setErrorMessage(null);
+    setLastDetected(null);
     setStatusMessage("Requesting camera access…");
 
     if (typeof navigator === "undefined" || !navigator.mediaDevices?.getUserMedia) {
@@ -97,11 +111,28 @@ export function POSCameraScanner({ open, onClose, onScan }: POSCameraScannerProp
         audio: false,
         video: { facingMode: { ideal: "environment" } },
       });
+
+      if (!mountedRef.current || cameraSessionIdRef.current !== sessionId) {
+        for (const track of stream.getTracks()) {
+          try {
+            track.stop();
+          } catch {
+            // ignore
+          }
+        }
+        return;
+      }
+
       streamRef.current = stream;
 
       if (videoRef.current) {
         videoRef.current.srcObject = stream;
         await videoRef.current.play().catch(() => undefined);
+      }
+
+      if (!mountedRef.current || cameraSessionIdRef.current !== sessionId) {
+        stopMediaTracks();
+        return;
       }
 
       setCameraReady(true);
@@ -123,9 +154,19 @@ export function POSCameraScanner({ open, onClose, onScan }: POSCameraScannerProp
       setStatusMessage("Point camera at garment barcode tag…");
 
       timerRef.current = setInterval(async () => {
-        if (!videoRef.current || videoRef.current.readyState < 2) return;
+        if (
+          !mountedRef.current ||
+          cameraSessionIdRef.current !== sessionId ||
+          !videoRef.current ||
+          videoRef.current.readyState < 2
+        ) {
+          return;
+        }
         try {
           const hits = await detector.detect(videoRef.current);
+          if (!mountedRef.current || cameraSessionIdRef.current !== sessionId) {
+            return;
+          }
           const first = hits.find((h) => Boolean(h.rawValue?.trim()));
           if (first?.rawValue) {
             emitScan(first.rawValue);
@@ -135,23 +176,30 @@ export function POSCameraScanner({ open, onClose, onScan }: POSCameraScannerProp
         }
       }, 350);
     } catch (err) {
+      if (!mountedRef.current || cameraSessionIdRef.current !== sessionId) {
+        return;
+      }
       const msg =
         err instanceof Error && err.name === "NotAllowedError"
           ? "Camera permission denied. Allow camera access or enter a barcode manually below."
           : "No active camera detected. Enter or test a barcode manually below.";
       setErrorMessage(msg);
     }
-  }, [emitScan, stopCamera]);
+  }, [emitScan, stopCamera, stopMediaTracks]);
 
   useEffect(() => {
     if (!open) {
       stopMediaTracks();
       return;
     }
+    let cancelled = false;
     const t = setTimeout(() => {
-      void startCamera();
+      if (!cancelled) {
+        void startCamera();
+      }
     }, 20);
     return () => {
+      cancelled = true;
       clearTimeout(t);
       stopMediaTracks();
     };
@@ -248,6 +296,7 @@ export function POSCameraScanner({ open, onClose, onScan }: POSCameraScannerProp
             <Scan className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-primary" />
             <input
               type="text"
+              aria-label="Enter barcode or SKU manually"
               value={manualCode}
               onChange={(e) => setManualCode(e.target.value)}
               placeholder="Enter barcode or SKU manually (e.g. 8904100101011)…"

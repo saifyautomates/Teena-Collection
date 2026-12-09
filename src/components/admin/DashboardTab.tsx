@@ -464,7 +464,7 @@ export function DashboardTab({
             </span>
           </div>
           <p className="text-xs text-muted-foreground mt-0.5">
-            Reconciled boutique revenue, COGS, store credits, stock &amp; traffic across Online and POS.
+            Reconciled boutique revenue, COGS, store credits, and inventory across POS &amp; historical records.
           </p>
         </div>
 
@@ -1124,10 +1124,27 @@ export function DashboardTab({
               <button
                 type="button"
                 onClick={() => setSalesChannelFilter("pos")}
-                className="px-2.5 py-1 rounded-lg transition cursor-pointer bg-card text-foreground shadow-xs border border-border/60"
+                className={`px-2.5 py-1 rounded-lg transition cursor-pointer ${
+                  salesChannelFilter === "pos"
+                    ? "bg-card text-foreground shadow-xs border border-border/60"
+                    : "text-muted-foreground hover:text-foreground"
+                }`}
               >
                 POS ({validPosCount})
               </button>
+              {orders.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setSalesChannelFilter("all")}
+                  className={`px-2.5 py-1 rounded-lg transition cursor-pointer ${
+                    salesChannelFilter === "all"
+                      ? "bg-card text-foreground shadow-xs border border-border/60"
+                      : "text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  All ({validPosCount + orders.length})
+                </button>
+              )}
             </div>
 
             <button

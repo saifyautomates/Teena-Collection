@@ -9,7 +9,6 @@ import {
   generateId,
   getAdminDisplayIdentifier,
   getRequestCookieOptions,
-  isHttpsRequest,
   isSessionExpired,
   jsonError,
   sanitizeAdminForClient,

@@ -72,18 +72,28 @@ export function StorefrontFooter() {
             <div className="space-y-1.5 text-xs">
               <p className="flex items-start gap-2">
                 <MapPin className="size-3.5 text-[#8B2020] shrink-0 mt-0.5" />
-                <span>{settings?.storeAddress || "Main Market Road, Near City Center"}</span>
+                <span>{settings?.storeAddress || "Teena Collection, Kota, Rajasthan"}</span>
               </p>
               <p className="text-[#6E565F]">
                 {settings?.storeHours || "Open Daily: 10:30 AM – 8:30 PM"}
               </p>
               <p className="flex items-center gap-2">
                 <Phone className="size-3.5 text-[#8B2020] shrink-0" />
-                <span>{settings?.contactPhone || "+91 98765 43210"}</span>
+                <a
+                  href={`tel:${(settings?.contactPhone || "+919876543210").replace(/\s+/g, "")}`}
+                  className="hover:text-[#8B2020] transition-colors rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8B2020] focus-visible:ring-offset-2"
+                >
+                  {settings?.contactPhone || "+91 98765 43210"}
+                </a>
               </p>
               <p className="flex items-center gap-2">
                 <Mail className="size-3.5 text-[#8B2020] shrink-0" />
-                <span>{settings?.contactEmail || "hello@teenacollection.com"}</span>
+                <a
+                  href={`mailto:${settings?.contactEmail || "hello@teenacollection.com"}`}
+                  className="hover:text-[#8B2020] transition-colors rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8B2020] focus-visible:ring-offset-2"
+                >
+                  {settings?.contactEmail || "hello@teenacollection.com"}
+                </a>
               </p>
             </div>
           </div>
@@ -93,12 +103,12 @@ export function StorefrontFooter() {
             <p className="text-xs font-bold uppercase tracking-widest text-[#2C1E24]">
               Boutique Policies
             </p>
-            <ul className="space-y-1.5 text-xs">
+            <ul className="space-y-1 text-xs">
               {POLICY_LINKS.map((p) => (
                 <li key={p.slug}>
                   <Link
                     href={`/policies/${p.slug}`}
-                    className="hover:text-[#8B2020] transition-colors"
+                    className="inline-flex min-h-[36px] sm:min-h-0 items-center py-0.5 hover:text-[#8B2020] transition-colors rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8B2020] focus-visible:ring-offset-2"
                   >
                     {p.label}
                   </Link>
@@ -112,12 +122,12 @@ export function StorefrontFooter() {
             <p className="text-xs font-bold uppercase tracking-widest text-[#2C1E24]">
               Concierge &amp; Social
             </p>
-            <div className="flex flex-col gap-2 text-xs">
+            <div className="flex flex-col gap-1.5 text-xs">
               <a
                 href={waUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-2 font-semibold text-[#8B2020] hover:underline"
+                className="inline-flex min-h-[36px] sm:min-h-0 items-center gap-2 py-0.5 font-semibold text-[#8B2020] hover:underline rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8B2020] focus-visible:ring-offset-2"
               >
                 <MessageCircle className="size-3.5" />
                 <span>WhatsApp Boutique Inquiry</span>
@@ -127,7 +137,7 @@ export function StorefrontFooter() {
                   href={instagramUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1.5 hover:text-[#8B2020]"
+                  className="inline-flex min-h-[36px] sm:min-h-0 items-center gap-1.5 py-0.5 hover:text-[#8B2020] rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8B2020] focus-visible:ring-offset-2"
                 >
                   <span>Instagram</span>
                   <ExternalLink className="size-3" />
@@ -138,7 +148,7 @@ export function StorefrontFooter() {
                   href={facebookUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1.5 hover:text-[#8B2020]"
+                  className="inline-flex min-h-[36px] sm:min-h-0 items-center gap-1.5 py-0.5 hover:text-[#8B2020] rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8B2020] focus-visible:ring-offset-2"
                 >
                   <span>Facebook</span>
                   <ExternalLink className="size-3" />
@@ -149,7 +159,7 @@ export function StorefrontFooter() {
                   href={mapsUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1.5 hover:text-[#8B2020]"
+                  className="inline-flex min-h-[36px] sm:min-h-0 items-center gap-1.5 py-0.5 hover:text-[#8B2020] rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8B2020] focus-visible:ring-offset-2"
                 >
                   <span>Directions on Google Maps</span>
                   <ExternalLink className="size-3" />
@@ -162,13 +172,16 @@ export function StorefrontFooter() {
         <div className="pt-6 border-t border-[#EADFD8] flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-[#6D5660]">
           <p>© 2026 {brandName}. Physical Boutique Exclusively.</p>
           <div className="flex items-center gap-4">
-            <Link href="/#collections" className="hover:text-[#8B2020]">
-              Collections
-            </Link>
-            <Link href="/#visit" className="hover:text-[#8B2020]">
+            <Link
+              href="/#visit"
+              className="inline-flex min-h-[44px] sm:min-h-0 items-center px-1 hover:text-[#8B2020] rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8B2020] focus-visible:ring-offset-2"
+            >
               Visit Boutique
             </Link>
-            <Link href="/admin" className="hover:text-[#8B2020] font-semibold">
+            <Link
+              href="/admin"
+              className="inline-flex min-h-[44px] sm:min-h-0 items-center px-1 hover:text-[#8B2020] font-semibold rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8B2020] focus-visible:ring-offset-2"
+            >
               Admin Portal
             </Link>
           </div>

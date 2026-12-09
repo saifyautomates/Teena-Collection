@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import dynamic from "next/dynamic";
 import { Printer, Receipt, RotateCcw, Scan, Users } from "lucide-react";
 import { POSTab } from "@/components/admin/POSTab";
@@ -53,6 +53,7 @@ export interface BillingCenterTabProps {
   initialSubtab?: string;
   initialEntityId?: string;
   initialVoucherCode?: string;
+  deepLinkToken?: number;
   onSubtabChange?: (s: string) => void;
 }
 
@@ -60,6 +61,7 @@ export function BillingCenterTab({
   initialSubtab,
   initialEntityId,
   initialVoucherCode,
+  deepLinkToken,
   onSubtabChange,
 }: BillingCenterTabProps) {
   const [activeSubtab, setActiveSubtab] = useState<BillingSubtab>(() =>
@@ -81,15 +83,25 @@ export function BillingCenterTab({
     queueMicrotask(() => setHandoffVoucherCode(initialVoucherCode));
   }, [initialVoucherCode]);
 
-  const switchSubtab = (next: BillingSubtab) => {
-    setActiveSubtab(next);
-    onSubtabChange?.(next);
-  };
+  const switchSubtab = useCallback(
+    (next: BillingSubtab) => {
+      setActiveSubtab(next);
+      onSubtabChange?.(next);
+    },
+    [onSubtabChange],
+  );
 
-  const handleUseCreditInPOS = (voucherCode: string) => {
-    setHandoffVoucherCode(voucherCode);
-    switchSubtab("pos");
-  };
+  const handleUseCreditInPOS = useCallback(
+    (voucherCode: string) => {
+      setHandoffVoucherCode(voucherCode);
+      switchSubtab("pos");
+    },
+    [switchSubtab],
+  );
+
+  const handleConsumeIncomingVoucher = useCallback(() => {
+    setHandoffVoucherCode(undefined);
+  }, []);
 
   const navItems: Array<{
     id: BillingSubtab;
@@ -107,7 +119,11 @@ export function BillingCenterTab({
     <div className="flex flex-col rounded-2xl border border-border bg-card shadow-[var(--shadow-card)] overflow-hidden">
       {/* Subtab Navigation Strip */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-[var(--surface-subtle)] px-3 sm:px-5 py-3">
-        <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-none rounded-xl border border-border bg-muted/80 p-1">
+        <div
+          role="tablist"
+          aria-label="Billing modules"
+          className="flex w-full sm:w-auto items-center gap-1.5 overflow-x-auto scrollbar-none rounded-xl border border-border bg-muted/80 p-1"
+        >
           {navItems.map((item) => {
             const Icon = item.icon;
             const active = activeSubtab === item.id;
@@ -115,6 +131,8 @@ export function BillingCenterTab({
               <button
                 key={item.id}
                 type="button"
+                role="tab"
+                aria-selected={active}
                 onClick={() => switchSubtab(item.id)}
                 className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-bold whitespace-nowrap transition cursor-pointer ${
                   active
@@ -146,7 +164,7 @@ export function BillingCenterTab({
           {activeSubtab === "pos" && (
             <POSTab
               incomingVoucherCode={handoffVoucherCode}
-              onConsumeIncomingVoucher={() => setHandoffVoucherCode(undefined)}
+              onConsumeIncomingVoucher={handleConsumeIncomingVoucher}
             />
           )}
           {activeSubtab === "returns" && (
@@ -154,7 +172,10 @@ export function BillingCenterTab({
           )}
           {activeSubtab === "labels" && <LabelPrintEngine />}
           {activeSubtab === "sales" && (
-            <OfflineAnalyticsTab initialSaleId={initialEntityId} />
+            <OfflineAnalyticsTab
+              initialSaleId={initialEntityId}
+              deepLinkToken={deepLinkToken}
+            />
           )}
           {activeSubtab === "customers" && <CustomerHistoryPanel />}
         </ChunkErrorBoundary>

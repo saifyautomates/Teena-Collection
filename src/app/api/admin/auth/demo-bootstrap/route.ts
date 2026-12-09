@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import {
+  ADMIN_LOGGED_OUT_COOKIE,
   ADMIN_SESSION_COOKIE,
   assertSameOrigin,
   establishDemoSession,
@@ -19,7 +20,10 @@ export async function POST(req: Request) {
       return jsonError("Demo authentication bootstrap is disabled.", 403);
     }
 
-    const result = await establishDemoSession(req);
+    const body = (await req.json().catch(() => ({}))) as { passive?: boolean };
+    const result = await establishDemoSession(req, {
+      ignoreLoggedOutCookie: body?.passive !== true,
+    });
     if (result.disabled) {
       return jsonError("Demo authentication bootstrap is disabled.", 403);
     }
@@ -51,6 +55,7 @@ export async function POST(req: Request) {
       result.cookieValue,
       getRequestCookieOptions(req, 60 * 60 * 24 * 7),
     );
+    res.cookies.set(ADMIN_LOGGED_OUT_COOKIE, "", getRequestCookieOptions(req, 0));
 
     return res;
   } catch (err) {
