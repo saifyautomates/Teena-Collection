@@ -139,7 +139,7 @@ export function canRoleAccessTab(
     case "super_admin":
       return true;
     case "admin":
-      return tab !== "admins";
+      return tab !== "admins" && tab !== "settings";
     case "manager":
       return (
         tab === "dashboard" ||
