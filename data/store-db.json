@@ -543,7 +543,17 @@
   ],
   "sessions": [],
   "notifications": [],
-  "visitors": [],
+  "visitors": [
+    {
+      "id": "vis-87d394da",
+      "path": "/",
+      "device": "Desktop",
+      "referrer": "Direct",
+      "city": "Kota",
+      "durationSec": 45,
+      "createdAt": "2026-12-09T17:31:04.874Z"
+    }
+  ],
   "activities": [],
   "heldPosCarts": []
 }
