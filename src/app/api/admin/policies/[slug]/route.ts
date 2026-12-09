@@ -1,4 +1,10 @@
-import { withDbWrite, requireAdminAuth, jsonOk, jsonError, generateId } from "@/lib/db";
+import {
+  withDbWrite,
+  requireAdminPermission,
+  jsonOk,
+  jsonError,
+  generateId,
+} from "@/lib/db";
 import { nowISO } from "@/lib/date-utils";
 import { DEFAULT_POLICIES } from "@/lib/seed-data";
 import type { PolicyPage } from "@/lib/types";
@@ -15,7 +21,7 @@ export async function PUT(
   req: Request,
   { params }: { params: Promise<{ slug: string }> },
 ) {
-  const auth = await requireAdminAuth(req);
+  const auth = await requireAdminPermission(req, "policies:write");
   if (!auth.ok) return auth.response;
 
   const { slug } = await params;
@@ -80,4 +86,11 @@ export async function PUT(
   } catch (err) {
     return jsonError((err as Error).message || "Failed to update policy", 400);
   }
+}
+
+export async function PATCH(
+  req: Request,
+  context: { params: Promise<{ slug: string }> },
+) {
+  return PUT(req, context);
 }

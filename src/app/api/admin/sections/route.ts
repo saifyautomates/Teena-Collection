@@ -1,10 +1,10 @@
-import { withDbWrite, requireAdminAuth, jsonOk, jsonError, generateId } from "@/lib/db";
+import { withDbWrite, requireAdminPermission, jsonOk, jsonError, generateId } from "@/lib/db";
 import { DEFAULT_HOMEPAGE_SECTIONS } from "@/lib/seed-data";
 import { isSafeHref, isSafeMediaUrl } from "@/lib/url-safety";
 import type { HomepageSection } from "@/lib/types";
 
 export async function PUT(req: Request) {
-  const auth = await requireAdminAuth(req);
+  const auth = await requireAdminPermission(req, "marketing:write");
   if (!auth.ok) return auth.response;
 
   try {

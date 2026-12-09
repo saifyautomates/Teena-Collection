@@ -2,13 +2,13 @@ import {
   generateId,
   getAdminDisplayIdentifier,
   hashPassword,
+  isValidAdminRole,
   isValidEmail,
   jsonError,
   jsonOk,
   normalizePhone,
   phoneDigits,
   readDb,
-  requireAdminAuth,
   requireSuperAdmin,
   sanitizeAdminForClient,
   withDbWrite,
@@ -17,7 +17,7 @@ import { nowISO } from "@/lib/date-utils";
 import type { AdminUser } from "@/lib/types";
 
 export async function GET(req: Request) {
-  const auth = await requireAdminAuth(req);
+  const auth = await requireSuperAdmin(req);
   if (!auth.ok) return auth.response;
 
   const db = await readDb();
@@ -34,7 +34,16 @@ export async function POST(req: Request) {
     const phone = String(body?.phone || "").trim();
     const name = String(body?.name || "").trim();
     const password = typeof body?.password === "string" ? body.password : "";
-    const role: AdminUser["role"] = body?.role === "super_admin" ? "super_admin" : "admin";
+    const rawRole = body?.role;
+    if (
+      rawRole !== undefined &&
+      rawRole !== null &&
+      rawRole !== "" &&
+      !isValidAdminRole(rawRole)
+    ) {
+      return jsonError(`Invalid admin role "${String(rawRole)}".`, 400);
+    }
+    const role: AdminUser["role"] = isValidAdminRole(rawRole) ? rawRole : "admin";
 
     if (email && !isValidEmail(email)) {
       return jsonError("Please enter a valid email address.", 400);

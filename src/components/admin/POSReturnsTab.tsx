@@ -1,11 +1,13 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useDeferredValue, useMemo, useState } from "react";
 import {
+  ArrowLeftRight,
   ArrowRight,
   Calendar,
   CheckCircle2,
   ChevronDown,
+  ChevronLeft,
   ChevronRight,
   History,
   Minus,
@@ -34,6 +36,9 @@ import { SmartSelectionSummary } from "@/components/admin/SmartSelectionSummary"
 import { formatISTDateTime, getISTDateKey } from "@/lib/date-utils";
 import { formatINR, round2 } from "@/lib/pricing";
 import { POSReturnReceipt } from "@/components/admin/POSReturnReceipt";
+import { OneStepExchangeModal } from "@/components/admin/POSTab";
+
+const RETURNS_PER_PAGE = 25;
 
 type ReturnView = "process" | "history";
 type DiscoveryMode = "customer" | "barcode" | "invoice";
@@ -68,7 +73,7 @@ export interface POSReturnsTabProps {
 }
 
 export function POSReturnsTab({ onUseCreditInPOS }: POSReturnsTabProps) {
-  const { db, apiFetch, refresh, broadcastChange } = useAdminStore();
+  const { db, apiFetch } = useAdminStore();
   const { toast } = useToast();
 
   const posSales = useMemo(
@@ -83,8 +88,11 @@ export function POSReturnsTab({ onUseCreditInPOS }: POSReturnsTabProps) {
 
   // Discovery search & filters
   const [customerQuery, setCustomerQuery] = useState("");
+  const deferredCustomerQuery = useDeferredValue(customerQuery);
   const [barcodeQuery, setBarcodeQuery] = useState("");
+  const deferredBarcodeQuery = useDeferredValue(barcodeQuery);
   const [invoiceQuery, setInvoiceQuery] = useState("");
+  const deferredInvoiceQuery = useDeferredValue(invoiceQuery);
   const [dateFilter, setDateFilter] = useState("");
   const [candidateCustomerFilter, setCandidateCustomerFilter] = useState("");
   const [candidateInvoiceFilter, setCandidateInvoiceFilter] = useState("");
@@ -107,9 +115,12 @@ export function POSReturnsTab({ onUseCreditInPOS }: POSReturnsTabProps) {
   const [confirmReturnOpen, setConfirmReturnOpen] = useState(false);
   const [processingReturn, setProcessingReturn] = useState(false);
   const [receiptReturn, setReceiptReturn] = useState<POSReturn | null>(null);
+  const [exchangeModalOpen, setExchangeModalOpen] = useState(false);
 
   // History State
   const [historySearch, setHistorySearch] = useState("");
+  const deferredHistorySearch = useDeferredValue(historySearch);
+  const [historyPage, setHistoryPage] = useState(1);
   const [selectedHistoryIds, setSelectedHistoryIds] = useState<Set<string>>(new Set());
   const [deleteTargetIds, setDeleteTargetIds] = useState<string[] | null>(null);
   const [deletingReturns, setDeletingReturns] = useState(false);
@@ -166,7 +177,7 @@ export function POSReturnsTab({ onUseCreditInPOS }: POSReturnsTabProps) {
       map.set(key, existing);
     }
 
-    const q = customerQuery.trim().toLowerCase();
+    const q = deferredCustomerQuery.trim().toLowerCase();
     const list = Array.from(map.values());
     if (!q) return list;
 
@@ -185,11 +196,11 @@ export function POSReturnsTab({ onUseCreditInPOS }: POSReturnsTabProps) {
             ),
         ),
     );
-  }, [posSales, customerQuery]);
+  }, [posSales, deferredCustomerQuery]);
 
   // Mode 2: Product Barcode / Walk-in Candidate Matches
   const barcodeMatches = useMemo(() => {
-    const q = barcodeQuery.trim().toLowerCase();
+    const q = deferredBarcodeQuery.trim().toLowerCase();
     const matches: Array<{ sale: POSSale; item: OrderItem; saleItemIndex: number }> = [];
 
     for (const sale of posSales) {
@@ -236,7 +247,7 @@ export function POSReturnsTab({ onUseCreditInPOS }: POSReturnsTabProps) {
     return matches;
   }, [
     posSales,
-    barcodeQuery,
+    deferredBarcodeQuery,
     dateFilter,
     candidateCustomerFilter,
     candidateInvoiceFilter,
@@ -245,7 +256,7 @@ export function POSReturnsTab({ onUseCreditInPOS }: POSReturnsTabProps) {
 
   // Mode 3: Invoice / Token Match
   const invoiceMatches = useMemo(() => {
-    const q = invoiceQuery.trim().toLowerCase();
+    const q = deferredInvoiceQuery.trim().toLowerCase();
     if (!q) return posSales.slice(0, 6);
     const cleanToken = q.replace(/^#/, "");
     return posSales.filter(
@@ -254,7 +265,7 @@ export function POSReturnsTab({ onUseCreditInPOS }: POSReturnsTabProps) {
         String(s.tokenNumber) === cleanToken ||
         s.id.toLowerCase().includes(q),
     );
-  }, [posSales, invoiceQuery]);
+  }, [posSales, deferredInvoiceQuery]);
 
   const addSaleItemToReturnCart = (
     sale: POSSale,
@@ -432,7 +443,6 @@ export function POSReturnsTab({ onUseCreditInPOS }: POSReturnsTabProps) {
         duplicate?: boolean;
       }>("/api/admin/pos/returns", {
         method: "POST",
-        skipRefresh: true,
         body: JSON.stringify({
           idempotencyKey,
           posSaleId: selectedSale.id,
@@ -465,8 +475,6 @@ export function POSReturnsTab({ onUseCreditInPOS }: POSReturnsTabProps) {
           ? `Return ${data.posReturn.returnNumber} processed · Voucher ${data.voucher.code} issued`
           : `Return ${data.posReturn.returnNumber} processed via ${refundMethod}`,
       );
-      void refresh(true);
-      broadcastChange("/api/admin/pos/returns");
     } catch {
       // handled by apiFetch
     } finally {
@@ -474,9 +482,9 @@ export function POSReturnsTab({ onUseCreditInPOS }: POSReturnsTabProps) {
     }
   };
 
-  // History filtering & selection
+  // History filtering, pagination & selection
   const filteredHistory = useMemo(() => {
-    const q = historySearch.trim().toLowerCase();
+    const q = deferredHistorySearch.trim().toLowerCase();
     if (!q) return posReturns;
     return posReturns.filter(
       (r) =>
@@ -490,7 +498,14 @@ export function POSReturnsTab({ onUseCreditInPOS }: POSReturnsTabProps) {
             it.name.toLowerCase().includes(q) || it.sku.toLowerCase().includes(q),
         ),
     );
-  }, [posReturns, historySearch]);
+  }, [posReturns, deferredHistorySearch]);
+
+  const totalHistoryPages = Math.max(1, Math.ceil(filteredHistory.length / RETURNS_PER_PAGE));
+  const safeHistoryPage = Math.min(historyPage, totalHistoryPages);
+  const paginatedHistory = useMemo(() => {
+    const start = (safeHistoryPage - 1) * RETURNS_PER_PAGE;
+    return filteredHistory.slice(start, start + RETURNS_PER_PAGE);
+  }, [filteredHistory, safeHistoryPage]);
 
   const selectedHistoryRecords = useMemo(
     () => filteredHistory.filter((r) => selectedHistoryIds.has(r.id)),
@@ -560,8 +575,18 @@ export function POSReturnsTab({ onUseCreditInPOS }: POSReturnsTabProps) {
           </button>
         </div>
 
-        <div className="text-xs font-medium text-muted-foreground">
-          Pro-rata historical net unit pricing &amp; strict returnable quantity enforcement
+        <div className="flex flex-wrap items-center gap-2.5">
+          <span className="text-xs font-medium text-muted-foreground">
+            Pro-rata historical net unit pricing &amp; strict returnable quantity enforcement
+          </span>
+          <button
+            type="button"
+            onClick={() => setExchangeModalOpen(true)}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-500/30 bg-indigo-500/12 px-3 py-1.5 text-xs font-bold text-indigo-800 dark:text-indigo-300 hover:bg-indigo-500/20 transition cursor-pointer"
+          >
+            <ArrowLeftRight className="size-3.5" />
+            <span>1-Step Exchange</span>
+          </button>
         </div>
       </div>
 
@@ -1101,9 +1126,19 @@ export function POSReturnsTab({ onUseCreditInPOS }: POSReturnsTabProps) {
                     </div>
                   ) : (
                     refundMethod === "StoreCredit" && (
-                      <p className="text-[10.5px] text-emerald-700 dark:text-emerald-400">
-                        Generates instant TC-CR-XXXX voucher usable immediately at POS.
-                      </p>
+                      <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+                        <p className="text-[10.5px] text-emerald-700 dark:text-emerald-400">
+                          Generates instant TC-CR-XXXX voucher usable immediately at POS.
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() => setExchangeModalOpen(true)}
+                          className="inline-flex items-center gap-1 rounded-lg border border-indigo-500/30 bg-indigo-500/12 px-2.5 py-1 text-[10.5px] font-bold text-indigo-800 dark:text-indigo-300 hover:bg-indigo-500/20 cursor-pointer"
+                        >
+                          <ArrowLeftRight className="size-3" />
+                          <span>Or Do 1-Step Exchange</span>
+                        </button>
+                      </div>
                     )
                   )}
                 </div>
@@ -1155,7 +1190,10 @@ export function POSReturnsTab({ onUseCreditInPOS }: POSReturnsTabProps) {
                 <input
                   type="text"
                   value={historySearch}
-                  onChange={(e) => setHistorySearch(e.target.value)}
+                  onChange={(e) => {
+                    setHistorySearch(e.target.value);
+                    setHistoryPage(1);
+                  }}
                   placeholder="Search return #, invoice #, customer, voucher TC-CR-…"
                   className="w-full rounded-xl border border-[var(--input)] bg-card pl-9 pr-3 py-2 text-xs font-medium text-foreground placeholder:text-muted-foreground outline-none focus:border-primary focus:ring-2 focus:ring-primary/15"
                 />
@@ -1197,14 +1235,14 @@ export function POSReturnsTab({ onUseCreditInPOS }: POSReturnsTabProps) {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border/70">
-                  {filteredHistory.length === 0 ? (
+                  {paginatedHistory.length === 0 ? (
                     <tr>
                       <td colSpan={8} className="py-12 text-center text-muted-foreground">
                         No POS return records found.
                       </td>
                     </tr>
                   ) : (
-                    filteredHistory.map((ret) => {
+                    paginatedHistory.map((ret) => {
                       const checked = selectedHistoryIds.has(ret.id);
                       const voucher = ret.voucherCode
                         ? vouchers.find((v) => v.code === ret.voucherCode)
@@ -1315,6 +1353,39 @@ export function POSReturnsTab({ onUseCreditInPOS }: POSReturnsTabProps) {
                 </tbody>
               </table>
             </div>
+            {totalHistoryPages > 1 && (
+              <div className="flex items-center justify-between border-t border-border bg-[var(--surface-subtle)] px-4 py-3 text-xs">
+                <p className="text-muted-foreground tabular-nums">
+                  Showing{" "}
+                  <strong className="text-foreground">
+                    {(safeHistoryPage - 1) * RETURNS_PER_PAGE + 1}–
+                    {Math.min(safeHistoryPage * RETURNS_PER_PAGE, filteredHistory.length)}
+                  </strong>{" "}
+                  of <strong className="text-foreground">{filteredHistory.length}</strong> returns
+                  (Page {safeHistoryPage} of {totalHistoryPages})
+                </p>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    disabled={safeHistoryPage <= 1}
+                    onClick={() => setHistoryPage((p) => Math.max(1, p - 1))}
+                    className="inline-flex items-center gap-1 rounded-lg border border-border bg-card px-2.5 py-1.5 font-bold text-foreground hover:bg-[var(--surface-hover)] disabled:opacity-40 cursor-pointer"
+                  >
+                    <ChevronLeft className="size-3.5" />
+                    <span>Prev</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={safeHistoryPage >= totalHistoryPages}
+                    onClick={() => setHistoryPage((p) => Math.min(totalHistoryPages, p + 1))}
+                    className="inline-flex items-center gap-1 rounded-lg border border-border bg-card px-2.5 py-1.5 font-bold text-foreground hover:bg-[var(--surface-hover)] disabled:opacity-40 cursor-pointer"
+                  >
+                    <span>Next</span>
+                    <ChevronRight className="size-3.5" />
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
         </div>
       )}
@@ -1394,6 +1465,13 @@ export function POSReturnsTab({ onUseCreditInPOS }: POSReturnsTabProps) {
         posReturn={receiptReturn}
         onClose={() => setReceiptReturn(null)}
         onUseCreditInPOS={onUseCreditInPOS}
+      />
+
+      {/* 1-Step Exchange Modal */}
+      <OneStepExchangeModal
+        open={exchangeModalOpen}
+        initialSaleId={selectedSaleId}
+        onClose={() => setExchangeModalOpen(false)}
       />
     </div>
   );

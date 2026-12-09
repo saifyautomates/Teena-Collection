@@ -2,12 +2,12 @@ import {
   isSessionExpired,
   jsonOk,
   readDb,
-  requireAdminAuth,
+  requireAdminPermission,
   sanitizeSessionForClient,
 } from "@/lib/db";
 
 export async function GET(req: Request) {
-  const auth = await requireAdminAuth(req);
+  const auth = await requireAdminPermission(req, "sessions:read");
   if (!auth.ok) return auth.response;
 
   const db = await readDb();

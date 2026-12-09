@@ -1,6 +1,6 @@
 import {
   withDbWrite,
-  requireAdminAuth,
+  requireAdminPermission,
   jsonOk,
   jsonError,
   generateId,
@@ -15,7 +15,7 @@ export async function POST(
   req: Request,
   { params }: { params: Promise<{ id: string }> },
 ) {
-  const auth = await requireAdminAuth(req);
+  const auth = await requireAdminPermission(req, "pos:write");
   if (!auth.ok) return auth.response;
 
   const { id } = await params;
@@ -95,6 +95,15 @@ export async function POST(
             note: "Restored on POS bill void",
             createdAt: ts,
           });
+        }
+      }
+
+      if (sale.exchangeReturnId) {
+        const linkedReturn = db.posReturns.find(
+          (r) => r.id === sale.exchangeReturnId || r.exchangeSaleId === sale.id,
+        );
+        if (linkedReturn) {
+          linkedReturn.exchangeCreditApplied = 0;
         }
       }
 

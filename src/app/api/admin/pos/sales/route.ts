@@ -1,7 +1,7 @@
 import {
   readDb,
   withDbWrite,
-  requireAdminAuth,
+  requireAdminPermission,
   jsonOk,
   jsonError,
   generateId,
@@ -9,12 +9,12 @@ import {
   validateAndDecrementCatalogStock,
 } from "@/lib/db";
 import { nowISO, getISTDateKey } from "@/lib/date-utils";
-import { calculatePosTotals, round2 } from "@/lib/pricing";
+import { calculatePosTotals, isValidGstin, normalizeGstin, round2 } from "@/lib/pricing";
 import type { Customer, OrderItem, POSSale } from "@/lib/types";
 import { parseIndianPhone } from "../_phone";
 
 export async function GET(req: Request) {
-  const auth = await requireAdminAuth(req);
+  const auth = await requireAdminPermission(req, "pos:read");
   if (!auth.ok) return auth.response;
 
   const db = await readDb();
@@ -22,18 +22,24 @@ export async function GET(req: Request) {
 }
 
 export async function POST(req: Request) {
-  const auth = await requireAdminAuth(req);
+  const auth = await requireAdminPermission(req, "pos:write");
   if (!auth.ok) return auth.response;
 
   try {
     const body = await req.json();
-    const idempotencyKey = body?.idempotencyKey
-      ? String(body.idempotencyKey).trim()
+    const rawIdempotency = body?.idempotencyKey ?? body?.clientSaleId;
+    const idempotencyKey = rawIdempotency
+      ? String(rawIdempotency).trim().slice(0, 128) || undefined
       : undefined;
     const rawItems = Array.isArray(body?.items) ? body.items : [];
 
     if (rawItems.length === 0) {
       return jsonError("POS cart cannot be empty.", 400);
+    }
+
+    const customerGstin = normalizeGstin(body?.customerGstin);
+    if (customerGstin && !isValidGstin(customerGstin)) {
+      return jsonError("Invalid 15-character GSTIN format.", 400);
     }
 
     const result = await withDbWrite((db) => {
@@ -463,6 +469,9 @@ export async function POST(req: Request) {
           const existingPhoneCheck = parseIndianPhone(customer.phone);
           customerPhone = existingPhoneCheck.ok ? existingPhoneCheck.normalized : customer.phone;
         }
+        if (customerGstin) {
+          customer.customerGstin = customerGstin;
+        }
       } else if (validatedPhone10 && validatedPhone) {
         customer = {
           id: generateId("cust"),
@@ -470,7 +479,8 @@ export async function POST(req: Request) {
           phone: validatedPhone,
           email: "",
           address: "Boutique Walk-in",
-          city: "Jaipur",
+          city: "Kota",
+          customerGstin: customerGstin || undefined,
           channel: "POS",
           totalOrders: 1,
           totalSpent: finalTotal,
@@ -480,6 +490,8 @@ export async function POST(req: Request) {
         db.customers.unshift(customer);
         customerId = customer.id;
       }
+
+      const resolvedCustomerGstin = customerGstin || customer?.customerGstin || undefined;
 
       const changeDue =
         paymentMethod === "Cash" && cashTendered !== undefined
@@ -495,6 +507,7 @@ export async function POST(req: Request) {
         customerId,
         customerName,
         customerPhone,
+        customerGstin: resolvedCustomerGstin,
         items: resolvedItems,
         subtotal: totals.subtotal,
         discountType,

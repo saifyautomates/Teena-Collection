@@ -2,6 +2,7 @@ import {
   generateId,
   getAdminDisplayIdentifier,
   hashPassword,
+  isValidAdminRole,
   isValidEmail,
   jsonError,
   jsonOk,
@@ -41,6 +42,15 @@ export async function PATCH(
 
     if (typeof body?.password === "string" && body.password.length > 0 && body.password.length < 6) {
       return jsonError("Password must be at least 6 characters long.", 400);
+    }
+
+    if (
+      body?.role !== undefined &&
+      body.role !== null &&
+      body.role !== "" &&
+      !isValidAdminRole(body.role)
+    ) {
+      return jsonError(`Invalid admin role "${String(body.role)}".`, 400);
     }
 
     const hasStatusUpdate = body?.status !== undefined;
@@ -87,10 +97,7 @@ export async function PATCH(
         };
       }
 
-      const nextRole =
-        body?.role === "super_admin" || body?.role === "admin"
-          ? body.role
-          : target.role;
+      const nextRole = isValidAdminRole(body?.role) ? body.role : target.role;
       const nextStatus: AdminUser["status"] = hasStatusUpdate
         ? (body.status as AdminUser["status"])
         : target.status;

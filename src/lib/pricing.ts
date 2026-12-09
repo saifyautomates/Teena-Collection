@@ -5,6 +5,33 @@ import type { Coupon } from "./types";
  * Zero external dependencies.
  */
 
+export const GSTIN_REGEX = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$/;
+
+const VALID_GSTIN_STATE_CODES = new Set([
+  "01", "02", "03", "04", "05", "06", "07", "08", "09", "10",
+  "11", "12", "13", "14", "15", "16", "17", "18", "19", "20",
+  "21", "22", "23", "24", "25", "26", "27", "28", "29", "30",
+  "31", "32", "33", "34", "35", "36", "37", "38", "97", "99",
+]);
+
+export function normalizeGstin(raw?: string | null): string {
+  if (raw === null || raw === undefined) return "";
+  return String(raw).trim().toUpperCase();
+}
+
+export function isValidGstin(raw?: string | null): boolean {
+  const normalized = normalizeGstin(raw);
+  if (!normalized) return true;
+  if (!GSTIN_REGEX.test(normalized)) return false;
+  return VALID_GSTIN_STATE_CODES.has(normalized.slice(0, 2));
+}
+
+export function extractGstinStateCode(gstin?: string | null): string | undefined {
+  const normalized = normalizeGstin(gstin);
+  if (!normalized || !isValidGstin(normalized)) return undefined;
+  return normalized.slice(0, 2);
+}
+
 export interface HsnPreset {
   hsnCode: string;
   label: string;

@@ -131,6 +131,7 @@ export const SHEET_HEADERS: Record<SheetTabName, readonly string[]> = {
     "totalSpent",
     "lastOrderAt",
     "createdAt",
+    "customerGstin",
   ],
   posSales: [
     "id",
@@ -163,6 +164,10 @@ export const SHEET_HEADERS: Record<SheetTabName, readonly string[]> = {
     "createdAt",
     "itemsJson",
     "splitBreakdownJson",
+    "customerGstin",
+    "exchangeReturnId",
+    "exchangeCreditApplied",
+    "clientExchangeId",
   ],
   posReturns: [
     "id",
@@ -181,6 +186,9 @@ export const SHEET_HEADERS: Record<SheetTabName, readonly string[]> = {
     "restockItems",
     "createdAt",
     "itemsJson",
+    "exchangeSaleId",
+    "exchangeCreditApplied",
+    "clientExchangeId",
   ],
   returnVouchers: [
     "id",
@@ -210,6 +218,7 @@ export const SHEET_HEADERS: Record<SheetTabName, readonly string[]> = {
     "notes",
     "heldAt",
     "itemsJson",
+    "customerGstin",
   ],
   coupons: [
     "id",
@@ -251,6 +260,7 @@ export const SHEET_HEADERS: Record<SheetTabName, readonly string[]> = {
     "updatedAt",
     "itemsJson",
     "shiprocketJson",
+    "customerGstin",
   ],
   onlineReturns: [
     "id",
@@ -587,6 +597,7 @@ export function serializeTab(
           Number(c.totalSpent ?? 0),
           c.lastOrderAt ?? "",
           c.createdAt ?? "",
+          c.customerGstin ?? "",
         ]),
       ];
     case "posSales":
@@ -623,6 +634,10 @@ export function serializeTab(
           s.createdAt ?? "",
           JSON.stringify(s.items ?? []),
           s.splitBreakdown ? JSON.stringify(s.splitBreakdown) : "",
+          s.customerGstin ?? "",
+          s.exchangeReturnId ?? "",
+          s.exchangeCreditApplied !== undefined ? Number(s.exchangeCreditApplied) : "",
+          s.clientExchangeId ?? "",
         ]),
       ];
     case "posReturns":
@@ -645,6 +660,9 @@ export function serializeTab(
           Boolean(r.restockItems),
           r.createdAt ?? "",
           JSON.stringify(r.items ?? []),
+          r.exchangeSaleId ?? "",
+          r.exchangeCreditApplied !== undefined ? Number(r.exchangeCreditApplied) : "",
+          r.clientExchangeId ?? "",
         ]),
       ];
     case "returnVouchers":
@@ -682,6 +700,7 @@ export function serializeTab(
           h.notes ?? "",
           h.heldAt ?? "",
           JSON.stringify(h.items ?? []),
+          h.customerGstin ?? "",
         ]),
       ];
     case "coupons":
@@ -731,6 +750,7 @@ export function serializeTab(
           o.updatedAt ?? "",
           JSON.stringify(o.items ?? []),
           o.shiprocket ? JSON.stringify(o.shiprocket) : "",
+          o.customerGstin ?? "",
         ]),
       ];
     case "onlineReturns":
@@ -1016,12 +1036,20 @@ export function deserializeTabsToDatabase(
           : rawStatus === "invited"
             ? "invited"
             : "inactive";
+      const rawRole = asString(r.role).trim();
+      const role: AdminUser["role"] =
+        rawRole === "super_admin" ||
+        rawRole === "admin" ||
+        rawRole === "manager" ||
+        rawRole === "cashier"
+          ? rawRole
+          : "admin";
       return {
         id: asString(r.id),
         name: asString(r.name),
         email: asString(r.email),
         phone: asString(r.phone),
-        role: asString(r.role) === "super_admin" ? "super_admin" : "admin",
+        role,
         status,
         passwordHash: asOptionalString(r.passwordHash),
         createdAt: asString(r.createdAt),
@@ -1118,6 +1146,7 @@ export function deserializeTabsToDatabase(
       email: asString(r.email),
       address: asString(r.address),
       city: asString(r.city),
+      customerGstin: asOptionalString(r.customerGstin),
       avatarUrl: asOptionalString(r.avatarUrl),
       channel,
       totalOrders: asNumber(r.totalOrders, 0),
@@ -1146,6 +1175,7 @@ export function deserializeTabsToDatabase(
       customerId: asOptionalString(r.customerId),
       customerName: asString(r.customerName),
       customerPhone: asOptionalString(r.customerPhone),
+      customerGstin: asOptionalString(r.customerGstin),
       items: safeJsonParse(r.itemsJson, []),
       subtotal: asNumber(r.subtotal, 0),
       discountType,
@@ -1170,6 +1200,9 @@ export function deserializeTabsToDatabase(
       stockRestored: asOptionalBool(r.stockRestored),
       voidReason: asOptionalString(r.voidReason),
       printerTarget: asString(r.printerTarget) === "a4" ? "a4" : "thermal",
+      exchangeReturnId: asOptionalString(r.exchangeReturnId),
+      exchangeCreditApplied: asOptionalNumber(r.exchangeCreditApplied),
+      clientExchangeId: asOptionalString(r.clientExchangeId),
       createdAt: asString(r.createdAt),
     };
   });
@@ -1197,6 +1230,9 @@ export function deserializeTabsToDatabase(
       refundMethod,
       voucherCode: asOptionalString(r.voucherCode),
       restockItems: asBool(r.restockItems),
+      exchangeSaleId: asOptionalString(r.exchangeSaleId),
+      exchangeCreditApplied: asOptionalNumber(r.exchangeCreditApplied),
+      clientExchangeId: asOptionalString(r.clientExchangeId),
       createdAt: asString(r.createdAt),
     };
   });
@@ -1238,6 +1274,7 @@ export function deserializeTabsToDatabase(
       customerId: asOptionalString(r.customerId),
       customerName: asOptionalString(r.customerName),
       customerPhone: asOptionalString(r.customerPhone),
+      customerGstin: asOptionalString(r.customerGstin),
       discountType,
       discountValue: asNumber(r.discountValue, 0),
       appliedCouponCode: asOptionalString(r.appliedCouponCode),
@@ -1291,6 +1328,7 @@ export function deserializeTabsToDatabase(
         customerName: asString(r.customerName),
         customerPhone: asString(r.customerPhone),
         customerEmail: asOptionalString(r.customerEmail),
+        customerGstin: asOptionalString(r.customerGstin),
         shippingAddress: asString(r.shippingAddress),
         items: safeJsonParse(r.itemsJson, []),
         subtotal: asNumber(r.subtotal, 0),
@@ -1783,7 +1821,7 @@ export async function writeDatabaseChangesToSheets(
 
 export async function ensureSheetsInitialized(
   spreadsheetId: string,
-  loadInitialDb: () => Promise<StoreDatabase>,
+  loadInitialDb: () => Promise<StoreDatabase> = async () => createSeedDatabase(),
 ): Promise<{
   db: StoreDatabase;
   rowCounts: Record<SheetTabName, number>;
@@ -1886,8 +1924,67 @@ export async function resetSheetsDatabase(
   return newCounts;
 }
 
+/**
+ * Test-only fixture builder used strictly by `tests/r3-google-storage.test.mjs`
+ * to exercise multi-row Sheets serialization and orphan-row clearing.
+ * Production initialization paths use `createSeedDatabase()` (clean empty state).
+ */
 export function createSeededFallbackDb(): StoreDatabase {
   const seeded = createSeedDatabase();
+  const now = nowISO();
+  if (seeded.products.length === 0) {
+    seeded.products.push({
+      id: "test-prod-1",
+      sku: "TC-TEST-001",
+      barcode: "8904100000001",
+      name: "Test Chanderi Suit Set",
+      slug: "test-chanderi-suit-set",
+      brand: "Teena Collection",
+      categoryId: "designer-suits",
+      category: "Designer Suits",
+      price: 2999,
+      mrp: 3999,
+      costPrice: 1500,
+      gstRate: 12,
+      hsnCode: "6204",
+      deliveryFee: 0,
+      stock: 5,
+      lowStockAt: 2,
+      salesChannel: "ONLINE_AND_OFFLINE",
+      isActive: true,
+      isFeatured: false,
+      image: "",
+      gallery: [],
+      description: "Fixture product for Google Sheets serialization tests.",
+      highlights: [],
+      variants: [
+        {
+          id: "v-test-1",
+          size: "M",
+          color: "Rose",
+          sku: "TC-TEST-001-M",
+          barcode: "8904100000002",
+          stock: 5,
+        },
+      ],
+      sectionIds: [],
+      relatedProductIds: [],
+      createdAt: now,
+      updatedAt: now,
+    });
+  }
   ensureBootstrapAdmins(seeded);
+  if (seeded.admins.length < 2) {
+    seeded.admins.push({
+      id: "test-adm-2",
+      name: "Test Staff",
+      email: "staff.test@teenacollection.com",
+      phone: "",
+      role: "cashier",
+      status: "active",
+      createdAt: now,
+    });
+    ensureBootstrapAdmins(seeded);
+  }
   return seeded;
 }

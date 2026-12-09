@@ -10,6 +10,8 @@ import {
   AdminShell,
   type AdminTabId,
   VALID_ADMIN_TABS,
+  canRoleAccessTab,
+  getDefaultTabForRole,
 } from "@/components/admin/AdminShell";
 
 // M3 — Dashboard (eagerly loaded for instant first paint)
@@ -209,7 +211,7 @@ function AdminWorkspaceInner({
     initialShowBulkImport,
   ]);
 
-  const { ensureFullBootstrap, hasFullData } = useAdminStore();
+  const { ensureFullBootstrap, hasFullData, currentAdmin } = useAdminStore();
   const [navState, setNavState] = useState<NavRouteState>(resolvedFromPropsAndUrl);
 
   // Sync if URL searchParams or initial props change externally (e.g. browser back/forward)
@@ -241,16 +243,25 @@ function AdminWorkspaceInner({
     return () => window.clearTimeout(timer);
   }, []);
 
-  const activeTab = navState.tab;
-  const activeSubtab = navState.subtab;
-  const activeFilter = navState.filter;
-  const activeEntityId = navState.entityId;
+  const requestedTab = navState.tab;
+  const activeTab: AdminTabId =
+    currentAdmin?.role && !canRoleAccessTab(currentAdmin.role, requestedTab)
+      ? getDefaultTabForRole(currentAdmin.role)
+      : requestedTab;
+  const activeSubtab =
+    activeTab === requestedTab
+      ? navState.subtab
+      : activeTab === "billing"
+        ? "pos"
+        : undefined;
+  const activeFilter = activeTab === requestedTab ? navState.filter : undefined;
+  const activeEntityId = activeTab === requestedTab ? navState.entityId : undefined;
   const activeVoucherCode = navState.voucherCode;
-  const activeShowBulkImport = navState.showBulkImport;
+  const activeShowBulkImport = activeTab === requestedTab ? navState.showBulkImport : false;
 
   // Lazily load full bootstrap payload only when secondary tabs require it
   useEffect(() => {
-    if (!hasFullData && (activeTab === "settings" || (activeTab as string) === "queries")) {
+    if (!hasFullData && (activeTab as string) === "queries") {
       void ensureFullBootstrap();
     }
   }, [activeTab, ensureFullBootstrap, hasFullData]);

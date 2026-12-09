@@ -1,14 +1,18 @@
 "use client";
 
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import {
   Ban,
   Banknote,
+  Building2,
   Calendar,
   ChevronDown,
   ChevronRight,
   Clock,
   CreditCard,
+  Download,
+  FileJson,
+  FileSpreadsheet,
   FileText,
   Package,
   Printer,
@@ -27,11 +31,17 @@ import { ConfirmDialog, Modal } from "@/components/admin/ui/Overlays";
 import { BarChartSVG } from "@/components/admin/ui/Charts";
 import { AdminOrderItemsList } from "@/components/admin/AdminOrderItemsList";
 import {
+  buildGstr1Summary,
   buildHourlyFootfall,
   calculateISTDateBounds,
   isValidPOSSale,
 } from "@/lib/financial-reporting";
-import { formatISTDateTime } from "@/lib/date-utils";
+import {
+  generateGstr1B2BCsv,
+  generateGstr1HsnCsv,
+  generateGstr1JsonReport,
+} from "@/lib/csv-utils";
+import { formatISTDateTime, getISTDateKey } from "@/lib/date-utils";
 import { formatINR, round2 } from "@/lib/pricing";
 import { ThermalReceipt } from "@/components/admin/ThermalReceipt";
 import { A4Invoice } from "@/components/admin/A4Invoice";
@@ -65,6 +75,7 @@ export function OfflineAnalyticsTab({
   const [customStart, setCustomStart] = useState("");
   const [customEnd, setCustomEnd] = useState("");
   const [search, setSearch] = useState("");
+  const deferredSearch = useDeferredValue(search);
   const [paymentFilter, setPaymentFilter] = useState<"ALL" | "Cash" | "UPI" | "Card" | "Split">("ALL");
   const [includeVoided, setIncludeVoided] = useState(false);
 
@@ -229,9 +240,59 @@ export function OfflineAnalyticsTab({
     [hourlyBuckets],
   );
 
+  // GSTR-1 HSN & B2B Tax Summary
+  const gstr1Summary = useMemo(
+    () => buildGstr1Summary(periodValidSales, db?.settings?.gstin),
+    [periodValidSales, db?.settings?.gstin],
+  );
+
+  const downloadFileContent = (content: string, filename: string, mimeType: string) => {
+    const blob = new Blob([content], { type: mimeType });
+    const url = window.URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    a.click();
+    window.URL.revokeObjectURL(url);
+  };
+
+  const handleExportGstr1HsnCsv = () => {
+    const csv = generateGstr1HsnCsv(gstr1Summary.hsnSummary);
+    downloadFileContent(
+      csv,
+      `teena-gstr1-hsn-${preset}-${getISTDateKey()}.csv`,
+      "text/csv;charset=utf-8;",
+    );
+    toast.success("GSTR-1 HSN Summary CSV downloaded");
+  };
+
+  const handleExportGstr1B2BCsv = () => {
+    const csv = generateGstr1B2BCsv(gstr1Summary.b2bInvoices);
+    downloadFileContent(
+      csv,
+      `teena-gstr1-b2b-${preset}-${getISTDateKey()}.csv`,
+      "text/csv;charset=utf-8;",
+    );
+    toast.success("GSTR-1 B2B Invoices CSV downloaded");
+  };
+
+  const handleExportGstr1Json = () => {
+    const json = generateGstr1JsonReport(gstr1Summary, {
+      brandName: db?.settings?.brandName || "Teena Collection",
+      sellerGstin: gstr1Summary.sellerGstin,
+      dateRange: bounds.dateRangeText,
+    });
+    downloadFileContent(
+      json,
+      `teena-gstr1-report-${preset}-${getISTDateKey()}.json`,
+      "application/json;charset=utf-8;",
+    );
+    toast.success("GSTR-1 JSON report downloaded");
+  };
+
   // Filtered sales table
   const filteredSales = useMemo(() => {
-    const q = search.trim().toLowerCase();
+    const q = deferredSearch.trim().toLowerCase();
     return allPosSales.filter((s) => {
       if (!bounds.inCurrentPeriod(s.createdAt)) return false;
       if (!includeVoided && s.status === "voided") return false;
@@ -241,6 +302,7 @@ export function OfflineAnalyticsTab({
         s.invoiceNumber.toLowerCase().includes(q) ||
         s.customerName.toLowerCase().includes(q) ||
         (s.customerPhone || "").toLowerCase().includes(q) ||
+        (s.customerGstin || "").toLowerCase().includes(q) ||
         String(s.tokenNumber).includes(q) ||
         s.items.some(
           (i) =>
@@ -248,7 +310,7 @@ export function OfflineAnalyticsTab({
         )
       );
     });
-  }, [allPosSales, bounds, includeVoided, paymentFilter, search]);
+  }, [allPosSales, bounds, includeVoided, paymentFilter, deferredSearch]);
 
   const totalPages = Math.max(1, Math.ceil(filteredSales.length / pageSize));
   const safePage = Math.min(page, totalPages);
@@ -581,6 +643,175 @@ export function OfflineAnalyticsTab({
         </div>
       </div>
 
+      {/* GSTR-1 Tax & B2B Export Panel */}
+      <div className="rounded-2xl border border-border bg-card p-4.5 shadow-[var(--shadow-card)] space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-3">
+          <div>
+            <div className="flex items-center gap-2">
+              <Building2 className="size-4 text-primary" />
+              <h3 className="text-sm font-extrabold text-foreground">
+                GSTR-1 Tax &amp; B2B Export
+              </h3>
+              <span className="rounded-full border border-primary/25 bg-primary/10 px-2 py-0.5 font-mono text-[10px] font-bold text-primary">
+                Seller GSTIN: {gstr1Summary.sellerGstin || db?.settings?.gstin || "08AABCT1234F1Z5"}
+              </span>
+            </div>
+            <p className="mt-0.5 text-[11px] text-muted-foreground">
+              Pro-rata HSN summary &amp; B2B GSTIN invoices for {bounds.dateRangeText} (excludes voided bills).
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={handleExportGstr1HsnCsv}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-border bg-[var(--surface-subtle)] px-3 py-1.5 text-xs font-bold text-foreground hover:bg-[var(--surface-hover)] hover:border-primary/40 transition cursor-pointer"
+            >
+              <FileSpreadsheet className="size-3.5 text-emerald-600 dark:text-emerald-400" />
+              <span>Export GSTR-1 HSN CSV</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleExportGstr1B2BCsv}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-border bg-[var(--surface-subtle)] px-3 py-1.5 text-xs font-bold text-foreground hover:bg-[var(--surface-hover)] hover:border-primary/40 transition cursor-pointer"
+            >
+              <Download className="size-3.5 text-amber-600 dark:text-amber-400" />
+              <span>Export GSTR-1 B2B CSV ({gstr1Summary.b2bInvoiceCount})</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleExportGstr1Json}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-primary px-3.5 py-1.5 text-xs font-bold text-primary-foreground shadow-xs hover:bg-[var(--primary-hover)] transition cursor-pointer"
+            >
+              <FileJson className="size-3.5" />
+              <span>Export GSTR-1 JSON</span>
+            </button>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5 text-xs">
+          <div className="rounded-xl border border-border bg-[var(--surface-subtle)] p-2.5">
+            <p className="text-[10px] font-bold uppercase text-muted-foreground">Invoices</p>
+            <p className="mt-0.5 text-base font-black text-foreground tabular-nums">
+              {gstr1Summary.invoiceCount}
+              <span className="ml-1.5 text-[10px] font-semibold text-amber-700 dark:text-amber-300">
+                ({gstr1Summary.b2bInvoiceCount} B2B)
+              </span>
+            </p>
+          </div>
+          <div className="rounded-xl border border-border bg-[var(--surface-subtle)] p-2.5">
+            <p className="text-[10px] font-bold uppercase text-muted-foreground">Taxable Value</p>
+            <p className="mt-0.5 text-base font-black text-foreground tabular-nums">
+              {formatINR(gstr1Summary.totalTaxableValue)}
+            </p>
+          </div>
+          <div className="rounded-xl border border-border bg-[var(--surface-subtle)] p-2.5">
+            <p className="text-[10px] font-bold uppercase text-muted-foreground">CGST + SGST</p>
+            <p className="mt-0.5 text-base font-black text-foreground tabular-nums">
+              {formatINR(round2(gstr1Summary.totalCgst + gstr1Summary.totalSgst))}
+            </p>
+          </div>
+          <div className="rounded-xl border border-border bg-[var(--surface-subtle)] p-2.5">
+            <p className="text-[10px] font-bold uppercase text-muted-foreground">IGST (Inter-state)</p>
+            <p className="mt-0.5 text-base font-black text-foreground tabular-nums">
+              {formatINR(gstr1Summary.totalIgst)}
+            </p>
+          </div>
+          <div className="rounded-xl border border-border bg-[var(--surface-subtle)] p-2.5">
+            <p className="text-[10px] font-bold uppercase text-muted-foreground">Total GST</p>
+            <p className="mt-0.5 text-base font-black text-primary tabular-nums">
+              {formatINR(gstr1Summary.totalTax)}
+            </p>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <div className="overflow-hidden rounded-xl border border-border">
+            <div className="border-b border-border bg-[var(--surface-subtle)] px-3 py-2 text-[11px] font-extrabold uppercase tracking-wider text-muted-foreground">
+              HSN Summary Preview ({gstr1Summary.hsnSummary.length} bucket{gstr1Summary.hsnSummary.length === 1 ? "" : "s"})
+            </div>
+            <div className="max-h-56 overflow-x-auto overflow-y-auto admin-scrollbar">
+              <table className="w-full text-left text-[11px] whitespace-nowrap">
+                <thead className="border-b border-border bg-card text-[10px] font-bold uppercase text-muted-foreground">
+                  <tr>
+                    <th className="px-3 py-2">HSN</th>
+                    <th className="px-3 py-2 text-center">Rate</th>
+                    <th className="px-3 py-2 text-center">Qty</th>
+                    <th className="px-3 py-2 text-right">Taxable</th>
+                    <th className="px-3 py-2 text-right">Tax</th>
+                    <th className="px-3 py-2 text-right">Total</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border/70">
+                  {gstr1Summary.hsnSummary.length === 0 ? (
+                    <tr>
+                      <td colSpan={6} className="py-6 text-center text-muted-foreground">
+                        No HSN tax records in this period.
+                      </td>
+                    </tr>
+                  ) : (
+                    gstr1Summary.hsnSummary.map((row) => (
+                      <tr key={`${row.hsnCode}-${row.gstRate}`} className="hover:bg-[var(--surface-hover)]">
+                        <td className="px-3 py-2 font-mono font-bold text-foreground">
+                          {row.hsnCode}
+                        </td>
+                        <td className="px-3 py-2 text-center tabular-nums">{row.gstRate}%</td>
+                        <td className="px-3 py-2 text-center font-bold tabular-nums">{row.totalQty}</td>
+                        <td className="px-3 py-2 text-right tabular-nums">{formatINR(row.taxableValue)}</td>
+                        <td className="px-3 py-2 text-right tabular-nums">{formatINR(row.totalTax)}</td>
+                        <td className="px-3 py-2 text-right font-bold tabular-nums">{formatINR(row.totalValue)}</td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div className="overflow-hidden rounded-xl border border-border">
+            <div className="border-b border-border bg-[var(--surface-subtle)] px-3 py-2 text-[11px] font-extrabold uppercase tracking-wider text-muted-foreground">
+              B2B GSTIN Invoices Preview ({gstr1Summary.b2bInvoices.length})
+            </div>
+            <div className="max-h-56 overflow-x-auto overflow-y-auto admin-scrollbar">
+              <table className="w-full text-left text-[11px] whitespace-nowrap">
+                <thead className="border-b border-border bg-card text-[10px] font-bold uppercase text-muted-foreground">
+                  <tr>
+                    <th className="px-3 py-2">Invoice</th>
+                    <th className="px-3 py-2">Buyer GSTIN</th>
+                    <th className="px-3 py-2">POS</th>
+                    <th className="px-3 py-2 text-right">Taxable</th>
+                    <th className="px-3 py-2 text-right">Value</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border/70">
+                  {gstr1Summary.b2bInvoices.length === 0 ? (
+                    <tr>
+                      <td colSpan={5} className="py-6 text-center text-muted-foreground">
+                        No B2B GSTIN invoices recorded in this period.
+                      </td>
+                    </tr>
+                  ) : (
+                    gstr1Summary.b2bInvoices.map((inv) => (
+                      <tr key={inv.invoiceNumber} className="hover:bg-[var(--surface-hover)]">
+                        <td className="px-3 py-2 font-mono font-bold text-foreground">
+                          {inv.invoiceNumber}
+                        </td>
+                        <td className="px-3 py-2 font-mono text-amber-800 dark:text-amber-300">
+                          {inv.customerGstin}
+                        </td>
+                        <td className="px-3 py-2 text-muted-foreground">{inv.placeOfSupply}</td>
+                        <td className="px-3 py-2 text-right tabular-nums">{formatINR(inv.taxableValue)}</td>
+                        <td className="px-3 py-2 text-right font-bold tabular-nums">{formatINR(inv.invoiceValue)}</td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+
       {/* Offline Sales History Table */}
       <div className="rounded-2xl border border-border bg-card shadow-[var(--shadow-card)] overflow-hidden">
         <div className="border-b border-border bg-[var(--surface-subtle)] p-4 flex flex-wrap items-center justify-between gap-3">
@@ -689,9 +920,11 @@ export function OfflineAnalyticsTab({
                         </td>
                         <td className="px-4 py-3">
                           <p className="font-bold text-foreground">{sale.customerName}</p>
-                          {sale.customerPhone && (
+                          {(sale.customerPhone || sale.customerGstin) && (
                             <p className="font-mono text-[10.5px] text-muted-foreground">
-                              {sale.customerPhone}
+                              {sale.customerPhone || ""}
+                              {sale.customerPhone && sale.customerGstin ? " · " : ""}
+                              {sale.customerGstin ? `GSTIN: ${sale.customerGstin}` : ""}
                             </p>
                           )}
                         </td>

@@ -25,7 +25,7 @@ export async function generateMetadata({
     return {
       title: "Policy Not Found",
       description:
-        "Boutique visit, in-store exchange, booking, privacy, and terms & conditions for Teena Collection.",
+        "Boutique visit, in-store exchange, booking, privacy policy, and terms of service for Teena Collection, Kota, Rajasthan.",
       robots: {
         index: false,
         follow: false,

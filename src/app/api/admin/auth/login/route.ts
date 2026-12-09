@@ -3,16 +3,23 @@ import {
   ADMIN_LOGGED_OUT_COOKIE,
   ADMIN_SESSION_COOKIE,
   assertSameOrigin,
+  checkLoginRateLimit,
+  clearLoginFailures,
   createAdminSession,
+  createSignedSessionCookieValue,
   detectDeviceMetadata,
   findAdminByIdentifier,
   generateId,
   getAdminDisplayIdentifier,
   getRequestCookieOptions,
+  getSessionSigningSecret,
   isSessionExpired,
+  isStrictProductionAuth,
   jsonError,
+  recordLoginFailure,
   sanitizeAdminForClient,
   sanitizeSessionForClient,
+  SESSION_ABSOLUTE_TTL_MS,
   verifyPassword,
   withDbWrite,
 } from "@/lib/db";
@@ -22,6 +29,17 @@ export async function POST(req: Request) {
   try {
     const originError = assertSameOrigin(req);
     if (originError) return originError;
+
+    if (isStrictProductionAuth()) {
+      try {
+        getSessionSigningSecret();
+      } catch (err) {
+        return jsonError(
+          (err as Error).message || "Server auth configuration error.",
+          500,
+        );
+      }
+    }
 
     const body = await req.json().catch(() => ({}));
     const rawIdentifier = String(body?.emailOrPhone || body?.identifier || "").trim();
@@ -35,6 +53,21 @@ export async function POST(req: Request) {
     }
 
     const meta = detectDeviceMetadata(req);
+
+    const rateCheck = checkLoginRateLimit(meta.ip, rawIdentifier);
+    if (!rateCheck.allowed) {
+      return NextResponse.json(
+        {
+          ok: false,
+          error: "Too many failed login attempts. Please try again later.",
+          retryAfterSeconds: rateCheck.retryAfterSeconds,
+        },
+        {
+          status: 429,
+          headers: { "Retry-After": String(rateCheck.retryAfterSeconds) },
+        },
+      );
+    }
 
     const result = await withDbWrite((db) => {
       const admin = findAdminByIdentifier(db.admins, rawIdentifier);
@@ -69,8 +102,19 @@ export async function POST(req: Request) {
     });
 
     if (!result.ok) {
+      recordLoginFailure(meta.ip, rawIdentifier);
       return jsonError(result.error, result.status);
     }
+
+    clearLoginFailures(meta.ip, rawIdentifier);
+
+    const expiresAtMs =
+      Date.parse(result.session.expiresAt || "") ||
+      Date.now() + SESSION_ABSOLUTE_TTL_MS;
+    const signedCookie = createSignedSessionCookieValue(
+      result.session.id,
+      expiresAtMs,
+    );
 
     const res = NextResponse.json({
       ok: true,
@@ -83,8 +127,8 @@ export async function POST(req: Request) {
 
     res.cookies.set(
       ADMIN_SESSION_COOKIE,
-      result.session.id,
-      getRequestCookieOptions(req, 60 * 60 * 24 * 7),
+      signedCookie,
+      getRequestCookieOptions(req, 60 * 60 * 24 * 30),
     );
     res.cookies.set(ADMIN_LOGGED_OUT_COOKIE, "", getRequestCookieOptions(req, 0));
 

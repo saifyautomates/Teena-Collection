@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import {
   Activity,
   AlertTriangle,
@@ -158,6 +158,7 @@ export function DashboardTab({
   // Table Filters & Search
   const [salesChannelFilter, setSalesChannelFilter] = useState<"all" | "online" | "pos">("pos");
   const [salesSearchQuery, setSalesSearchQuery] = useState("");
+  const deferredSalesSearchQuery = useDeferredValue(salesSearchQuery);
   const [showAllTransactions, setShowAllTransactions] = useState(false);
 
   // Transaction Details + Print Modals
@@ -181,6 +182,7 @@ export function DashboardTab({
   const [isRecentActivityModalOpen, setIsRecentActivityModalOpen] = useState(false);
   const [activityFilter, setActivityFilter] = useState<string>("all");
   const [activitySearch, setActivitySearch] = useState("");
+  const deferredActivitySearch = useDeferredValue(activitySearch);
   const [selectedActivity, setSelectedActivity] = useState<ActivityLog | null>(null);
 
   // Close date dropdown on outside click
@@ -299,8 +301,8 @@ export function DashboardTab({
       combined = combined.filter((row) => row.source === "POS");
     }
 
-    if (salesSearchQuery.trim()) {
-      const q = salesSearchQuery.toLowerCase().trim();
+    if (deferredSalesSearchQuery.trim()) {
+      const q = deferredSalesSearchQuery.toLowerCase().trim();
       combined = combined.filter(
         (row) =>
           row.refNumber.toLowerCase().includes(q) ||
@@ -314,7 +316,7 @@ export function DashboardTab({
     }
 
     return combined;
-  }, [orders, posSales, salesChannelFilter, salesSearchQuery]);
+  }, [orders, posSales, salesChannelFilter, deferredSalesSearchQuery]);
 
   const matchingOrder = useMemo(() => {
     if (!selectedSale || selectedSale.source !== "Online") return null;
@@ -338,8 +340,8 @@ export function DashboardTab({
   const filteredActivities = useMemo(() => {
     return activities.filter((act) => {
       if (activityFilter !== "all" && act.type !== activityFilter) return false;
-      if (activitySearch.trim()) {
-        const q = activitySearch.toLowerCase().trim();
+      if (deferredActivitySearch.trim()) {
+        const q = deferredActivitySearch.toLowerCase().trim();
         return (
           act.title.toLowerCase().includes(q) ||
           act.detail.toLowerCase().includes(q) ||
@@ -348,7 +350,7 @@ export function DashboardTab({
       }
       return true;
     });
-  }, [activities, activityFilter, activitySearch]);
+  }, [activities, activityFilter, deferredActivitySearch]);
 
   const handleCopyId = async (val: string) => {
     try {
@@ -464,10 +466,7 @@ export function DashboardTab({
               Executive Performance Overview
             </h2>
             <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/12 border border-emerald-500/30 px-2.5 py-0.5 text-[10px] font-bold text-emerald-800 dark:text-emerald-300">
-              <span className="relative flex size-2">
-                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
-                <span className="relative inline-flex size-2 rounded-full bg-emerald-500" />
-              </span>
+              <span className="inline-flex size-2 rounded-full bg-emerald-500" />
               <span>Live Synced · IST</span>
             </span>
           </div>

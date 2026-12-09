@@ -3,11 +3,11 @@ import {
   getStorageStatus,
   jsonError,
   jsonOk,
-  requireAdminAuth,
+  requireAdminPermission,
 } from "@/lib/db";
 
 export async function GET(req: Request) {
-  const auth = await requireAdminAuth(req);
+  const auth = await requireAdminPermission(req, "analytics:read");
   if (!auth.ok) return auth.response;
 
   try {
@@ -19,7 +19,7 @@ export async function GET(req: Request) {
 }
 
 export async function POST(req: Request) {
-  const auth = await requireAdminAuth(req);
+  const auth = await requireAdminPermission(req, "settings:write");
   if (!auth.ok) return auth.response;
 
   try {

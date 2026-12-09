@@ -163,7 +163,59 @@ describe("Teena Collection Black-Box HTTP E2E (R1 + R2)", () => {
     if (!USE_GOOGLE_DRIVER) {
       tempDataDir = await fs.mkdtemp(path.join(os.tmpdir(), "teena-e2e-data-"));
       const srcDb = path.join(ROOT_DIR, "data", "store-db.json");
-      await fs.copyFile(srcDb, path.join(tempDataDir, "store-db.json"));
+      const seeded = JSON.parse(await fs.readFile(srcDb, "utf8"));
+      if (!Array.isArray(seeded.coupons)) seeded.coupons = [];
+      if (!seeded.coupons.some((c) => c.code.toUpperCase() === "BOUTIQUEVIP")) {
+        seeded.coupons.push({
+          id: "coup-e2e-vip",
+          code: "BOUTIQUEVIP",
+          discountType: "percentage",
+          discountValue: 10,
+          minimumOrderValue: 2000,
+          isPublic: false,
+          isActive: true,
+          channel: "all",
+          usageCount: 0,
+          totalRevenue: 0,
+          totalSavings: 0,
+          createdAt: "2026-04-01T00:00:00.000Z",
+        });
+      }
+      if (!Array.isArray(seeded.products)) seeded.products = [];
+      if (seeded.products.length === 0) {
+        seeded.products.push({
+          id: "p-e2e-1",
+          sku: "TC-E2E-001",
+          barcode: "8904100000801",
+          name: "E2E Fixture Kota Kurta",
+          slug: "e2e-fixture-kota-kurta",
+          brand: "Teena Collection",
+          categoryId: "designer-suits",
+          category: "Designer Suits",
+          collectionTag: "Festive",
+          price: 1800,
+          mrp: 2200,
+          costPrice: 850,
+          gstRate: 5,
+          hsnCode: "6204",
+          deliveryFee: 0,
+          stock: 10,
+          lowStockAt: 2,
+          salesChannel: "OFFLINE_ONLY",
+          isActive: true,
+          isFeatured: false,
+          image: "",
+          gallery: [],
+          description: "Fixture product for E2E HTTP suite",
+          highlights: [],
+          variants: [],
+          sectionIds: [],
+          relatedProductIds: [],
+          createdAt: "2026-04-01T00:00:00.000Z",
+          updatedAt: "2026-04-01T00:00:00.000Z",
+        });
+      }
+      await fs.writeFile(path.join(tempDataDir, "store-db.json"), JSON.stringify(seeded, null, 2), "utf8");
       env.TEENA_DATA_DIR = tempDataDir;
     }
 

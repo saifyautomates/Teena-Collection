@@ -1,3 +1,4 @@
+import { hasPermission } from "@/lib/auth-utils";
 import {
   jsonError,
   jsonOk,
@@ -21,6 +22,15 @@ export async function GET(req: Request) {
     const safeDb = sanitizeDbForAdminClient(db, auth.session.id);
     const scope = new URL(req.url).searchParams.get("scope");
 
+    const role = auth.admin.role;
+    const canSessions = hasPermission(role, "sessions:read");
+    const canAdmins = hasPermission(role, "admins:manage");
+    const canOrders = hasPermission(role, "orders:read");
+    const canQueries = hasPermission(role, "queries:write");
+    const canSms = hasPermission(role, "sms:write");
+    const canAnalytics = hasPermission(role, "analytics:read");
+    const canReviews = hasPermission(role, "reviews:write");
+
     if (scope === "core") {
       return jsonOk({
         scope: "core",
@@ -35,13 +45,15 @@ export async function GET(req: Request) {
           ...c,
           image: stripInlineDataImage(c.image),
         })),
-        orders: safeDb.orders.map((o) => ({
-          ...o,
-          items: o.items.map((it) => {
-            const cleanImage = stripInlineDataImage(it.image);
-            return cleanImage ? { ...it, image: cleanImage } : { ...it, image: undefined };
-          }),
-        })),
+        orders: canOrders
+          ? safeDb.orders.map((o) => ({
+              ...o,
+              items: o.items.map((it) => {
+                const cleanImage = stripInlineDataImage(it.image);
+                return cleanImage ? { ...it, image: cleanImage } : { ...it, image: undefined };
+              }),
+            }))
+          : [],
         posSales: safeDb.posSales.map((s) => ({
           ...s,
           items: s.items.map((it) => {
@@ -51,7 +63,7 @@ export async function GET(req: Request) {
         })),
         posReturns: safeDb.posReturns,
         returnVouchers: safeDb.returnVouchers,
-        onlineReturns: safeDb.onlineReturns,
+        onlineReturns: canOrders ? safeDb.onlineReturns : [],
         customers: safeDb.customers.map((c) => ({
           ...c,
           avatarUrl: c.avatarUrl ? stripInlineDataImage(c.avatarUrl) || undefined : undefined,
@@ -66,11 +78,11 @@ export async function GET(req: Request) {
         policies: [],
         marketing: safeDb.marketing,
         settings: safeDb.settings,
-        admins: safeDb.admins,
-        sessions: safeDb.sessions,
+        admins: canAdmins || canSessions ? safeDb.admins : [sanitizeAdminForClient(auth.admin)],
+        sessions: canSessions ? safeDb.sessions : [],
         notifications: safeDb.notifications,
         visitors: [],
-        activities: [],
+        activities: canAnalytics ? safeDb.activities.slice(0, 15) : [],
         heldPosCarts: safeDb.heldPosCarts,
         currentAdmin: sanitizeAdminForClient(auth.admin),
         currentSessionId: auth.session.publicId || auth.session.id,
@@ -79,6 +91,15 @@ export async function GET(req: Request) {
 
     return jsonOk({
       ...safeDb,
+      admins: canAdmins || canSessions ? safeDb.admins : [sanitizeAdminForClient(auth.admin)],
+      sessions: canSessions ? safeDb.sessions : [],
+      orders: canOrders ? safeDb.orders : [],
+      onlineReturns: canOrders ? safeDb.onlineReturns : [],
+      queries: canQueries ? safeDb.queries : [],
+      smsLogs: canSms ? safeDb.smsLogs : [],
+      visitors: canAnalytics ? safeDb.visitors : [],
+      activities: canAnalytics ? safeDb.activities : [],
+      reviews: canReviews ? safeDb.reviews : [],
       currentAdmin: sanitizeAdminForClient(auth.admin),
       currentSessionId: auth.session.publicId || auth.session.id,
     });

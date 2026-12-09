@@ -1,6 +1,6 @@
 import {
   withDbWrite,
-  requireAdminAuth,
+  requireAdminPermission,
   jsonOk,
   jsonError,
   generateId,
@@ -14,7 +14,7 @@ export async function DELETE(
   req: Request,
   { params }: { params: Promise<{ id: string }> },
 ) {
-  const auth = await requireAdminAuth(req);
+  const auth = await requireAdminPermission(req, "pos:write");
   if (!auth.ok) return auth.response;
 
   const { id } = await params;
@@ -99,6 +99,15 @@ export async function DELETE(
       if (customer) {
         customer.totalOrders = Math.max(0, customer.totalOrders - 1);
         customer.totalSpent = Math.max(0, round2(customer.totalSpent - sale.total));
+      }
+      if (sale.exchangeReturnId) {
+        const linkedReturn = db.posReturns.find(
+          (r) => r.id === sale.exchangeReturnId || r.exchangeSaleId === sale.id,
+        );
+        if (linkedReturn) {
+          linkedReturn.exchangeSaleId = undefined;
+          linkedReturn.exchangeCreditApplied = 0;
+        }
       }
     }
 

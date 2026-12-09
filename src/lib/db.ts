@@ -14,16 +14,25 @@ import type {
 import { createSeedDatabase } from "./seed-data";
 import { nowISO } from "./date-utils";
 import {
+  type AdminPermission,
+  createSignedSessionCookieValue,
   ensureBootstrapAdmins,
   findAdminByIdentifier,
   getAdminDisplayIdentifier,
   getRequestCookieOptions,
+  getSessionSigningSecret,
+  hasPermission,
   hashPassword,
   isHttpsRequest,
+  isStrictProductionAuth,
+  isValidAdminRole,
   isValidEmail,
   normalizePhone,
   phoneDigits,
+  SESSION_ABSOLUTE_TTL_MS,
+  SESSION_IDLE_TTL_MS,
   verifyPassword,
+  verifySignedSessionCookieValue,
 } from "./auth-utils";
 import {
   getGoogleAuthMode,
@@ -46,16 +55,25 @@ import {
 } from "./google-sheets-db";
 
 export {
+  type AdminPermission,
+  createSignedSessionCookieValue,
   ensureBootstrapAdmins,
   findAdminByIdentifier,
   getAdminDisplayIdentifier,
   getRequestCookieOptions,
+  getSessionSigningSecret,
+  hasPermission,
   hashPassword,
   isHttpsRequest,
+  isStrictProductionAuth,
+  isValidAdminRole,
   isValidEmail,
   normalizePhone,
   phoneDigits,
+  SESSION_ABSOLUTE_TTL_MS,
+  SESSION_IDLE_TTL_MS,
   verifyPassword,
+  verifySignedSessionCookieValue,
 };
 
 export const DB_DIR = path.join(process.cwd(), "data");
@@ -65,8 +83,6 @@ export const DB_TMP_PATH = path.join(DB_DIR, "store-db.json.tmp");
 export const ADMIN_SESSION_COOKIE = "teena_admin_session";
 export const ADMIN_LOGGED_OUT_COOKIE = "teena_admin_logged_out";
 
-const SESSION_IDLE_TTL_MS = 24 * 60 * 60 * 1000; // 24h idle timeout
-const SESSION_ABSOLUTE_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7d absolute lifetime
 const LEGACY_DEMO_SESSION_ID = "sess-demo-teena";
 const DEFAULT_SHEETS_CACHE_TTL_MS = 15_000;
 const DEFAULT_PRE_MUTATION_FRESHNESS_MS = 15_000;
@@ -215,7 +231,11 @@ async function writeDbAtomic(db: StoreDatabase): Promise<void> {
 }
 
 export function isDemoBootstrapEnabled(): boolean {
-  return process.env.NODE_ENV !== "production" && process.env.ENABLE_DEMO_AUTH === "true";
+  return (
+    process.env.NODE_ENV !== "production" &&
+    !isStrictProductionAuth() &&
+    process.env.ENABLE_DEMO_AUTH === "true"
+  );
 }
 
 export function generateSessionToken(): string {
@@ -223,9 +243,36 @@ export function generateSessionToken(): string {
 }
 
 function normalizeLoadedDb(db: StoreDatabase): void {
-  if (!Array.isArray(db.sessions)) {
-    db.sessions = [];
+  const arrayKeys: Array<keyof StoreDatabase> = [
+    "products",
+    "categories",
+    "orders",
+    "posSales",
+    "posReturns",
+    "returnVouchers",
+    "onlineReturns",
+    "customers",
+    "coupons",
+    "reviews",
+    "queries",
+    "smsLogs",
+    "heroSlides",
+    "mediaAssets",
+    "homepageSections",
+    "policies",
+    "admins",
+    "sessions",
+    "notifications",
+    "visitors",
+    "activities",
+    "heldPosCarts",
+  ];
+  for (const key of arrayKeys) {
+    if (!Array.isArray(db[key])) {
+      (db as unknown as Record<string, unknown[]>)[key] = [];
+    }
   }
+
   db.sessions = db.sessions.filter((s) => s.id !== LEGACY_DEMO_SESSION_ID);
   for (const session of db.sessions) {
     if (!session.publicId) {
@@ -579,9 +626,17 @@ export function parseCookieHeader(cookieHeader: string | null): Record<string, s
   return cookies;
 }
 
-export function getSessionIdFromRequest(req: Request): string | null {
+export function getRawSessionCookieFromRequest(req: Request): string | null {
   const cookies = parseCookieHeader(req.headers.get("cookie"));
-  return cookies[ADMIN_SESSION_COOKIE] || null;
+  const val = cookies[ADMIN_SESSION_COOKIE];
+  return val ? String(val).trim() : null;
+}
+
+export function getSessionIdFromRequest(req: Request): string | null {
+  const rawCookie = getRawSessionCookieFromRequest(req);
+  if (!rawCookie) return null;
+  const verified = verifySignedSessionCookieValue(rawCookie);
+  return verified ? verified.sessionId : null;
 }
 
 export function isLoggedOutCookieSet(req: Request): boolean {
@@ -618,8 +673,9 @@ export function detectDeviceMetadata(req: Request): {
   else if (/Linux/i.test(ua)) os = "Linux";
 
   const ip =
+    req.headers.get("x-vercel-forwarded-for")?.split(",")[0]?.trim() ||
+    req.headers.get("x-real-ip")?.trim() ||
     req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
-    req.headers.get("x-real-ip") ||
     "127.0.0.1";
 
   return { deviceType, browser, os, ip };
@@ -644,24 +700,10 @@ export function assertSameOrigin(req: Request): NextResponse | null {
     return null;
   }
 
-  const originHeader = req.headers.get("origin");
-  if (!originHeader) {
-    return null;
-  }
-
-  if (originHeader === "null") {
+  const secFetchSite = req.headers.get("sec-fetch-site")?.trim().toLowerCase();
+  if (secFetchSite === "cross-site") {
     return NextResponse.json(
-      { ok: false, error: "Forbidden: Cross-origin request rejected." },
-      { status: 403 },
-    );
-  }
-
-  let originUrl: URL;
-  try {
-    originUrl = new URL(originHeader);
-  } catch {
-    return NextResponse.json(
-      { ok: false, error: "Forbidden: Invalid request origin." },
+      { ok: false, error: "Forbidden: Cross-site request rejected." },
       { status: 403 },
     );
   }
@@ -686,17 +728,64 @@ export function assertSameOrigin(req: Request): NextResponse | null {
     req.headers.get("x-forwarded-host")?.split(",")[0]?.trim() ||
     req.headers.get("host")?.trim();
 
-  if (allowedOrigins.has(originUrl.origin)) {
-    return null;
-  }
-  if (hostHeader && originUrl.host.toLowerCase() === hostHeader.toLowerCase()) {
-    return null;
+  const originHeader = req.headers.get("origin");
+  if (originHeader) {
+    if (originHeader === "null") {
+      return NextResponse.json(
+        { ok: false, error: "Forbidden: Cross-origin request rejected." },
+        { status: 403 },
+      );
+    }
+
+    let originUrl: URL;
+    try {
+      originUrl = new URL(originHeader);
+    } catch {
+      return NextResponse.json(
+        { ok: false, error: "Forbidden: Invalid request origin." },
+        { status: 403 },
+      );
+    }
+
+    if (allowedOrigins.has(originUrl.origin)) {
+      return null;
+    }
+    if (hostHeader && originUrl.host.toLowerCase() === hostHeader.toLowerCase()) {
+      return null;
+    }
+
+    return NextResponse.json(
+      { ok: false, error: "Forbidden: Cross-origin request rejected." },
+      { status: 403 },
+    );
   }
 
-  return NextResponse.json(
-    { ok: false, error: "Forbidden: Cross-origin request rejected." },
-    { status: 403 },
-  );
+  const refererHeader = req.headers.get("referer");
+  if (refererHeader) {
+    let refererUrl: URL;
+    try {
+      refererUrl = new URL(refererHeader);
+    } catch {
+      return NextResponse.json(
+        { ok: false, error: "Forbidden: Invalid request referer." },
+        { status: 403 },
+      );
+    }
+
+    if (allowedOrigins.has(refererUrl.origin)) {
+      return null;
+    }
+    if (hostHeader && refererUrl.host.toLowerCase() === hostHeader.toLowerCase()) {
+      return null;
+    }
+
+    return NextResponse.json(
+      { ok: false, error: "Forbidden: Cross-origin referer rejected." },
+      { status: 403 },
+    );
+  }
+
+  return null;
 }
 
 export function isSessionExpired(session: UserSession, nowMs = Date.now()): boolean {
@@ -727,7 +816,7 @@ export function createAdminSession(
     browser: meta.browser,
     os: meta.os,
     ip: meta.ip,
-    location: "Jaipur, Rajasthan, IN",
+    location: "Kota, Rajasthan, IN",
     isCurrentDevice: false,
     lastActiveAt: new Date(now).toISOString(),
     expiresAt: new Date(now + SESSION_ABSOLUTE_TTL_MS).toISOString(),
@@ -813,99 +902,161 @@ export async function requireAdminAuth(req: Request): Promise<AdminAuthResult> {
     };
   }
 
-  const sessionId = getSessionIdFromRequest(req);
-  const db = await readDb();
-  if (!sessionId || sessionId === LEGACY_DEMO_SESSION_ID) {
-    const defaultAdmin =
-      db.admins.find(
-        (a) => a.id === "adm-jack" && a.status === "active" && a.role === "super_admin",
-      ) ??
-      db.admins.find((a) => a.status === "active" && a.role === "super_admin") ??
-      db.admins.find((a) => a.status === "active") ??
-      db.admins[0];
-    if (defaultAdmin) {
-      const now = nowISO();
+  const strict = isStrictProductionAuth();
+  if (strict) {
+    try {
+      getSessionSigningSecret();
+    } catch (err) {
       return {
-        ok: true,
-        admin: defaultAdmin,
-        session: {
-          id: "direct-admin-access",
-          userId: defaultAdmin.id,
-          userName: defaultAdmin.name,
-          userEmail: defaultAdmin.email,
-          role: "admin",
-          deviceType: "desktop",
-          browser: "Browser",
-          os: "Local",
-          ip: "127.0.0.1",
-          location: "Local",
-          lastActiveAt: now,
-          isCurrentDevice: true,
-        },
+        ok: false,
+        response: NextResponse.json(
+          {
+            ok: false,
+            error:
+              (err as Error).message ||
+              "Server auth configuration error: SESSION_SECRET is missing.",
+          },
+          { status: 500 },
+        ),
       };
     }
-    return {
-      ok: false,
-      response: NextResponse.json(
-        { ok: false, error: "Unauthorized: No active admin found." },
-        { status: 401 },
-      ),
-    };
   }
 
-  const session = db.sessions.find(
-    (s) => s.id === sessionId && s.role === "admin",
-  );
-  if (!session) {
-    return {
-      ok: false,
-      response: NextResponse.json(
-        { ok: false, error: "Unauthorized: Admin session expired or revoked." },
-        { status: 401 },
-      ),
-    };
-  }
-
-  const nowMs = Date.now();
-  if (isSessionExpired(session, nowMs)) {
-    await withDbWrite((writableDb) => {
-      writableDb.sessions = writableDb.sessions.filter(
-        (s) => s.role !== "admin" || !isSessionExpired(s, nowMs),
-      );
-    }).catch(() => undefined);
-    return {
-      ok: false,
-      response: NextResponse.json(
-        { ok: false, error: "Unauthorized: Admin session expired or revoked." },
-        { status: 401 },
-      ),
-    };
-  }
-
-  const admin = db.admins.find(
-    (a) => a.id === session.userId && a.status === "active",
-  );
-  if (!admin) {
-    return {
-      ok: false,
-      response: NextResponse.json(
-        { ok: false, error: "Unauthorized: Admin access revoked." },
-        { status: 401 },
-      ),
-    };
-  }
-
-  // Quota protection: update lastActiveAt in memory only (never trigger a Sheets write on GET)
-  const lastMs = Date.parse(session.lastActiveAt);
-  if (Number.isNaN(lastMs) || nowMs - lastMs > 60_000) {
-    session.lastActiveAt = nowISO();
-    const state = getStoreState();
-    if (state.lastSerializedTabs) {
-      delete state.lastSerializedTabs.sessions;
+  const rawCookie = getRawSessionCookieFromRequest(req);
+  if (rawCookie) {
+    const verified = verifySignedSessionCookieValue(rawCookie);
+    if (!verified || verified.sessionId === LEGACY_DEMO_SESSION_ID) {
+      return {
+        ok: false,
+        response: NextResponse.json(
+          { ok: false, error: "Unauthorized: Invalid or tampered admin session cookie." },
+          { status: 401 },
+        ),
+      };
     }
+
+    const db = await readDb();
+    const session = db.sessions.find(
+      (s) => s.id === verified.sessionId && s.role === "admin",
+    );
+    if (!session) {
+      return {
+        ok: false,
+        response: NextResponse.json(
+          { ok: false, error: "Unauthorized: Admin session expired or revoked." },
+          { status: 401 },
+        ),
+      };
+    }
+
+    const nowMs = Date.now();
+    if (isSessionExpired(session, nowMs)) {
+      await withDbWrite((writableDb) => {
+        writableDb.sessions = writableDb.sessions.filter(
+          (s) => s.role !== "admin" || !isSessionExpired(s, nowMs),
+        );
+      }).catch(() => undefined);
+      return {
+        ok: false,
+        response: NextResponse.json(
+          { ok: false, error: "Unauthorized: Admin session expired or revoked." },
+          { status: 401 },
+        ),
+      };
+    }
+
+    const admin = db.admins.find(
+      (a) => a.id === session.userId && a.status === "active",
+    );
+    if (!admin) {
+      return {
+        ok: false,
+        response: NextResponse.json(
+          { ok: false, error: "Unauthorized: Admin access revoked." },
+          { status: 401 },
+        ),
+      };
+    }
+
+    // Quota protection: update lastActiveAt in memory only (never trigger a Sheets write on GET)
+    const lastMs = Date.parse(session.lastActiveAt);
+    if (Number.isNaN(lastMs) || nowMs - lastMs > 60_000) {
+      session.lastActiveAt = nowISO();
+      const state = getStoreState();
+      if (state.lastSerializedTabs) {
+        delete state.lastSerializedTabs.sessions;
+      }
+    }
+
+    return { ok: true, session, admin };
   }
 
-  return { ok: true, session, admin };
+  if (strict) {
+    return {
+      ok: false,
+      response: NextResponse.json(
+        { ok: false, error: "Unauthorized: Admin authentication required." },
+        { status: 401 },
+      ),
+    };
+  }
+
+  const db = await readDb();
+  const defaultAdmin =
+    db.admins.find(
+      (a) => a.id === "adm-jack" && a.status === "active" && a.role === "super_admin",
+    ) ??
+    db.admins.find((a) => a.status === "active" && a.role === "super_admin") ??
+    db.admins.find((a) => a.status === "active") ??
+    db.admins[0];
+  if (defaultAdmin) {
+    const now = nowISO();
+    return {
+      ok: true,
+      admin: defaultAdmin,
+      session: {
+        id: "direct-admin-access",
+        userId: defaultAdmin.id,
+        userName: defaultAdmin.name,
+        userEmail: defaultAdmin.email,
+        role: "admin",
+        deviceType: "desktop",
+        browser: "Browser",
+        os: "Local",
+        ip: "127.0.0.1",
+        location: "Kota, Rajasthan, IN",
+        lastActiveAt: now,
+        isCurrentDevice: true,
+      },
+    };
+  }
+  return {
+    ok: false,
+    response: NextResponse.json(
+      { ok: false, error: "Unauthorized: No active admin found." },
+      { status: 401 },
+    ),
+  };
+}
+
+export async function requireAdminPermission(
+  req: Request,
+  permission: AdminPermission,
+): Promise<AdminAuthResult> {
+  const auth = await requireAdminAuth(req);
+  if (!auth.ok) return auth;
+
+  if (!hasPermission(auth.admin.role, permission)) {
+    return {
+      ok: false,
+      response: NextResponse.json(
+        { ok: false, error: "Insufficient permissions." },
+        { status: 403 },
+      ),
+    };
+  }
+
+  return auth;
 }
 
 export async function requireSuperAdmin(req: Request): Promise<AdminAuthResult> {
@@ -923,6 +1074,191 @@ export async function requireSuperAdmin(req: Request): Promise<AdminAuthResult> 
   }
 
   return auth;
+}
+
+// ---------------------------------------------------------------------------
+// Failed-Attempt Login Rate Limiting
+// ---------------------------------------------------------------------------
+
+const LOGIN_RATE_LIMIT_WINDOW_MS = 15 * 60 * 1000; // 15 minutes
+const MAX_FAILED_LOGIN_PER_PAIR = 5;
+const MAX_FAILED_LOGIN_PER_IDENTIFIER = 20;
+const MAX_FAILED_LOGIN_PER_IP = 25;
+const MAX_RATE_LIMIT_ENTRIES = 5000;
+
+interface LoginRateBucket {
+  count: number;
+  windowStartMs: number;
+}
+
+interface LoginRateLimitState {
+  byPair: Map<string, LoginRateBucket>;
+  byIp: Map<string, LoginRateBucket>;
+  byIdentifier: Map<string, LoginRateBucket>;
+}
+
+const globalForRateLimits = globalThis as typeof globalThis & {
+  __teenaLoginRateLimits?: LoginRateLimitState;
+};
+
+function getLoginRateLimitState(): LoginRateLimitState {
+  if (!globalForRateLimits.__teenaLoginRateLimits) {
+    globalForRateLimits.__teenaLoginRateLimits = {
+      byPair: new Map(),
+      byIp: new Map(),
+      byIdentifier: new Map(),
+    };
+  } else if (!globalForRateLimits.__teenaLoginRateLimits.byIdentifier) {
+    globalForRateLimits.__teenaLoginRateLimits.byIdentifier = new Map();
+  }
+  return globalForRateLimits.__teenaLoginRateLimits;
+}
+
+function normalizeRateLimitKey(ip: string, identifier: string): {
+  cleanIp: string;
+  cleanId: string;
+  pairKey: string;
+} {
+  const cleanIp = String(ip || "127.0.0.1").trim() || "127.0.0.1";
+  const rawId = String(identifier || "").trim();
+  let cleanId = rawId.toLowerCase();
+  if (rawId && !rawId.includes("@")) {
+    const digits = rawId.replace(/\D/g, "");
+    if (digits.length >= 10) {
+      cleanId = `phone:${digits.slice(-10)}`;
+    }
+  }
+  return {
+    cleanIp,
+    cleanId,
+    pairKey: `${cleanIp}::${cleanId}`,
+  };
+}
+
+function pruneExpiredBuckets(map: Map<string, LoginRateBucket>, nowMs: number): void {
+  for (const [k, bucket] of map.entries()) {
+    if (nowMs - bucket.windowStartMs >= LOGIN_RATE_LIMIT_WINDOW_MS) {
+      map.delete(k);
+    }
+  }
+  while (map.size >= MAX_RATE_LIMIT_ENTRIES) {
+    const oldestKey = map.keys().next().value;
+    if (oldestKey === undefined) break;
+    map.delete(oldestKey);
+  }
+}
+
+export function checkLoginRateLimit(
+  ip: string,
+  identifier: string,
+  nowMs: number = Date.now(),
+): { allowed: true } | { allowed: false; retryAfterSeconds: number } {
+  const state = getLoginRateLimitState();
+  const { cleanIp, cleanId, pairKey } = normalizeRateLimitKey(ip, identifier);
+
+  const ipBucket = state.byIp.get(cleanIp);
+  if (ipBucket) {
+    const elapsed = nowMs - ipBucket.windowStartMs;
+    if (elapsed >= LOGIN_RATE_LIMIT_WINDOW_MS) {
+      state.byIp.delete(cleanIp);
+    } else if (ipBucket.count >= MAX_FAILED_LOGIN_PER_IP) {
+      return {
+        allowed: false,
+        retryAfterSeconds: Math.max(
+          1,
+          Math.ceil((LOGIN_RATE_LIMIT_WINDOW_MS - elapsed) / 1000),
+        ),
+      };
+    }
+  }
+
+  if (cleanId) {
+    const idBucket = state.byIdentifier.get(cleanId);
+    if (idBucket) {
+      const elapsed = nowMs - idBucket.windowStartMs;
+      if (elapsed >= LOGIN_RATE_LIMIT_WINDOW_MS) {
+        state.byIdentifier.delete(cleanId);
+      } else if (idBucket.count >= MAX_FAILED_LOGIN_PER_IDENTIFIER) {
+        return {
+          allowed: false,
+          retryAfterSeconds: Math.max(
+            1,
+            Math.ceil((LOGIN_RATE_LIMIT_WINDOW_MS - elapsed) / 1000),
+          ),
+        };
+      }
+    }
+  }
+
+  const pairBucket = state.byPair.get(pairKey);
+  if (pairBucket) {
+    const elapsed = nowMs - pairBucket.windowStartMs;
+    if (elapsed >= LOGIN_RATE_LIMIT_WINDOW_MS) {
+      state.byPair.delete(pairKey);
+    } else if (pairBucket.count >= MAX_FAILED_LOGIN_PER_PAIR) {
+      return {
+        allowed: false,
+        retryAfterSeconds: Math.max(
+          1,
+          Math.ceil((LOGIN_RATE_LIMIT_WINDOW_MS - elapsed) / 1000),
+        ),
+      };
+    }
+  }
+
+  return { allowed: true };
+}
+
+export function recordLoginFailure(
+  ip: string,
+  identifier: string,
+  nowMs: number = Date.now(),
+): void {
+  const state = getLoginRateLimitState();
+  const { cleanIp, cleanId, pairKey } = normalizeRateLimitKey(ip, identifier);
+
+  pruneExpiredBuckets(state.byIp, nowMs);
+  pruneExpiredBuckets(state.byIdentifier, nowMs);
+  pruneExpiredBuckets(state.byPair, nowMs);
+
+  const ipBucket = state.byIp.get(cleanIp);
+  if (!ipBucket || nowMs - ipBucket.windowStartMs >= LOGIN_RATE_LIMIT_WINDOW_MS) {
+    state.byIp.set(cleanIp, { count: 1, windowStartMs: nowMs });
+  } else {
+    ipBucket.count += 1;
+  }
+
+  if (cleanId) {
+    const idBucket = state.byIdentifier.get(cleanId);
+    if (!idBucket || nowMs - idBucket.windowStartMs >= LOGIN_RATE_LIMIT_WINDOW_MS) {
+      state.byIdentifier.set(cleanId, { count: 1, windowStartMs: nowMs });
+    } else {
+      idBucket.count += 1;
+    }
+  }
+
+  const pairBucket = state.byPair.get(pairKey);
+  if (!pairBucket || nowMs - pairBucket.windowStartMs >= LOGIN_RATE_LIMIT_WINDOW_MS) {
+    state.byPair.set(pairKey, { count: 1, windowStartMs: nowMs });
+  } else {
+    pairBucket.count += 1;
+  }
+}
+
+export function clearLoginFailures(ip: string, identifier: string): void {
+  const state = getLoginRateLimitState();
+  const { cleanId, pairKey } = normalizeRateLimitKey(ip, identifier);
+  state.byPair.delete(pairKey);
+  if (cleanId) {
+    state.byIdentifier.delete(cleanId);
+  }
+}
+
+export function resetLoginRateLimitsForTests(): void {
+  const state = getLoginRateLimitState();
+  state.byPair.clear();
+  state.byIp.clear();
+  state.byIdentifier.clear();
 }
 
 export async function establishDemoSession(
@@ -965,15 +1301,14 @@ export async function establishDemoSession(
           )
         : undefined;
       if (existingSess && existingAdmin) {
+        const expMs = nowMs + SESSION_ABSOLUTE_TTL_MS;
         existingSess.lastActiveAt = nowISO();
-        existingSess.expiresAt = new Date(
-          nowMs + SESSION_ABSOLUTE_TTL_MS,
-        ).toISOString();
+        existingSess.expiresAt = new Date(expMs).toISOString();
         return {
           authenticated: true,
           session: existingSess,
           admin: existingAdmin,
-          cookieValue: existingSess.id,
+          cookieValue: createSignedSessionCookieValue(existingSess.id, expMs),
         };
       }
     }
@@ -996,7 +1331,10 @@ export async function establishDemoSession(
       authenticated: true,
       session: demoSess,
       admin: defaultAdmin,
-      cookieValue: demoSess.id,
+      cookieValue: createSignedSessionCookieValue(
+        demoSess.id,
+        Date.parse(demoSess.expiresAt || "") || nowMs + SESSION_ABSOLUTE_TTL_MS,
+      ),
     };
   });
 }

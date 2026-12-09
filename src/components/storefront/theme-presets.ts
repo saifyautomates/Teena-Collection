@@ -264,7 +264,7 @@ export const CAMPAIGN_PRESETS: CampaignPreset[] = [
     id: "summer",
     name: "Summer Mulmul",
     suggestedTitle: "Summer Cotton & Mulmul",
-    suggestedSubtitle: "Breathable Jaipur hand-block prints for effortless everyday grace",
+    suggestedSubtitle: "Breathable Kota hand-block cotton prints for effortless everyday grace",
     themePreset: "SOFT_CREAM",
     cardStyle: "minimal",
     patternOverlay: "dots",

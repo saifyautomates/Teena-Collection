@@ -1,8 +1,8 @@
-import { readDb, requireAdminAuth, jsonOk, jsonError } from "@/lib/db";
+import { readDb, requireAdminPermission, jsonOk, jsonError } from "@/lib/db";
 import { calculateCouponDiscount } from "@/lib/pricing";
 
 export async function POST(req: Request) {
-  const auth = await requireAdminAuth(req);
+  const auth = await requireAdminPermission(req, "pos:read");
   if (!auth.ok) return auth.response;
 
   try {

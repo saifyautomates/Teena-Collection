@@ -1,5 +1,7 @@
 import type {
   DatePreset,
+  Gstr1B2BInvoiceRow,
+  Gstr1HsnSummaryRow,
   OnlineReturnRequest,
   Order,
   POSSale,
@@ -20,7 +22,14 @@ import {
   parseDateParts,
   toEpochMs,
 } from "./date-utils";
-import { round2 } from "./pricing";
+import {
+  calculateProRataLineBreakdowns,
+  extractGstinStateCode,
+  getHsnPreset,
+  isValidGstin,
+  normalizeGstin,
+  round2,
+} from "./pricing";
 import { generateCsv } from "./csv-utils";
 
 /**
@@ -832,4 +841,238 @@ export function buildDashboardCsvReport(
     ["Section / Timestamp", "Metric / Ref", "Channel", "Customer", "Payment", "Status", "Amount"],
     [...rows, ...txRows.map((t) => t.row)],
   );
+}
+
+const GST_STATE_NAMES: Record<string, string> = {
+  "01": "01-Jammu & Kashmir",
+  "02": "02-Himachal Pradesh",
+  "03": "03-Punjab",
+  "04": "04-Chandigarh",
+  "05": "05-Uttarakhand",
+  "06": "06-Haryana",
+  "07": "07-Delhi",
+  "08": "08-Rajasthan",
+  "09": "09-Uttar Pradesh",
+  "10": "10-Bihar",
+  "11": "11-Sikkim",
+  "12": "12-Arunachal Pradesh",
+  "13": "13-Nagaland",
+  "14": "14-Manipur",
+  "15": "15-Mizoram",
+  "16": "16-Tripura",
+  "17": "17-Meghalaya",
+  "18": "18-Assam",
+  "19": "19-West Bengal",
+  "20": "20-Jharkhand",
+  "21": "21-Odisha",
+  "22": "22-Chhattisgarh",
+  "23": "23-Madhya Pradesh",
+  "24": "24-Gujarat",
+  "26": "26-Dadra & Nagar Haveli and Daman & Diu",
+  "27": "27-Maharashtra",
+  "29": "29-Karnataka",
+  "30": "30-Goa",
+  "31": "31-Lakshadweep",
+  "32": "32-Kerala",
+  "33": "33-Tamil Nadu",
+  "34": "34-Puducherry",
+  "35": "35-Andaman & Nicobar Islands",
+  "36": "36-Telangana",
+  "37": "37-Andhra Pradesh",
+  "38": "38-Ladakh",
+  "97": "97-Other Territory",
+  "99": "99-Centre Jurisdiction",
+};
+
+export interface Gstr1Summary {
+  sellerGstin: string;
+  sellerStateCode: string;
+  invoiceCount: number;
+  b2bInvoiceCount: number;
+  totalInvoiceValue: number;
+  totalTaxableValue: number;
+  totalCgst: number;
+  totalSgst: number;
+  totalIgst: number;
+  totalTax: number;
+  hsnSummary: Gstr1HsnSummaryRow[];
+  b2bInvoices: Gstr1B2BInvoiceRow[];
+}
+
+export function buildGstr1Summary(
+  posSales: POSSale[],
+  sellerGstin?: string,
+  range?: { from?: string; to?: string },
+): Gstr1Summary {
+  const normalizedSellerGstin = normalizeGstin(sellerGstin);
+  const sellerStateCode = extractGstinStateCode(normalizedSellerGstin) || "08";
+
+  let fromMs: number | undefined;
+  let toMsExclusive: number | undefined;
+
+  if (range?.from) {
+    const parsedFrom = parseDateParts(range.from);
+    if (parsedFrom) {
+      fromMs = istToUtcMs(parsedFrom.year, parsedFrom.month, parsedFrom.day, 0, 0, 0, 0);
+    } else {
+      const ms = toEpochMs(range.from);
+      if (!Number.isNaN(ms)) fromMs = ms;
+    }
+  }
+  if (range?.to) {
+    const parsedTo = parseDateParts(range.to);
+    if (parsedTo) {
+      toMsExclusive = istToUtcMs(parsedTo.year, parsedTo.month, parsedTo.day + 1, 0, 0, 0, 0);
+    } else {
+      const ms = toEpochMs(range.to);
+      if (!Number.isNaN(ms)) toMsExclusive = ms + 1;
+    }
+  }
+
+  const hsnMap = new Map<string, Gstr1HsnSummaryRow>();
+  const b2bInvoices: Gstr1B2BInvoiceRow[] = [];
+
+  let invoiceCount = 0;
+  let totalInvoiceValue = 0;
+  let totalTaxableValue = 0;
+  let totalCgst = 0;
+  let totalSgst = 0;
+  let totalIgst = 0;
+  let totalTax = 0;
+
+  for (const sale of posSales || []) {
+    if (!isValidPOSSale(sale)) continue;
+
+    if (fromMs !== undefined || toMsExclusive !== undefined) {
+      const ms = toEpochMs(sale.createdAt);
+      if (Number.isNaN(ms)) continue;
+      if (fromMs !== undefined && ms < fromMs) continue;
+      if (toMsExclusive !== undefined && ms >= toMsExclusive) continue;
+    }
+
+    invoiceCount++;
+
+    const saleTotal = Math.max(0, Number(sale.total || 0));
+    const roundOff = Number(sale.roundOff ?? 0);
+    const netGoodsTotal = round2(Math.max(0, saleTotal - roundOff));
+    const proRata = calculateProRataLineBreakdowns(sale.items || [], netGoodsTotal);
+
+    const normalizedCustGstin = normalizeGstin(sale.customerGstin);
+    const hasValidCustGstin =
+      Boolean(normalizedCustGstin) && isValidGstin(normalizedCustGstin);
+    const custStateCode = hasValidCustGstin
+      ? extractGstinStateCode(normalizedCustGstin)
+      : undefined;
+    const isInterState = Boolean(custStateCode && custStateCode !== sellerStateCode);
+
+    totalInvoiceValue = round2(totalInvoiceValue + saleTotal);
+
+    let invTaxable = 0;
+    let invCgst = 0;
+    let invSgst = 0;
+    let invIgst = 0;
+    let invTax = 0;
+    const invRates = new Set<number>();
+
+    const items = sale.items || [];
+    for (let i = 0; i < items.length; i++) {
+      const item = items[i];
+      const br = proRata.lines[i];
+      if (!br) continue;
+
+      const hsnCode = String(item.hsnCode || "6204").trim() || "6204";
+      const gstRate = br.gstRate;
+      const qty = Math.max(0, Math.floor(item.quantity || 0));
+      const igst = isInterState ? br.gstAmount : 0;
+      const cgst = isInterState ? 0 : br.cgst;
+      const sgst = isInterState ? 0 : br.sgst;
+
+      invRates.add(gstRate);
+      invTaxable = round2(invTaxable + br.taxableAmount);
+      invCgst = round2(invCgst + cgst);
+      invSgst = round2(invSgst + sgst);
+      invIgst = round2(invIgst + igst);
+      invTax = round2(invTax + br.gstAmount);
+
+      totalTaxableValue = round2(totalTaxableValue + br.taxableAmount);
+      totalCgst = round2(totalCgst + cgst);
+      totalSgst = round2(totalSgst + sgst);
+      totalIgst = round2(totalIgst + igst);
+      totalTax = round2(totalTax + br.gstAmount);
+
+      const key = `${hsnCode}::${gstRate}`;
+      const existing = hsnMap.get(key);
+      if (existing) {
+        existing.totalQty += qty;
+        existing.totalValue = round2(existing.totalValue + br.netLineTotal);
+        existing.taxableValue = round2(existing.taxableValue + br.taxableAmount);
+        existing.cgstAmount = round2(existing.cgstAmount + cgst);
+        existing.sgstAmount = round2(existing.sgstAmount + sgst);
+        existing.igstAmount = round2(existing.igstAmount + igst);
+        existing.totalTax = round2(existing.totalTax + br.gstAmount);
+      } else {
+        const preset = getHsnPreset(hsnCode);
+        hsnMap.set(key, {
+          hsnCode,
+          description: preset?.description || `HSN ${hsnCode}`,
+          uqc: "PCS-PIECES",
+          totalQty: qty,
+          totalValue: br.netLineTotal,
+          taxableValue: br.taxableAmount,
+          gstRate,
+          cgstAmount: cgst,
+          sgstAmount: sgst,
+          igstAmount: igst,
+          totalTax: br.gstAmount,
+        });
+      }
+    }
+
+    if (hasValidCustGstin && custStateCode) {
+      const rateArr = Array.from(invRates);
+      const effectiveRate =
+        rateArr.length === 1
+          ? rateArr[0]
+          : invTaxable > 0
+            ? round2((invTax / invTaxable) * 100)
+            : 0;
+
+      b2bInvoices.push({
+        invoiceNumber: sale.invoiceNumber,
+        invoiceDate: getISTDateKey(sale.createdAt) || sale.createdAt.slice(0, 10),
+        customerName: sale.customerName || "B2B Customer",
+        customerGstin: normalizedCustGstin,
+        placeOfSupply: GST_STATE_NAMES[custStateCode] || custStateCode,
+        reverseCharge: "N",
+        invoiceType: "Regular B2B",
+        invoiceValue: round2(saleTotal),
+        taxableValue: invTaxable,
+        gstRate: effectiveRate,
+        cgstAmount: invCgst,
+        sgstAmount: invSgst,
+        igstAmount: invIgst,
+        totalTax: invTax,
+      });
+    }
+  }
+
+  const hsnSummary = Array.from(hsnMap.values()).sort((a, b) => {
+    const hsnCmp = a.hsnCode.localeCompare(b.hsnCode);
+    return hsnCmp !== 0 ? hsnCmp : a.gstRate - b.gstRate;
+  });
+
+  return {
+    sellerGstin: normalizedSellerGstin,
+    sellerStateCode,
+    invoiceCount,
+    b2bInvoiceCount: b2bInvoices.length,
+    totalInvoiceValue,
+    totalTaxableValue,
+    totalCgst,
+    totalSgst,
+    totalIgst,
+    totalTax,
+    hsnSummary,
+    b2bInvoices,
+  };
 }

@@ -8,15 +8,21 @@ import { useToast } from "@/components/admin/ui/Toast";
 import { Modal } from "@/components/admin/ui/Overlays";
 import { encodeCode128B } from "@/lib/barcode-svg";
 import { formatISTDateTime } from "@/lib/date-utils";
-import { calculateProRataLineBreakdowns, formatINR, round2 } from "@/lib/pricing";
+import {
+  calculateProRataLineBreakdowns,
+  extractGstinStateCode,
+  formatINR,
+  normalizeGstin,
+  round2,
+} from "@/lib/pricing";
 import { buildThermalReceiptHtml, printHtmlDocument } from "@/lib/print-utils";
 
 const FALLBACK_SETTINGS = {
   brandName: "Teena Collection",
   tagline: "Designer Suits & Handloom Sarees",
-  storeAddress: "Main Market Road, Near City Center, Jaipur, Rajasthan 302001",
+  storeAddress: "Teena Collection, Kota, Rajasthan",
   contactPhone: "+91 98765 43210",
-  contactEmail: "hello@teenacollection.com",
+  contactEmail: "jackxparrowww@gmail.com",
   gstin: "08AABCT1234F1Z5",
 } as StoreSettings;
 
@@ -36,6 +42,10 @@ export function ThermalReceipt({ open, sale, order, onClose }: ThermalReceiptPro
   const docNumber = sale?.invoiceNumber || order?.orderNumber || "POS-000";
   const customerName = sale?.customerName || order?.customerName || "Walk-in Customer";
   const customerPhone = sale?.customerPhone || order?.customerPhone || "";
+  const customerGstin = normalizeGstin(sale?.customerGstin || order?.customerGstin);
+  const sellerStateCode = extractGstinStateCode(settings.gstin) || "08";
+  const buyerStateCode = customerGstin ? extractGstinStateCode(customerGstin) : undefined;
+  const isInterState = Boolean(buyerStateCode && buyerStateCode !== sellerStateCode);
   const createdAt = sale?.createdAt || order?.createdAt || "";
   const items = useMemo(() => sale?.items || order?.items || [], [sale, order]);
   const subtotal = sale?.subtotal ?? order?.subtotal ?? 0;
@@ -131,6 +141,9 @@ export function ThermalReceipt({ open, sale, order, onClose }: ThermalReceiptPro
           <p className="text-[9.5px] text-stone-600">
             Ph: {settings.contactPhone} · GSTIN: {settings.gstin}
           </p>
+          <p className="mt-1 inline-block rounded border border-stone-800 px-2 py-0.5 text-[9px] font-extrabold uppercase tracking-wider text-stone-900">
+            {customerGstin ? "B2B Tax Invoice" : "Retail Invoice"}
+          </p>
         </div>
 
         {/* Walk-in Token Badge (POS only) */}
@@ -160,6 +173,12 @@ export function ThermalReceipt({ open, sale, order, onClose }: ThermalReceiptPro
             <div className="flex justify-between gap-2">
               <span className="text-stone-500">Phone:</span>
               <span>{customerPhone}</span>
+            </div>
+          )}
+          {customerGstin && (
+            <div className="flex justify-between gap-2">
+              <span className="text-stone-500">Customer GSTIN:</span>
+              <span className="font-bold">{customerGstin}</span>
             </div>
           )}
           <div className="flex justify-between gap-2">
@@ -232,7 +251,7 @@ export function ThermalReceipt({ open, sale, order, onClose }: ThermalReceiptPro
             <span className="tabular-nums">{formatINR(taxableSubtotal)}</span>
           </div>
           <div className="flex justify-between text-[10px] text-stone-500">
-            <span>Included GST (CGST + SGST)</span>
+            <span>{isInterState ? "Included GST (IGST)" : "Included GST (CGST + SGST)"}</span>
             <span className="tabular-nums">{formatINR(gstTotal)}</span>
           </div>
           {roundOff !== 0 && (

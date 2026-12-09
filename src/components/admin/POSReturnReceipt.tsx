@@ -14,9 +14,9 @@ import { buildPosReturnReceiptHtml, printHtmlDocument } from "@/lib/print-utils"
 const FALLBACK_SETTINGS = {
   brandName: "Teena Collection",
   tagline: "Designer Suits & Handloom Sarees",
-  storeAddress: "Main Market Road, Near City Center, Jaipur, Rajasthan 302001",
+  storeAddress: "Teena Collection, Kota, Rajasthan",
   contactPhone: "+91 98765 43210",
-  contactEmail: "hello@teenacollection.com",
+  contactEmail: "jackxparrowww@gmail.com",
   gstin: "08AABCT1234F1Z5",
 } as StoreSettings;
 

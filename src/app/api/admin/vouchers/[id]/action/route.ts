@@ -1,4 +1,4 @@
-import { withDbWrite, requireAdminAuth, jsonOk, jsonError, generateId } from "@/lib/db";
+import { withDbWrite, requireAdminPermission, jsonOk, jsonError, generateId } from "@/lib/db";
 import { nowISO } from "@/lib/date-utils";
 import { round2 } from "@/lib/pricing";
 
@@ -6,7 +6,7 @@ export async function POST(
   req: Request,
   { params }: { params: Promise<{ id: string }> },
 ) {
-  const auth = await requireAdminAuth(req);
+  const auth = await requireAdminPermission(req, "returns:write");
   if (!auth.ok) return auth.response;
 
   const { id } = await params;

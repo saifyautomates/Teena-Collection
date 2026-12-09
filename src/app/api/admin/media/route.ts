@@ -1,4 +1,4 @@
-import { readDb, withDbWrite, requireAdminAuth, jsonOk, jsonError, generateId } from "@/lib/db";
+import { readDb, withDbWrite, requireAdminPermission, jsonOk, jsonError, generateId } from "@/lib/db";
 import { nowISO } from "@/lib/date-utils";
 import { isSafeMediaUrl } from "@/lib/url-safety";
 import type { MediaAsset } from "@/lib/types";
@@ -21,7 +21,7 @@ function validateMediaUrlForStorage(url: string): string | null {
 }
 
 export async function GET(req: Request) {
-  const auth = await requireAdminAuth(req);
+  const auth = await requireAdminPermission(req, "catalog:read");
   if (!auth.ok) return auth.response;
 
   const db = await readDb();
@@ -29,7 +29,7 @@ export async function GET(req: Request) {
 }
 
 export async function POST(req: Request) {
-  const auth = await requireAdminAuth(req);
+  const auth = await requireAdminPermission(req, "catalog:write");
   if (!auth.ok) return auth.response;
 
   try {

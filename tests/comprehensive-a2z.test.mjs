@@ -21,7 +21,73 @@ const INITIAL_LIVE_DB_SHA256 = crypto
 
 // Isolate all filesystem reads/writes to an OS temp directory before loading src/lib/*.ts
 const TEMP_DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), "teena-a2z-"));
-fs.copyFileSync(LIVE_DB_PATH, path.join(TEMP_DATA_DIR, "store-db.json"));
+{
+  const seededDb = JSON.parse(INITIAL_LIVE_DB_BYTES.toString("utf8"));
+  if (!Array.isArray(seededDb.products)) seededDb.products = [];
+  if (!seededDb.products.some((p) => p.id === "p7")) {
+    seededDb.products.push({
+      id: "p7",
+      sku: "TC-DP-007",
+      barcode: "8904100000077",
+      name: "Emerald Chanderi Dupatta",
+      slug: "emerald-chanderi-dupatta",
+      brand: "Teena Collection",
+      categoryId: "designer-suits",
+      category: "Designer Suits",
+      collectionTag: "Festive",
+      price: 1299,
+      mrp: 1599,
+      costPrice: 600,
+      gstRate: 5,
+      hsnCode: "6204",
+      deliveryFee: 0,
+      stock: 10,
+      lowStockAt: 3,
+      salesChannel: "OFFLINE_ONLY",
+      isActive: true,
+      isFeatured: false,
+      image: "",
+      gallery: [],
+      description: "Fixture Chanderi Dupatta for A2Z tests",
+      highlights: ["Pure Chanderi"],
+      variants: [
+        {
+          id: "v7-1",
+          size: "Free Size",
+          color: "Emerald",
+          sku: "TC-DP-007-EM",
+          stock: 10,
+        },
+      ],
+      sectionIds: [],
+      relatedProductIds: [],
+      createdAt: "2026-04-01T00:00:00.000Z",
+      updatedAt: "2026-04-01T00:00:00.000Z",
+    });
+  }
+  if (!Array.isArray(seededDb.queries)) seededDb.queries = [];
+  if (seededDb.queries.length === 0) {
+    seededDb.queries.push({
+      id: "qry-seed-a2z",
+      ticketId: "TKT-9001",
+      name: "Seeded Inquiry Guest",
+      email: "guest@example.com",
+      phone: "9876500001",
+      subject: "Boutique Visit",
+      message: "Fixture inquiry for bootstrap preservation check",
+      status: "new",
+      priority: "normal",
+      internalNotes: "",
+      createdAt: "2026-04-01T00:00:00.000Z",
+      updatedAt: "2026-04-01T00:00:00.000Z",
+    });
+  }
+  fs.writeFileSync(
+    path.join(TEMP_DATA_DIR, "store-db.json"),
+    JSON.stringify(seededDb, null, 2),
+    "utf8",
+  );
+}
 process.env.TEENA_DATA_DIR = TEMP_DATA_DIR;
 process.env.DB_STORAGE_DRIVER = "json";
 
@@ -222,7 +288,11 @@ describe("Milestone M6 — Comprehensive Unit, Contract & Black-Box A-to-Z Suite
       serverLogs += d.toString();
     });
 
-    await waitForServerReady(baseUrl, 30000);
+    try {
+      await waitForServerReady(baseUrl, 30000);
+    } catch (err) {
+      throw new Error(`${(err instanceof Error ? err.message : String(err))}\nServer logs:\n${serverLogs}`);
+    }
   });
 
   after(async () => {

@@ -1,17 +1,28 @@
 "use client";
 
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, {
+  useCallback,
+  useDeferredValue,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
+  AlertTriangle,
+  ArrowLeftRight,
   Banknote,
   Camera,
   Check,
   CheckCircle2,
   ChevronRight,
+  CloudOff,
   CreditCard,
   Eye,
   FileText,
   LayoutGrid,
   List,
+  Loader2,
   Minus,
   Package,
   PauseCircle,
@@ -20,6 +31,8 @@ import {
   Plus,
   Printer,
   Receipt,
+  RefreshCw,
+  RotateCcw,
   Scan,
   Search,
   ShoppingBag,
@@ -30,17 +43,21 @@ import {
   User,
   UserPlus,
   Wallet,
+  Wifi,
+  WifiOff,
   X,
 } from "lucide-react";
-import type {
-  Coupon,
-  Customer,
-  HeldPOSCart,
-  OrderItem,
-  POSSale,
-  Product,
-  ProductVariant,
-  ReturnVoucher,
+import {
+  RETURN_REASONS,
+  type Coupon,
+  type Customer,
+  type HeldPOSCart,
+  type OrderItem,
+  type POSSale,
+  type POSReturn,
+  type Product,
+  type ProductVariant,
+  type ReturnVoucher,
 } from "@/lib/types";
 import { useAdminStore } from "@/lib/admin-store";
 import { useToast } from "@/components/admin/ui/Toast";
@@ -51,11 +68,23 @@ import {
   HSN_PRESET_LIST,
   calculatePosTotals,
   formatINR,
+  isValidGstin,
+  normalizeGstin,
   round2,
 } from "@/lib/pricing";
+import {
+  enqueueOfflineSale,
+  isLikelyNetworkError,
+  listOfflineSales,
+  removeOfflineSale,
+  updateOfflineSaleStatus,
+  type QueuedPosSale,
+  type QueuedPosSalePayload,
+} from "@/lib/pos-offline-queue";
 import { POSCameraScanner } from "@/components/admin/POSCameraScanner";
 import { ThermalReceipt } from "@/components/admin/ThermalReceipt";
 import { A4Invoice } from "@/components/admin/A4Invoice";
+import { POSReturnReceipt } from "@/components/admin/POSReturnReceipt";
 import { PrintLabelsModal } from "@/components/admin/PrintLabelsModal";
 
 type CheckoutStep = "cart" | "checkout" | "success";
@@ -73,6 +102,7 @@ interface POSCartTab {
   customerId?: string;
   customerName: string;
   customerPhone: string;
+  customerGstin: string;
   creditVoucherCode: string;
   creditDismissed: boolean;
   paymentMethod: "Cash" | "UPI" | "Card" | "Split";
@@ -84,6 +114,7 @@ interface POSCartTab {
   step: CheckoutStep;
   idempotencyKey: string;
   completedSale: POSSale | null;
+  offlineQueuedPreview?: boolean;
 }
 
 function makeIdempotencyKey(): string {
@@ -107,6 +138,7 @@ function createEmptyTab(index: number, initialVoucherCode?: string): POSCartTab 
     customerId: undefined,
     customerName: "Walk-in Customer",
     customerPhone: "",
+    customerGstin: "",
     creditVoucherCode: initialVoucherCode ? initialVoucherCode.toUpperCase() : "",
     creditDismissed: false,
     paymentMethod: "Cash",
@@ -118,6 +150,7 @@ function createEmptyTab(index: number, initialVoucherCode?: string): POSCartTab 
     step: "cart",
     idempotencyKey: makeIdempotencyKey(),
     completedSale: null,
+    offlineQueuedPreview: false,
   };
 }
 
@@ -134,6 +167,7 @@ function resetTabForNewSale(tab: POSCartTab): POSCartTab {
     customerId: undefined,
     customerName: "Walk-in Customer",
     customerPhone: "",
+    customerGstin: "",
     creditVoucherCode: "",
     creditDismissed: false,
     splitCash: "",
@@ -143,6 +177,7 @@ function resetTabForNewSale(tab: POSCartTab): POSCartTab {
     step: "cart",
     idempotencyKey: makeIdempotencyKey(),
     completedSale: null,
+    offlineQueuedPreview: false,
   };
 }
 
@@ -260,6 +295,7 @@ function sanitizeStoredTab(raw: unknown, index: number): POSCartTab | null {
         ? obj.customerName
         : "Walk-in Customer",
     customerPhone: typeof obj.customerPhone === "string" ? obj.customerPhone : "",
+    customerGstin: typeof obj.customerGstin === "string" ? normalizeGstin(obj.customerGstin) : "",
     creditVoucherCode:
       typeof obj.creditVoucherCode === "string" ? obj.creditVoucherCode : "",
     creditDismissed: Boolean(obj.creditDismissed),
@@ -278,6 +314,7 @@ function sanitizeStoredTab(raw: unknown, index: number): POSCartTab | null {
         ? obj.idempotencyKey
         : base.idempotencyKey,
     completedSale: obj.completedSale ?? null,
+    offlineQueuedPreview: Boolean(obj.offlineQueuedPreview),
   };
 }
 
@@ -323,7 +360,7 @@ export function POSTab({
   incomingVoucherCode,
   onConsumeIncomingVoucher,
 }: POSTabProps) {
-  const { db, apiFetch, refresh, broadcastChange } = useAdminStore();
+  const { db, apiFetch, refresh } = useAdminStore();
   const { toast } = useToast();
 
   const products = useMemo(() => (db?.products || []).filter((p) => p.isActive), [db?.products]);
@@ -420,9 +457,22 @@ export function POSTab({
 
   // Catalog search & display state
   const [searchQuery, setSearchQuery] = useState("");
+  const deferredSearchQuery = useDeferredValue(searchQuery);
   const [categoryFilter, setCategoryFilter] = useState("ALL");
   const [viewMode, setViewMode] = useState<"grid" | "list">("grid");
   const [selectedVariantByProduct, setSelectedVariantByProduct] = useState<Record<string, string>>({});
+
+  // Online/Offline & IndexedDB Checkout Queue state
+  const [isOnline, setIsOnline] = useState<boolean>(() =>
+    typeof navigator !== "undefined" ? navigator.onLine : true,
+  );
+  const [pendingOfflineSales, setPendingOfflineSales] = useState<QueuedPosSale[]>([]);
+  const [offlineQueueOpen, setOfflineQueueOpen] = useState(false);
+  const [syncingOffline, setSyncingOffline] = useState(false);
+  const syncingRef = useRef(false);
+
+  // 1-Step Exchange Modal state
+  const [exchangeModalOpen, setExchangeModalOpen] = useState(false);
 
   // Tab inline rename state
   const [editingTabId, setEditingTabId] = useState<string | null>(null);
@@ -452,6 +502,7 @@ export function POSTab({
   const [newCustPhone, setNewCustPhone] = useState("");
   const [newCustEmail, setNewCustEmail] = useState("");
   const [newCustCity, setNewCustCity] = useState("Kota");
+  const [newCustGstin, setNewCustGstin] = useState("");
   const [creatingCustomer, setCreatingCustomer] = useState(false);
   const [customerFormError, setCustomerFormError] = useState<string | null>(null);
   const [showAllProducts, setShowAllProducts] = useState(false);
@@ -569,7 +620,7 @@ export function POSTab({
   );
 
   const filteredProducts = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
+    const q = deferredSearchQuery.trim().toLowerCase();
     const matched: Product[] = [];
     for (const entry of indexedProducts) {
       const p = entry.product;
@@ -586,14 +637,14 @@ export function POSTab({
       matched.push(p);
     }
     return matched;
-  }, [indexedProducts, categoryFilter, searchQuery]);
+  }, [indexedProducts, categoryFilter, deferredSearchQuery]);
 
   const visibleCatalogProducts = useMemo(() => {
-    if (searchQuery.trim() || showAllProducts || filteredProducts.length <= 80) {
+    if (deferredSearchQuery.trim() || showAllProducts || filteredProducts.length <= 80) {
       return filteredProducts;
     }
     return filteredProducts.slice(0, 80);
-  }, [filteredProducts, searchQuery, showAllProducts]);
+  }, [filteredProducts, deferredSearchQuery, showAllProducts]);
 
   const addCatalogItemToCart = useCallback(
     (product: Product, variant?: ProductVariant) => {
@@ -866,6 +917,157 @@ export function POSTab({
     );
   };
 
+  const refreshOfflineQueue = useCallback(async () => {
+    const items = await listOfflineSales();
+    setPendingOfflineSales(items);
+    return items;
+  }, []);
+
+  const syncOfflineQueue = useCallback(
+    async (options?: { includeFailed?: boolean; targetKey?: string }) => {
+      if (syncingRef.current) return;
+      if (typeof navigator !== "undefined" && navigator.onLine === false) {
+        return;
+      }
+
+      syncingRef.current = true;
+      setSyncingOffline(true);
+      let syncedCount = 0;
+      let failedCount = 0;
+      let stoppedByNetwork = false;
+
+      try {
+        const queued = await listOfflineSales();
+        const targets = queued.filter((item) => {
+          if (options?.targetKey) return item.idempotencyKey === options.targetKey;
+          if (item.status === "pending" || item.status === "syncing") return true;
+          if (options?.includeFailed && item.status === "failed") return true;
+          return false;
+        });
+
+        for (const item of targets) {
+          await updateOfflineSaleStatus(item.idempotencyKey, {
+            status: "syncing",
+            lastAttemptAt: new Date().toISOString(),
+          });
+
+          try {
+            const res = await fetch("/api/admin/pos/sales", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              credentials: "same-origin",
+              body: JSON.stringify(item.payload),
+            });
+
+            if (res.ok) {
+              await removeOfflineSale(item.idempotencyKey);
+              syncedCount++;
+              continue;
+            }
+
+            const errBody = await res.json().catch(() => null);
+            const errMsg =
+              errBody && typeof errBody.error === "string"
+                ? errBody.error
+                : `Server rejected (${res.status})`;
+
+            if (isLikelyNetworkError(null, res)) {
+              await updateOfflineSaleStatus(item.idempotencyKey, {
+                status: "pending",
+                retryCount: item.retryCount + 1,
+                lastError: errMsg,
+              });
+              stoppedByNetwork = true;
+              break;
+            }
+
+            await updateOfflineSaleStatus(item.idempotencyKey, {
+              status: "failed",
+              retryCount: item.retryCount + 1,
+              lastError: errMsg,
+            });
+            failedCount++;
+          } catch (err) {
+            if (isLikelyNetworkError(err)) {
+              await updateOfflineSaleStatus(item.idempotencyKey, {
+                status: "pending",
+                retryCount: item.retryCount + 1,
+                lastError: (err as Error).message || "Network unavailable",
+              });
+              stoppedByNetwork = true;
+              break;
+            }
+
+            await updateOfflineSaleStatus(item.idempotencyKey, {
+              status: "failed",
+              retryCount: item.retryCount + 1,
+              lastError: (err as Error).message || "Sync failed",
+            });
+            failedCount++;
+          }
+        }
+
+        if (syncedCount > 0) {
+          await refresh(true);
+          toast.success(
+            `Synced ${syncedCount} offline sale${syncedCount === 1 ? "" : "s"} to server`,
+          );
+        } else if (failedCount > 0) {
+          toast.warning(
+            `${failedCount} queued sale${failedCount === 1 ? "" : "s"} failed validation — inspect Pending Sync queue`,
+          );
+        } else if (stoppedByNetwork) {
+          toast.info("Network still unstable — offline queue remains saved safely");
+        }
+      } finally {
+        syncingRef.current = false;
+        setSyncingOffline(false);
+        await refreshOfflineQueue();
+      }
+    },
+    [refresh, refreshOfflineQueue, toast],
+  );
+
+  useEffect(() => {
+    let active = true;
+    void listOfflineSales().then((items) => {
+      if (!active) return;
+      setPendingOfflineSales(items);
+      if (
+        (typeof navigator === "undefined" || navigator.onLine) &&
+        items.some((i) => i.status === "pending" || i.status === "syncing")
+      ) {
+        void syncOfflineQueue();
+      }
+    });
+
+    const handleOnline = () => {
+      setIsOnline(true);
+      void syncOfflineQueue();
+    };
+    const handleOffline = () => {
+      setIsOnline(false);
+    };
+
+    if (typeof window !== "undefined") {
+      window.addEventListener("online", handleOnline);
+      window.addEventListener("offline", handleOffline);
+    }
+    return () => {
+      active = false;
+      if (typeof window !== "undefined") {
+        window.removeEventListener("online", handleOnline);
+        window.removeEventListener("offline", handleOffline);
+      }
+    };
+  }, [syncOfflineQueue]);
+
+  const handleDiscardOfflineSale = async (idempotencyKey: string) => {
+    await removeOfflineSale(idempotencyKey);
+    await refreshOfflineQueue();
+    toast.info("Removed queued offline invoice");
+  };
+
   const handleHoldCurrentCart = async () => {
     if (activeTab.step === "success" || activeTab.items.length === 0) {
       toast.warning("Add items to an active cart before holding.");
@@ -889,6 +1091,7 @@ export function POSTab({
           customerId: activeTab.customerId,
           customerName: activeTab.customerName,
           customerPhone: activeTab.customerPhone,
+          customerGstin: normalizeGstin(activeTab.customerGstin) || undefined,
           discountType: activeTab.discountType,
           discountValue: activeTab.discountValue,
           appliedCouponCode: activeTab.appliedCoupon?.code,
@@ -936,6 +1139,7 @@ export function POSTab({
         customerId: held.customerId || resumedCustomer?.id,
         customerName: held.customerName || resumedCustomer?.name || "Walk-in Customer",
         customerPhone: held.customerPhone || resumedCustomer?.phone || "",
+        customerGstin: held.customerGstin || resumedCustomer?.customerGstin || "",
         discountType: held.discountType || "none",
         discountValue: held.discountValue || 0,
         appliedCoupon: resumedCoupon,
@@ -987,6 +1191,14 @@ export function POSTab({
       return;
     }
 
+    const normalizedGstin = normalizeGstin(newCustGstin);
+    if (normalizedGstin && !isValidGstin(normalizedGstin)) {
+      const msg = "Invalid 15-character GSTIN format (e.g. 08AABCT1234F1Z5).";
+      setCustomerFormError(msg);
+      toast.error(msg);
+      return;
+    }
+
     // Quick local duplicate check before network round-trip
     const localMatch = customers.find(
       (c) => phoneDigitsOnly(c.phone) === phoneCheck.digits10,
@@ -997,11 +1209,13 @@ export function POSTab({
         customerId: localMatch.id,
         customerName: localMatch.name,
         customerPhone: localMatch.phone,
+        customerGstin: localMatch.customerGstin || normalizedGstin || tab.customerGstin,
         creditDismissed: false,
       }));
       setNewCustName("");
       setNewCustPhone("");
       setNewCustEmail("");
+      setNewCustGstin("");
       setCustomerFormError(null);
       setCustomerModalOpen(false);
       toast.info(`Linked existing customer ${localMatch.name} (${localMatch.phone})`);
@@ -1020,6 +1234,7 @@ export function POSTab({
             phone: trimmedPhone,
             email: newCustEmail.trim(),
             city: newCustCity.trim() || "Kota",
+            customerGstin: normalizedGstin || undefined,
             channel: "POS",
           }),
         },
@@ -1030,11 +1245,13 @@ export function POSTab({
         customerId: cust.id,
         customerName: cust.name,
         customerPhone: cust.phone,
+        customerGstin: cust.customerGstin || normalizedGstin || "",
         creditDismissed: false,
       }));
       setNewCustName("");
       setNewCustPhone("");
       setNewCustEmail("");
+      setNewCustGstin("");
       setCustomerFormError(null);
       setCustomerModalOpen(false);
       toast.success(
@@ -1068,11 +1285,13 @@ export function POSTab({
             customerId: matched.id,
             customerName: matched.name,
             customerPhone: matched.phone,
+            customerGstin: matched.customerGstin || normalizedGstin || tab.customerGstin,
             creditDismissed: false,
           }));
           setNewCustName("");
           setNewCustPhone("");
           setNewCustEmail("");
+          setNewCustGstin("");
           setCustomerFormError(null);
           setCustomerModalOpen(false);
           toast.info(`Linked existing customer ${matched.name} (${matched.phone})`);
@@ -1089,6 +1308,12 @@ export function POSTab({
   const handleCompleteSale = async () => {
     if (activeTab.items.length === 0) {
       toast.error("POS cart is empty.");
+      return;
+    }
+
+    const normalizedGstin = normalizeGstin(activeTab.customerGstin);
+    if (normalizedGstin && !isValidGstin(normalizedGstin)) {
+      toast.error("Invalid 15-character Customer GSTIN format.");
       return;
     }
 
@@ -1110,57 +1335,148 @@ export function POSTab({
       splitBreakdown = { cash, upi, card };
     }
 
+    const overrideVal = Number.parseFloat(activeTab.finalPaidOverride);
+    const hasOverride =
+      activeTab.finalPaidOverride.trim() !== "" &&
+      Number.isFinite(overrideVal) &&
+      overrideVal >= 0;
+
+    const idempotencyKey = activeTab.idempotencyKey || makeIdempotencyKey();
+    const cashTenderedNum =
+      activeTab.paymentMethod === "Cash" && activeTab.cashTendered.trim() !== ""
+        ? Number(activeTab.cashTendered)
+        : undefined;
+
+    const salePayload: QueuedPosSalePayload & { customerId?: string } = {
+      idempotencyKey,
+      tabName: activeTab.name,
+      customerId: activeTab.customerId,
+      customerName: activeTab.customerName || "Walk-in Customer",
+      customerPhone: activeTab.customerPhone || undefined,
+      customerGstin: normalizedGstin || undefined,
+      items: activeTab.items.map((it) => ({
+        productId: it.productId,
+        variantId: it.variantId,
+        isCustom: it.isCustom,
+        name: it.name,
+        sku: it.sku,
+        size: it.size,
+        color: it.color,
+        quantity: it.quantity,
+        unitPrice: it.unitPrice,
+        unitCost: it.unitCost,
+        gstRate: it.gstRate,
+        hsnCode: it.hsnCode,
+      })),
+      discountType: activeTab.discountType,
+      discountValue: activeTab.discountValue,
+      finalPaidOverride: hasOverride ? overrideVal : undefined,
+      autoRoundOff: activeTab.autoRoundOff,
+      couponCode: activeTab.appliedCoupon?.code,
+      creditVoucherCode: appliedVoucher?.code,
+      creditApplied: pricing.creditApplied,
+      paymentMethod: activeTab.paymentMethod,
+      splitBreakdown,
+      cashTendered: cashTenderedNum,
+      printerTarget: activeTab.printerTarget,
+      notes: activeTab.notes.trim() || undefined,
+    };
+
+    const queueSaleLocally = async () => {
+      const nowIso = new Date().toISOString();
+      const shortSuffix = idempotencyKey.replace(/[^a-zA-Z0-9]/g, "").slice(-6).toUpperCase() || "001";
+      const previewInvoiceNumber = `LOCAL-${shortSuffix}`;
+      const queued: QueuedPosSale = {
+        idempotencyKey,
+        queuedAt: nowIso,
+        retryCount: 0,
+        status: "pending",
+        previewInvoiceNumber,
+        computedTotal: pricing.total,
+        payload: salePayload,
+      };
+      await enqueueOfflineSale(queued);
+      await refreshOfflineQueue();
+
+      const localPreviewSale: POSSale = {
+        id: `offline-${idempotencyKey}`,
+        invoiceNumber: previewInvoiceNumber,
+        idempotencyKey,
+        tokenNumber: 0,
+        tabName: activeTab.name,
+        customerId: activeTab.customerId,
+        customerName: salePayload.customerName,
+        customerPhone: salePayload.customerPhone,
+        customerGstin: salePayload.customerGstin,
+        items: activeTab.items,
+        subtotal: pricing.subtotal,
+        discountType: activeTab.discountType,
+        discountValue: activeTab.discountValue,
+        discountAmount: pricing.discountAmount,
+        couponCode: activeTab.appliedCoupon?.code,
+        creditVoucherCode: appliedVoucher?.code,
+        creditApplied: pricing.creditApplied,
+        taxableSubtotal: pricing.taxableSubtotal,
+        gstTotal: pricing.gstTotal,
+        roundOff: pricing.roundOff,
+        total: pricing.total,
+        moneyCollected: pricing.moneyCollected,
+        paymentMethod: activeTab.paymentMethod,
+        splitBreakdown,
+        cashTendered: cashTenderedNum,
+        changeDue:
+          activeTab.paymentMethod === "Cash" && cashTenderedNum !== undefined
+            ? Math.max(0, round2(cashTenderedNum - pricing.moneyCollected))
+            : undefined,
+        status: "completed",
+        printerTarget: activeTab.printerTarget,
+        createdAt: nowIso,
+      };
+
+      updateActiveTab((tab) => ({
+        ...resetTabForNewSale(tab),
+        step: "success",
+        completedSale: localPreviewSale,
+        offlineQueuedPreview: true,
+      }));
+      toast.warning(
+        "Saved offline to queue — will sync automatically when Wi-Fi reconnects",
+      );
+    };
+
     setSubmittingSale(true);
     try {
-      const overrideVal = Number.parseFloat(activeTab.finalPaidOverride);
-      const hasOverride =
-        activeTab.finalPaidOverride.trim() !== "" &&
-        Number.isFinite(overrideVal) &&
-        overrideVal >= 0;
+      if (typeof navigator !== "undefined" && navigator.onLine === false) {
+        await queueSaleLocally();
+        return;
+      }
 
       const data = await apiFetch<{ sale: POSSale; duplicate?: boolean }>(
         "/api/admin/pos/sales",
         {
           method: "POST",
-          skipRefresh: true,
-          body: JSON.stringify({
-            idempotencyKey: activeTab.idempotencyKey,
-            tabName: activeTab.name,
-            customerId: activeTab.customerId,
-            customerName: activeTab.customerName || "Walk-in Customer",
-            customerPhone: activeTab.customerPhone || undefined,
-            items: activeTab.items,
-            discountType: activeTab.discountType,
-            discountValue: activeTab.discountValue,
-            finalPaidOverride: hasOverride ? overrideVal : undefined,
-            autoRoundOff: activeTab.autoRoundOff,
-            couponCode: activeTab.appliedCoupon?.code,
-            creditVoucherCode: appliedVoucher?.code,
-            creditApplied: pricing.creditApplied,
-            paymentMethod: activeTab.paymentMethod,
-            splitBreakdown,
-            cashTendered:
-              activeTab.paymentMethod === "Cash" && activeTab.cashTendered.trim() !== ""
-                ? Number(activeTab.cashTendered)
-                : undefined,
-            printerTarget: activeTab.printerTarget,
-          }),
+          silent: true,
+          body: JSON.stringify(salePayload),
         },
       );
 
       const completedSale = data.sale;
       updateActiveTab((tab) => ({
         ...tab,
+        items: [],
         step: "success",
         completedSale,
+        offlineQueuedPreview: false,
       }));
       toast.success(
         `Sale ${completedSale.invoiceNumber} completed (Token #${completedSale.tokenNumber})`,
       );
-      void refresh(true);
-      broadcastChange("/api/admin/pos/sales");
-    } catch {
-      // handled by apiFetch
+    } catch (err) {
+      if (isLikelyNetworkError(err)) {
+        await queueSaleLocally();
+      } else {
+        toast.error((err as Error).message || "POS checkout failed.");
+      }
     } finally {
       setSubmittingSale(false);
     }
@@ -1319,6 +1635,37 @@ export function POSTab({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <span
+            className={`inline-flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-[11px] font-bold ${
+              isOnline
+                ? "border-emerald-500/30 bg-emerald-500/12 text-emerald-800 dark:text-emerald-300"
+                : "border-rose-500/35 bg-rose-500/15 text-rose-800 dark:text-rose-300"
+            }`}
+          >
+            {isOnline ? <Wifi className="size-3.5" /> : <WifiOff className="size-3.5" />}
+            <span>{isOnline ? "Online" : "Offline Mode"}</span>
+          </span>
+
+          {pendingOfflineSales.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setOfflineQueueOpen(true)}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-amber-500/40 bg-amber-500/15 px-3 py-1.5 text-xs font-extrabold text-amber-900 dark:text-amber-200 hover:bg-amber-500/25 transition cursor-pointer"
+            >
+              <CloudOff className="size-3.5" />
+              <span>Pending Sync ({pendingOfflineSales.length})</span>
+            </button>
+          )}
+
+          <button
+            type="button"
+            onClick={() => setExchangeModalOpen(true)}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-500/30 bg-indigo-500/12 px-3 py-1.5 text-xs font-bold text-indigo-800 dark:text-indigo-300 hover:bg-indigo-500/20 transition cursor-pointer"
+          >
+            <ArrowLeftRight className="size-3.5" />
+            <span>1-Step Exchange</span>
+          </button>
+
           <button
             type="button"
             onClick={() => void handleHoldCurrentCart()}
@@ -1355,6 +1702,49 @@ export function POSTab({
           )}
         </div>
       </div>
+
+      {/* Offline / Pending Queue Banner */}
+      {(!isOnline || pendingOfflineSales.length > 0) && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-500/40 bg-amber-500/12 px-4 py-2.5 text-xs text-amber-900 dark:text-amber-200">
+          <div className="flex items-center gap-2.5">
+            <AlertTriangle className="size-4 shrink-0 text-amber-600 dark:text-amber-400" />
+            <div>
+              <span className="font-extrabold">
+                {!isOnline
+                  ? "Wi-Fi Offline Mode Active"
+                  : `${pendingOfflineSales.length} offline sale(s) awaiting sync`}
+              </span>
+              <span className="ml-1.5 text-amber-800/90 dark:text-amber-300/90">
+                {!isOnline
+                  ? "Checkouts save locally in IndexedDB and sync automatically when Wi-Fi reconnects."
+                  : "Click Sync Now to upload queued bills to the server."}
+              </span>
+            </div>
+          </div>
+          <div className="flex items-center gap-2">
+            {pendingOfflineSales.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setOfflineQueueOpen(true)}
+                className="rounded-xl border border-amber-600/30 bg-card px-3 py-1.5 text-[11px] font-bold text-foreground hover:bg-[var(--surface-hover)] cursor-pointer"
+              >
+                View Queue ({pendingOfflineSales.length})
+              </button>
+            )}
+            {isOnline && pendingOfflineSales.length > 0 && (
+              <button
+                type="button"
+                disabled={syncingOffline}
+                onClick={() => void syncOfflineQueue()}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-amber-600 px-3 py-1.5 text-[11px] font-bold text-white hover:bg-amber-700 disabled:opacity-50 cursor-pointer"
+              >
+                <RefreshCw className={`size-3.5 ${syncingOffline ? "animate-spin" : ""}`} />
+                <span>{syncingOffline ? "Syncing…" : "Sync Now"}</span>
+              </button>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* Main Two-Column POS Layout */}
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 items-start">
@@ -1944,6 +2334,7 @@ export function POSTab({
                             customerId: undefined,
                             customerName: "Walk-in Customer",
                             customerPhone: "",
+                            customerGstin: "",
                           }))
                         }
                         className="text-[11px] font-semibold text-muted-foreground hover:text-foreground cursor-pointer"
@@ -1958,6 +2349,43 @@ export function POSTab({
                   <span className="font-mono text-muted-foreground tabular-nums">
                     {activeTab.customerPhone || "Walk-in"}
                   </span>
+                </div>
+                <div className="border-t border-border/60 pt-2">
+                  <div className="mb-1 flex items-center justify-between text-[10.5px]">
+                    <label
+                      htmlFor="pos-customer-gstin"
+                      className="font-bold text-muted-foreground"
+                    >
+                      Customer GSTIN (B2B Optional)
+                    </label>
+                    {activeTab.customerGstin.trim() !== "" && (
+                      <span
+                        className={`font-bold ${
+                          isValidGstin(activeTab.customerGstin)
+                            ? "text-emerald-700 dark:text-emerald-400"
+                            : "text-rose-600 dark:text-rose-400"
+                        }`}
+                      >
+                        {isValidGstin(activeTab.customerGstin)
+                          ? "Valid B2B GSTIN"
+                          : "Invalid 15-char GSTIN"}
+                      </span>
+                    )}
+                  </div>
+                  <input
+                    id="pos-customer-gstin"
+                    type="text"
+                    maxLength={15}
+                    value={activeTab.customerGstin}
+                    onChange={(e) =>
+                      updateActiveTab((t) => ({
+                        ...t,
+                        customerGstin: normalizeGstin(e.target.value),
+                      }))
+                    }
+                    placeholder="Optional 15-char GSTIN (e.g. 08AABCT1234F1Z5)"
+                    className="w-full rounded-lg border border-[var(--input)] bg-card px-2.5 py-1.5 font-mono text-[11px] uppercase text-foreground placeholder:normal-case placeholder:font-sans placeholder:text-muted-foreground outline-none focus:border-primary"
+                  />
                 </div>
               </div>
 
@@ -2511,8 +2939,16 @@ export function POSTab({
               </div>
 
               <div>
-                <span className="inline-block rounded-full bg-primary px-3.5 py-1 text-xs font-black tracking-wider text-primary-foreground shadow-xs tabular-nums">
-                  TOKEN #{activeTab.completedSale.tokenNumber}
+                <span
+                  className={`inline-block rounded-full px-3.5 py-1 text-xs font-black tracking-wider shadow-xs tabular-nums ${
+                    activeTab.offlineQueuedPreview
+                      ? "bg-amber-600 text-white"
+                      : "bg-primary text-primary-foreground"
+                  }`}
+                >
+                  {activeTab.offlineQueuedPreview
+                    ? "OFFLINE QUEUED"
+                    : `TOKEN #${activeTab.completedSale.tokenNumber}`}
                 </span>
                 <h3 className="mt-2.5 text-lg font-black text-foreground">
                   {activeTab.completedSale.invoiceNumber}
@@ -2521,6 +2957,11 @@ export function POSTab({
                   {activeTab.completedSale.customerName} ·{" "}
                   {formatISTDateTime(activeTab.completedSale.createdAt)}
                 </p>
+                {activeTab.offlineQueuedPreview && (
+                  <div className="mt-2.5 rounded-xl border border-amber-500/35 bg-amber-500/12 px-3 py-2 text-[11px] font-bold text-amber-900 dark:text-amber-200">
+                    Saved offline to queue — will sync automatically when Wi-Fi reconnects
+                  </div>
+                )}
               </div>
 
               <div className="rounded-xl border border-border bg-[var(--surface-subtle)] p-3.5 text-xs space-y-1.5">
@@ -2758,6 +3199,7 @@ export function POSTab({
                         customerId: c.id,
                         customerName: c.name,
                         customerPhone: c.phone,
+                        customerGstin: c.customerGstin || t.customerGstin,
                         creditDismissed: false,
                       }));
                       setCustomerModalOpen(false);
@@ -2826,6 +3268,14 @@ export function POSTab({
                 onChange={(e) => setNewCustCity(e.target.value)}
                 placeholder="City"
                 className="rounded-xl border border-[var(--input)] bg-card px-3 py-2 text-foreground outline-none focus:border-primary"
+              />
+              <input
+                type="text"
+                maxLength={15}
+                value={newCustGstin}
+                onChange={(e) => setNewCustGstin(normalizeGstin(e.target.value))}
+                placeholder="B2B GSTIN (optional, 15 chars)"
+                className="sm:col-span-2 rounded-xl border border-[var(--input)] bg-card px-3 py-2 font-mono uppercase text-foreground placeholder:normal-case placeholder:font-sans outline-none focus:border-primary"
               />
             </div>
             <div className="flex justify-end">
@@ -3097,6 +3547,940 @@ export function POSTab({
         initialProductIds={soldProductIds}
         onClose={() => setLabelsOpen(false)}
       />
+
+      {/* Offline Queue Modal */}
+      <Modal
+        open={offlineQueueOpen}
+        onClose={() => setOfflineQueueOpen(false)}
+        maxWidthClass="max-w-2xl"
+        title="Offline Checkout Queue (IndexedDB)"
+        subtitle={`${pendingOfflineSales.length} queued invoice(s) stored safely in this browser`}
+        footer={
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-[11px] font-semibold text-muted-foreground">
+              {isOnline ? "Wi-Fi Connected — ready to sync FIFO" : "Offline — waiting for Wi-Fi"}
+            </span>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setOfflineQueueOpen(false)}
+                className="rounded-full border border-[var(--border-strong)] bg-[var(--surface-subtle)] px-4 py-2 text-xs font-semibold text-foreground hover:bg-[var(--surface-hover)] cursor-pointer"
+              >
+                Close
+              </button>
+              <button
+                type="button"
+                disabled={!isOnline || syncingOffline || pendingOfflineSales.length === 0}
+                onClick={() => void syncOfflineQueue({ includeFailed: true })}
+                className="inline-flex items-center gap-1.5 rounded-full bg-primary px-5 py-2 text-xs font-bold text-primary-foreground shadow-xs hover:bg-[var(--primary-hover)] disabled:opacity-50 cursor-pointer"
+              >
+                <RefreshCw className={`size-3.5 ${syncingOffline ? "animate-spin" : ""}`} />
+                <span>{syncingOffline ? "Syncing…" : "Sync All"}</span>
+              </button>
+            </div>
+          </div>
+        }
+      >
+        {pendingOfflineSales.length === 0 ? (
+          <div className="py-12 text-center text-xs text-muted-foreground">
+            <CheckCircle2 className="mx-auto size-8 text-emerald-500 mb-2" />
+            <p className="font-bold text-foreground">All offline bills are synced!</p>
+          </div>
+        ) : (
+          <div className="space-y-2.5 max-h-[60vh] overflow-y-auto admin-scrollbar text-xs">
+            {pendingOfflineSales.map((q) => (
+              <div
+                key={q.idempotencyKey}
+                className="rounded-2xl border border-border bg-[var(--surface-subtle)] p-3.5 space-y-2"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <span className="font-mono font-black text-foreground">
+                        {q.previewInvoiceNumber}
+                      </span>
+                      <span
+                        className={`rounded-full border px-2 py-0.5 text-[10px] font-bold uppercase ${
+                          q.status === "failed"
+                            ? "border-rose-500/35 bg-rose-500/12 text-rose-700 dark:text-rose-300"
+                            : q.status === "syncing"
+                              ? "border-indigo-500/35 bg-indigo-500/12 text-indigo-700 dark:text-indigo-300"
+                              : "border-amber-500/35 bg-amber-500/12 text-amber-800 dark:text-amber-300"
+                        }`}
+                      >
+                        {q.status}
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-muted-foreground mt-0.5">
+                      {q.payload.customerName}
+                      {q.payload.customerPhone ? ` · ${q.payload.customerPhone}` : ""} ·{" "}
+                      {q.payload.paymentMethod} · {formatISTDateTime(q.queuedAt)}
+                    </p>
+                  </div>
+                  <span className="text-sm font-black text-primary tabular-nums">
+                    {formatINR(q.computedTotal)}
+                  </span>
+                </div>
+
+                <p className="text-[11px] text-muted-foreground">
+                  {q.payload.items.map((i) => `${i.name} ×${i.quantity}`).join(", ")}
+                </p>
+
+                {q.lastError && (
+                  <p className="rounded-lg border border-rose-500/30 bg-rose-500/10 px-2.5 py-1.5 text-[11px] font-semibold text-rose-700 dark:text-rose-300">
+                    Error: {q.lastError}
+                  </p>
+                )}
+
+                <div className="flex items-center justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => void handleDiscardOfflineSale(q.idempotencyKey)}
+                    className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-3 py-1 text-[11px] font-bold text-rose-700 dark:text-rose-300 hover:bg-rose-500/20 cursor-pointer"
+                  >
+                    Discard
+                  </button>
+                  <button
+                    type="button"
+                    disabled={!isOnline || syncingOffline}
+                    onClick={async () => {
+                      await updateOfflineSaleStatus(q.idempotencyKey, { status: "pending" });
+                      await syncOfflineQueue({ targetKey: q.idempotencyKey });
+                    }}
+                    className="inline-flex items-center gap-1 rounded-xl bg-primary px-3 py-1 text-[11px] font-bold text-primary-foreground hover:bg-[var(--primary-hover)] disabled:opacity-50 cursor-pointer"
+                  >
+                    <RefreshCw className="size-3" />
+                    <span>Retry</span>
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </Modal>
+
+      {/* 1-Step Exchange Modal */}
+      <OneStepExchangeModal
+        open={exchangeModalOpen}
+        onClose={() => setExchangeModalOpen(false)}
+      />
     </div>
+  );
+}
+
+export interface OneStepExchangeModalProps {
+  open: boolean;
+  onClose: () => void;
+  initialSaleId?: string | null;
+}
+
+interface ExchangeReplacementItem {
+  productId: string;
+  variantId?: string;
+  isCustom?: boolean;
+  name: string;
+  sku: string;
+  size?: string;
+  color?: string;
+  quantity: number;
+  unitPrice: number;
+  unitCost: number;
+  gstRate: number;
+  hsnCode: string;
+  maxStock: number;
+}
+
+export function OneStepExchangeModal({
+  open,
+  onClose,
+  initialSaleId,
+}: OneStepExchangeModalProps) {
+  const { db, apiFetch } = useAdminStore();
+  const { toast } = useToast();
+
+  const posSales = useMemo(
+    () => (db?.posSales || []).filter((s) => s.status !== "voided"),
+    [db?.posSales],
+  );
+  const products = useMemo(() => (db?.products || []).filter((p) => p.isActive), [db?.products]);
+
+  const [saleSearch, setSaleSearch] = useState("");
+  const deferredSaleSearch = useDeferredValue(saleSearch);
+  const [pickedSaleId, setPickedSaleId] = useState<string | null | undefined>(undefined);
+  const [returnQtyByIdx, setReturnQtyByIdx] = useState<Record<number, number>>({});
+  const [reason, setReason] = useState<string>(RETURN_REASONS[0]);
+  const [restockItems, setRestockItems] = useState(true);
+  const [notes, setNotes] = useState("");
+
+  const [productSearch, setProductSearch] = useState("");
+  const deferredProductSearch = useDeferredValue(productSearch);
+  const [selectedVariantByProd, setSelectedVariantByProd] = useState<Record<string, string>>({});
+  const [replacementItems, setReplacementItems] = useState<ExchangeReplacementItem[]>([]);
+  const [editedCustomerGstin, setEditedCustomerGstin] = useState<string | null>(null);
+  const [paymentMethod, setPaymentMethod] = useState<"Cash" | "UPI" | "Card" | "Split">("Cash");
+  const [splitCash, setSplitCash] = useState("");
+  const [splitUpi, setSplitUpi] = useState("");
+  const [splitCard, setSplitCard] = useState("");
+  const [clientExchangeId, setClientExchangeId] = useState(() => `ex-${makeIdempotencyKey()}`);
+  const [submitting, setSubmitting] = useState(false);
+
+  const [resultData, setResultData] = useState<{
+    posReturn: POSReturn;
+    exchangeSale: POSSale | null;
+    voucher: ReturnVoucher | null;
+    balanceDue: number;
+    returnCreditAmount: number;
+    exchangeTotal: number;
+  } | null>(null);
+  const [previewReturnSlip, setPreviewReturnSlip] = useState(false);
+  const [previewThermal, setPreviewThermal] = useState(false);
+  const [previewA4, setPreviewA4] = useState(false);
+
+  const selectedSaleId = pickedSaleId !== undefined ? pickedSaleId : (initialSaleId || null);
+
+  const resetModalState = () => {
+    setSaleSearch("");
+    setPickedSaleId(undefined);
+    setReturnQtyByIdx({});
+    setReplacementItems([]);
+    setEditedCustomerGstin(null);
+    setPaymentMethod("Cash");
+    setSplitCash("");
+    setSplitUpi("");
+    setSplitCard("");
+    setNotes("");
+    setClientExchangeId(`ex-${makeIdempotencyKey()}`);
+    setResultData(null);
+  };
+
+  const selectedSale = useMemo(
+    () => posSales.find((s) => s.id === selectedSaleId) || null,
+    [posSales, selectedSaleId],
+  );
+  const customerGstin =
+    editedCustomerGstin !== null ? editedCustomerGstin : (selectedSale?.customerGstin || "");
+
+  const filteredSales = useMemo(() => {
+    const q = deferredSaleSearch.trim().toLowerCase();
+    const pool = q
+      ? posSales.filter(
+          (s) =>
+            s.invoiceNumber.toLowerCase().includes(q) ||
+            s.customerName.toLowerCase().includes(q) ||
+            (s.customerPhone || "").toLowerCase().includes(q),
+        )
+      : posSales;
+    return pool.slice(0, 12);
+  }, [posSales, deferredSaleSearch]);
+
+  const filteredProducts = useMemo(() => {
+    const q = deferredProductSearch.trim().toLowerCase();
+    if (!q) return products.slice(0, 12);
+    return products
+      .filter(
+        (p) =>
+          p.name.toLowerCase().includes(q) ||
+          p.sku.toLowerCase().includes(q) ||
+          p.barcode.toLowerCase().includes(q) ||
+          p.variants.some(
+            (v) =>
+              v.sku.toLowerCase().includes(q) || v.barcode.toLowerCase().includes(q),
+          ),
+      )
+      .slice(0, 16);
+  }, [products, deferredProductSearch]);
+
+  const returnCreditAmount = useMemo(() => {
+    if (!selectedSale) return 0;
+    let sum = 0;
+    selectedSale.items.forEach((item, idx) => {
+      const qty = returnQtyByIdx[idx] || 0;
+      if (qty <= 0) return;
+      const unitPaid = round2(
+        item.unitPrice * (selectedSale.total / Math.max(selectedSale.subtotal, 1)),
+      );
+      sum = round2(sum + round2(unitPaid * qty));
+    });
+    return sum;
+  }, [selectedSale, returnQtyByIdx]);
+
+  const exchangeTotals = useMemo(() => {
+    if (replacementItems.length === 0) {
+      return { total: 0, creditApplied: 0, moneyCollected: 0 };
+    }
+    return calculatePosTotals({
+      items: replacementItems.map((i) => ({
+        unitPrice: i.unitPrice,
+        quantity: i.quantity,
+        gstRate: i.gstRate,
+      })),
+      creditApplied: returnCreditAmount,
+    });
+  }, [replacementItems, returnCreditAmount]);
+
+  const exchangeTotal = exchangeTotals.total;
+  const balanceDue = exchangeTotals.moneyCollected;
+  const remainderCredit = round2(Math.max(0, returnCreditAmount - exchangeTotal));
+
+  const addReplacementItem = (product: Product, variant?: ProductVariant) => {
+    const targetVar =
+      variant ||
+      (product.variants.length > 0
+        ? product.variants.find((v) => v.id === selectedVariantByProd[product.id]) ||
+          product.variants[0]
+        : undefined);
+
+    const restockBonus =
+      restockItems && selectedSale
+        ? selectedSale.items.reduce((sum, si, idx) => {
+            if (
+              !si.isCustom &&
+              si.productId === product.id &&
+              (si.variantId || "") === (targetVar?.id || "")
+            ) {
+              return sum + (returnQtyByIdx[idx] || 0);
+            }
+            return sum;
+          }, 0)
+        : 0;
+
+    const maxStock = (targetVar ? targetVar.stock : product.stock) + restockBonus;
+    if (maxStock <= 0) {
+      toast.error(`${product.name} is out of stock.`);
+      return;
+    }
+
+    setReplacementItems((prev) => {
+      const existingIdx = prev.findIndex(
+        (i) =>
+          i.productId === product.id &&
+          (i.variantId || "") === (targetVar?.id || ""),
+      );
+      if (existingIdx >= 0) {
+        const cur = prev[existingIdx];
+        if (cur.quantity >= maxStock) {
+          toast.warning(`Max stock (${maxStock}) reached for ${cur.name}`);
+          return prev;
+        }
+        return prev.map((it, idx) =>
+          idx === existingIdx ? { ...it, quantity: it.quantity + 1 } : it,
+        );
+      }
+      return [
+        ...prev,
+        {
+          productId: product.id,
+          variantId: targetVar?.id,
+          isCustom: false,
+          name: product.name,
+          sku: targetVar?.sku || product.sku,
+          size: targetVar?.size,
+          color: targetVar?.color,
+          quantity: 1,
+          unitPrice: targetVar?.priceOverride ?? product.price,
+          unitCost: product.costPrice,
+          gstRate: product.gstRate,
+          hsnCode: product.hsnCode,
+          maxStock,
+        },
+      ];
+    });
+  };
+
+  const handleConfirmExchange = async () => {
+    if (!selectedSale) {
+      toast.error("Select an original invoice first.");
+      return;
+    }
+    const returnedItemsPayload = selectedSale.items
+      .map((item, idx) => ({
+        saleItemIndex: idx,
+        productId: item.productId,
+        variantId: item.variantId,
+        sku: item.sku,
+        isCustom: item.isCustom,
+        unitCost: item.unitCost,
+        quantity: returnQtyByIdx[idx] || 0,
+      }))
+      .filter((r) => r.quantity > 0);
+
+    if (returnedItemsPayload.length === 0) {
+      toast.error("Select at least one returned item.");
+      return;
+    }
+
+    const normalizedGstin = normalizeGstin(customerGstin);
+    if (normalizedGstin && !isValidGstin(normalizedGstin)) {
+      toast.error("Invalid 15-character GSTIN format.");
+      return;
+    }
+
+    let splitBreakdown: { cash: number; upi: number; card: number } | undefined;
+    if (replacementItems.length > 0 && paymentMethod === "Split" && balanceDue > 0) {
+      const cash = round2(Math.max(0, Number.parseFloat(splitCash) || 0));
+      const upi = round2(Math.max(0, Number.parseFloat(splitUpi) || 0));
+      const card = round2(Math.max(0, Number.parseFloat(splitCard) || 0));
+      const sum = round2(cash + upi + card);
+      if (Math.abs(sum - balanceDue) > 0.05) {
+        toast.warning(
+          `Split total (${formatINR(sum)}) must match balance due (${formatINR(balanceDue)}).`,
+        );
+        return;
+      }
+      splitBreakdown = { cash, upi, card };
+    }
+
+    setSubmitting(true);
+    try {
+      const res = await apiFetch<{
+        posReturn: POSReturn;
+        exchangeSale: POSSale | null;
+        voucher: ReturnVoucher | null;
+        balanceDue: number;
+        returnCreditAmount: number;
+        exchangeTotal: number;
+      }>("/api/admin/pos/exchanges", {
+        method: "POST",
+        body: JSON.stringify({
+          originalSaleId: selectedSale.id,
+          returnedItems: returnedItemsPayload,
+          exchangeItems: replacementItems.map((i) => ({
+            productId: i.productId,
+            variantId: i.variantId,
+            isCustom: i.isCustom,
+            name: i.name,
+            sku: i.sku,
+            size: i.size,
+            color: i.color,
+            quantity: i.quantity,
+            unitPrice: i.unitPrice,
+            unitCost: i.unitCost,
+            gstRate: i.gstRate,
+            hsnCode: i.hsnCode,
+          })),
+          paymentMethod,
+          splitBreakdown,
+          customerGstin: normalizedGstin || undefined,
+          restockItems,
+          reason,
+          notes: notes.trim() || undefined,
+          clientExchangeId,
+        }),
+      });
+      setResultData(res);
+      toast.success(
+        res.exchangeSale
+          ? `1-Step Exchange completed: ${res.posReturn.returnNumber} → ${res.exchangeSale.invoiceNumber}`
+          : `Exchange credit ${res.posReturn.returnNumber} issued`,
+      );
+    } catch {
+      // handled by apiFetch
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <>
+      <Modal
+        open={open}
+        onClose={() => {
+          if (submitting) return;
+          resetModalState();
+          onClose();
+        }}
+        maxWidthClass="max-w-5xl"
+        title={
+          <span className="flex items-center gap-2">
+            <ArrowLeftRight className="size-4 text-primary" />
+            <span>1-Step POS Exchange</span>
+          </span>
+        }
+        subtitle="Select original bill items to return, pick replacement garments, and settle difference or issue remainder voucher atomically"
+      >
+        {resultData ? (
+          <div className="space-y-4 text-xs">
+            <div className="rounded-2xl border border-emerald-500/30 bg-emerald-500/10 p-5 text-center space-y-2">
+              <CheckCircle2 className="mx-auto size-10 text-emerald-600 dark:text-emerald-400" />
+              <h3 className="text-base font-black text-foreground">
+                1-Step Exchange Complete
+              </h3>
+              <p className="text-muted-foreground">
+                Return <strong>{resultData.posReturn.returnNumber}</strong>
+                {resultData.exchangeSale
+                  ? ` → Replacement Invoice ${resultData.exchangeSale.invoiceNumber}`
+                  : ""}
+              </p>
+              <div className="mt-2 flex flex-wrap justify-center gap-3 font-bold tabular-nums">
+                <span className="rounded-xl border border-border bg-card px-3 py-1.5">
+                  Return Credit: {formatINR(resultData.returnCreditAmount)}
+                </span>
+                {resultData.exchangeSale && (
+                  <span className="rounded-xl border border-border bg-card px-3 py-1.5">
+                    New Bill: {formatINR(resultData.exchangeTotal)} · Collected:{" "}
+                    {formatINR(resultData.balanceDue)}
+                  </span>
+                )}
+                {resultData.voucher && (
+                  <span className="rounded-xl border border-emerald-500/40 bg-emerald-500/15 px-3 py-1.5 text-emerald-800 dark:text-emerald-200 font-mono">
+                    Remainder Voucher: {resultData.voucher.code} (
+                    {formatINR(resultData.voucher.remainingBalance)})
+                  </span>
+                )}
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-center gap-2">
+              <button
+                type="button"
+                onClick={() => setPreviewReturnSlip(true)}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-border bg-[var(--surface-subtle)] px-4 py-2 font-bold text-foreground hover:bg-[var(--surface-hover)] cursor-pointer"
+              >
+                <RotateCcw className="size-3.5 text-primary" />
+                <span>Print Return Slip</span>
+              </button>
+              {resultData.exchangeSale && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => setPreviewThermal(true)}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-primary px-4 py-2 font-bold text-primary-foreground hover:bg-[var(--primary-hover)] cursor-pointer"
+                  >
+                    <Receipt className="size-3.5" />
+                    <span>Print Exchange Thermal</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPreviewA4(true)}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-border bg-[var(--surface-subtle)] px-4 py-2 font-bold text-foreground hover:bg-[var(--surface-hover)] cursor-pointer"
+                  >
+                    <FileText className="size-3.5 text-primary" />
+                    <span>Print Exchange A4</span>
+                  </button>
+                </>
+              )}
+              <button
+                type="button"
+                onClick={resetModalState}
+                className="rounded-xl border border-primary/35 bg-primary/10 px-4 py-2 font-bold text-primary hover:bg-primary/15 cursor-pointer"
+              >
+                New Exchange
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  resetModalState();
+                  onClose();
+                }}
+                className="rounded-xl border border-border bg-card px-4 py-2 font-semibold text-muted-foreground hover:text-foreground cursor-pointer"
+              >
+                Done
+              </button>
+            </div>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 text-xs">
+            {/* Step 1: Original Sale & Returned Items */}
+            <div className="space-y-3 rounded-2xl border border-border bg-[var(--surface-subtle)] p-3.5">
+              <div className="flex items-center justify-between">
+                <h4 className="font-extrabold text-foreground">
+                  1. Original Bill &amp; Returned Item(s)
+                </h4>
+                <span className="rounded-full bg-emerald-500/15 border border-emerald-500/30 px-2.5 py-0.5 font-extrabold text-emerald-800 dark:text-emerald-300 tabular-nums">
+                  Credit: {formatINR(returnCreditAmount)}
+                </span>
+              </div>
+
+              <div className="relative">
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-3.5 text-muted-foreground" />
+                <input
+                  type="text"
+                  value={saleSearch}
+                  onChange={(e) => setSaleSearch(e.target.value)}
+                  placeholder="Search invoice #, phone, or customer name…"
+                  className="w-full rounded-xl border border-[var(--input)] bg-card pl-8 pr-3 py-2 text-xs text-foreground outline-none focus:border-primary"
+                />
+              </div>
+
+              <div className="max-h-36 overflow-y-auto admin-scrollbar divide-y divide-border/70 rounded-xl border border-border bg-card">
+                {filteredSales.length === 0 ? (
+                  <p className="py-6 text-center text-muted-foreground">
+                    No active POS sales found.
+                  </p>
+                ) : (
+                  filteredSales.map((s) => (
+                    <button
+                      key={s.id}
+                      type="button"
+                      onClick={() => {
+                        setPickedSaleId(s.id);
+                        setReturnQtyByIdx({});
+                        setEditedCustomerGstin(s.customerGstin || "");
+                      }}
+                      className={`flex w-full items-center justify-between px-3 py-2 text-left hover:bg-[var(--surface-hover)] cursor-pointer ${
+                        selectedSaleId === s.id ? "bg-primary/10" : ""
+                      }`}
+                    >
+                      <div>
+                        <p className="font-mono font-bold text-foreground">
+                          {s.invoiceNumber} · {s.customerName}
+                        </p>
+                        <p className="text-[10.5px] text-muted-foreground">
+                          {s.customerPhone || "Walk-in"} · {formatISTDateTime(s.createdAt)}
+                        </p>
+                      </div>
+                      <span className="font-black text-foreground tabular-nums">
+                        {formatINR(s.total)}
+                      </span>
+                    </button>
+                  ))
+                )}
+              </div>
+
+              {selectedSale && (
+                <div className="space-y-2 rounded-xl border border-border bg-card p-3">
+                  <p className="font-bold text-foreground">
+                    Select Returned Quantities ({selectedSale.invoiceNumber})
+                  </p>
+                  <div className="max-h-44 overflow-y-auto admin-scrollbar divide-y divide-border/70">
+                    {selectedSale.items.map((item, idx) => {
+                      const alreadyRet = Math.max(0, Number(item.returnedQty || 0));
+                      const maxRet = Math.max(0, item.quantity - alreadyRet);
+                      const chosen = returnQtyByIdx[idx] || 0;
+                      const netPaid = round2(
+                        item.unitPrice *
+                          (selectedSale.total / Math.max(selectedSale.subtotal, 1)),
+                      );
+                      return (
+                        <div
+                          key={`${item.sku}-${idx}`}
+                          className="flex items-center justify-between gap-2 py-2 first:pt-0 last:pb-0"
+                        >
+                          <div className="min-w-0">
+                            <p className="truncate font-bold text-foreground">{item.name}</p>
+                            <p className="text-[10px] text-muted-foreground tabular-nums">
+                              {item.sku} · Left: {maxRet} · Net: {formatINR(netPaid)}
+                            </p>
+                          </div>
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            <button
+                              type="button"
+                              disabled={chosen <= 0}
+                              onClick={() =>
+                                setReturnQtyByIdx((prev) => ({
+                                  ...prev,
+                                  [idx]: Math.max(0, (prev[idx] || 0) - 1),
+                                }))
+                              }
+                              className="flex size-6 items-center justify-center rounded-lg border border-border bg-[var(--surface-subtle)] disabled:opacity-40 cursor-pointer"
+                            >
+                              <Minus className="size-3" />
+                            </button>
+                            <span className="w-5 text-center font-black tabular-nums">
+                              {chosen}
+                            </span>
+                            <button
+                              type="button"
+                              disabled={chosen >= maxRet}
+                              onClick={() =>
+                                setReturnQtyByIdx((prev) => ({
+                                  ...prev,
+                                  [idx]: Math.min(maxRet, (prev[idx] || 0) + 1),
+                                }))
+                              }
+                              className="flex size-6 items-center justify-center rounded-lg border border-border bg-[var(--surface-subtle)] disabled:opacity-40 cursor-pointer"
+                            >
+                              <Plus className="size-3" />
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-2 border-t border-border/70">
+                    <select
+                      value={reason}
+                      onChange={(e) => setReason(e.target.value)}
+                      className="rounded-lg border border-[var(--input)] bg-[var(--surface-subtle)] px-2.5 py-1.5 text-[11px] font-semibold text-foreground outline-none"
+                    >
+                      <option value="Size / Style Exchange">Size / Style Exchange</option>
+                      {RETURN_REASONS.map((r) => (
+                        <option key={r} value={r}>
+                          {r}
+                        </option>
+                      ))}
+                    </select>
+                    <label className="flex items-center gap-2 text-[11px] font-semibold text-foreground cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={restockItems}
+                        onChange={(e) => setRestockItems(e.target.checked)}
+                        className="size-3.5 accent-primary"
+                      />
+                      <span>Restock returned items</span>
+                    </label>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Step 2: Replacement Items & Settlement */}
+            <div className="space-y-3 rounded-2xl border border-border bg-[var(--surface-subtle)] p-3.5">
+              <div className="flex items-center justify-between">
+                <h4 className="font-extrabold text-foreground">
+                  2. Replacement Item(s) &amp; Settlement
+                </h4>
+                <span className="font-bold text-primary tabular-nums">
+                  New Bill: {formatINR(exchangeTotal)}
+                </span>
+              </div>
+
+              <div className="relative">
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-3.5 text-muted-foreground" />
+                <input
+                  type="text"
+                  value={productSearch}
+                  onChange={(e) => setProductSearch(e.target.value)}
+                  placeholder="Search replacement garment by name, SKU, barcode…"
+                  className="w-full rounded-xl border border-[var(--input)] bg-card pl-8 pr-3 py-2 text-xs text-foreground outline-none focus:border-primary"
+                />
+              </div>
+
+              <div className="max-h-36 overflow-y-auto admin-scrollbar divide-y divide-border/70 rounded-xl border border-border bg-card">
+                {filteredProducts.length === 0 ? (
+                  <p className="py-6 text-center text-muted-foreground">
+                    No matching catalog products.
+                  </p>
+                ) : (
+                  filteredProducts.map((p) => {
+                    const selVar =
+                      p.variants.length > 0
+                        ? p.variants.find((v) => v.id === selectedVariantByProd[p.id]) ||
+                          p.variants[0]
+                        : undefined;
+                    const price = selVar?.priceOverride ?? p.price;
+                    return (
+                      <div
+                        key={p.id}
+                        className="flex items-center justify-between gap-2 px-3 py-2"
+                      >
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate font-bold text-foreground">{p.name}</p>
+                          <p className="text-[10px] text-muted-foreground font-mono">
+                            {selVar?.sku || p.sku} · {formatINR(price)}
+                          </p>
+                        </div>
+                        {p.variants.length > 0 && (
+                          <select
+                            value={selVar?.id || ""}
+                            onChange={(e) =>
+                              setSelectedVariantByProd((prev) => ({
+                                ...prev,
+                                [p.id]: e.target.value,
+                              }))
+                            }
+                            className="rounded-lg border border-border bg-[var(--surface-subtle)] px-1.5 py-1 text-[10.5px] font-semibold"
+                          >
+                            {p.variants.map((v) => (
+                              <option key={v.id} value={v.id}>
+                                {v.size}/{v.color} ({v.stock})
+                              </option>
+                            ))}
+                          </select>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => addReplacementItem(p, selVar)}
+                          className="rounded-lg bg-primary px-2.5 py-1 text-[11px] font-bold text-primary-foreground hover:bg-[var(--primary-hover)] cursor-pointer"
+                        >
+                          + Add
+                        </button>
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+
+              {replacementItems.length > 0 && (
+                <div className="space-y-1.5 rounded-xl border border-border bg-card p-2.5 max-h-32 overflow-y-auto admin-scrollbar">
+                  {replacementItems.map((it, idx) => (
+                    <div
+                      key={`${it.productId}-${it.variantId || ""}-${idx}`}
+                      className="flex items-center justify-between gap-2 text-[11px]"
+                    >
+                      <span className="truncate font-bold text-foreground">
+                        {it.name}
+                        {it.size ? ` (${it.size})` : ""}
+                      </span>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setReplacementItems((prev) =>
+                              it.quantity <= 1
+                                ? prev.filter((_, i) => i !== idx)
+                                : prev.map((row, i) =>
+                                    i === idx ? { ...row, quantity: row.quantity - 1 } : row,
+                                  ),
+                            )
+                          }
+                          className="flex size-5 items-center justify-center rounded border border-border cursor-pointer"
+                        >
+                          <Minus className="size-3" />
+                        </button>
+                        <span className="w-4 text-center font-black tabular-nums">
+                          {it.quantity}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setReplacementItems((prev) =>
+                              prev.map((row, i) =>
+                                i === idx && row.quantity < row.maxStock
+                                  ? { ...row, quantity: row.quantity + 1 }
+                                  : row,
+                              ),
+                            )
+                          }
+                          className="flex size-5 items-center justify-center rounded border border-border cursor-pointer"
+                        >
+                          <Plus className="size-3" />
+                        </button>
+                        <span className="min-w-[56px] text-right font-bold tabular-nums">
+                          {formatINR(round2(it.unitPrice * it.quantity))}
+                        </span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              <input
+                type="text"
+                maxLength={15}
+                value={customerGstin}
+                onChange={(e) => setEditedCustomerGstin(normalizeGstin(e.target.value))}
+                placeholder="Optional Customer GSTIN (15 chars)"
+                className="w-full rounded-xl border border-[var(--input)] bg-card px-3 py-1.5 font-mono text-[11px] uppercase text-foreground placeholder:normal-case placeholder:font-sans outline-none"
+              />
+
+              <input
+                type="text"
+                value={notes}
+                onChange={(e) => setNotes(e.target.value)}
+                placeholder="Optional exchange notes…"
+                className="w-full rounded-xl border border-[var(--input)] bg-card px-3 py-1.5 text-[11px] text-foreground outline-none"
+              />
+
+              {/* Settlement Summary */}
+              <div className="rounded-xl border border-border bg-card p-3 space-y-2">
+                <div className="flex justify-between">
+                  <span className="text-muted-foreground">Return Credit</span>
+                  <span className="font-bold text-emerald-700 dark:text-emerald-400 tabular-nums">
+                    {formatINR(returnCreditAmount)}
+                  </span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-muted-foreground">Replacement Bill</span>
+                  <span className="font-bold text-foreground tabular-nums">
+                    {formatINR(exchangeTotal)}
+                  </span>
+                </div>
+
+                {balanceDue > 0 ? (
+                  <>
+                    <div className="flex justify-between border-t border-border pt-1.5 font-black text-sm text-primary">
+                      <span>Balance Due at Counter</span>
+                      <span className="tabular-nums">{formatINR(balanceDue)}</span>
+                    </div>
+                    <div className="grid grid-cols-4 gap-1.5 pt-1">
+                      {(["Cash", "UPI", "Card", "Split"] as const).map((pm) => (
+                        <button
+                          key={pm}
+                          type="button"
+                          onClick={() => setPaymentMethod(pm)}
+                          className={`rounded-lg border py-1.5 text-[11px] font-bold cursor-pointer ${
+                            paymentMethod === pm
+                              ? "border-primary bg-primary text-primary-foreground"
+                              : "border-border bg-[var(--surface-subtle)] text-foreground"
+                          }`}
+                        >
+                          {pm}
+                        </button>
+                      ))}
+                    </div>
+                    {paymentMethod === "Split" && (
+                      <div className="grid grid-cols-3 gap-1.5 pt-1">
+                        <input
+                          type="number"
+                          min={0}
+                          placeholder="Cash ₹"
+                          value={splitCash}
+                          onChange={(e) => setSplitCash(e.target.value)}
+                          className="rounded-lg border border-border bg-[var(--surface-subtle)] px-2 py-1 text-[11px] font-bold"
+                        />
+                        <input
+                          type="number"
+                          min={0}
+                          placeholder="UPI ₹"
+                          value={splitUpi}
+                          onChange={(e) => setSplitUpi(e.target.value)}
+                          className="rounded-lg border border-border bg-[var(--surface-subtle)] px-2 py-1 text-[11px] font-bold"
+                        />
+                        <input
+                          type="number"
+                          min={0}
+                          placeholder="Card ₹"
+                          value={splitCard}
+                          onChange={(e) => setSplitCard(e.target.value)}
+                          className="rounded-lg border border-border bg-[var(--surface-subtle)] px-2 py-1 text-[11px] font-bold"
+                        />
+                      </div>
+                    )}
+                  </>
+                ) : remainderCredit > 0 ? (
+                  <div className="flex justify-between border-t border-border pt-1.5 font-black text-sm text-emerald-700 dark:text-emerald-400">
+                    <span>Remainder Store Credit Voucher</span>
+                    <span className="tabular-nums">{formatINR(remainderCredit)}</span>
+                  </div>
+                ) : (
+                  <div className="flex justify-between border-t border-border pt-1.5 font-black text-sm text-emerald-700 dark:text-emerald-400">
+                    <span>Even Exchange</span>
+                    <span>₹0 Due</span>
+                  </div>
+                )}
+
+                <button
+                  type="button"
+                  disabled={submitting || !selectedSale || returnCreditAmount <= 0}
+                  onClick={() => void handleConfirmExchange()}
+                  className="mt-2 inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-primary py-2.5 text-xs font-extrabold text-primary-foreground shadow-xs hover:bg-[var(--primary-hover)] disabled:opacity-50 cursor-pointer"
+                >
+                  {submitting && <Loader2 className="size-3.5 animate-spin" />}
+                  <span>{submitting ? "Processing Exchange…" : "Confirm 1-Step Exchange"}</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+      </Modal>
+
+      <POSReturnReceipt
+        open={previewReturnSlip}
+        posReturn={resultData?.posReturn}
+        onClose={() => setPreviewReturnSlip(false)}
+      />
+      <ThermalReceipt
+        open={previewThermal}
+        sale={resultData?.exchangeSale}
+        onClose={() => setPreviewThermal(false)}
+      />
+      <A4Invoice
+        open={previewA4}
+        posSale={resultData?.exchangeSale}
+        onClose={() => setPreviewA4(false)}
+      />
+    </>
   );
 }

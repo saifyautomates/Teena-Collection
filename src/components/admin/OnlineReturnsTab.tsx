@@ -816,7 +816,7 @@ function ReturnDetailsSlideDrawer({
                 type="text"
                 value={qcSummary}
                 onChange={(e) => setQcSummary(e.target.value)}
-                placeholder="e.g. Garment verified at Jaipur boutique, approved for restock & refund"
+                placeholder="e.g. Garment verified at Kota, Rajasthan boutique, approved for restock & refund"
                 className="w-full rounded-xl border border-border bg-background px-3 py-2 text-xs outline-none"
               />
             </label>

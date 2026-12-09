@@ -28,7 +28,7 @@ export async function POST(req: Request) {
     const path = String(body?.path || "/").trim() || "/";
     const device: "Mobile" | "Desktop" = body?.device === "Mobile" ? "Mobile" : "Desktop";
     const referrer = String(body?.referrer || "Direct").trim() || "Direct";
-    const city = String(body?.city || "Jaipur").trim() || "Jaipur";
+    const city = String(body?.city || "Kota").trim() || "Kota";
     const rawDuration = body?.durationSec === undefined ? 30 : Number(body.durationSec);
 
     if (!isValidVisitorPath(path)) {

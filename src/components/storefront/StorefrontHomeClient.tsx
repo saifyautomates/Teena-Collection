@@ -108,6 +108,7 @@ function StorefrontContent() {
             ))}
           </div>
         </div>
+        <StorefrontFooter />
       </div>
     );
   }
@@ -129,6 +130,7 @@ function StorefrontContent() {
             </button>
           </div>
         </div>
+        <StorefrontFooter />
       </div>
     );
   }

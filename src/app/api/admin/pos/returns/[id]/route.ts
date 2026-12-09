@@ -1,6 +1,6 @@
 import {
   withDbWrite,
-  requireAdminAuth,
+  requireAdminPermission,
   jsonOk,
   jsonError,
   generateId,
@@ -8,6 +8,7 @@ import {
 } from "@/lib/db";
 import { nowISO } from "@/lib/date-utils";
 import {
+  getActiveLinkedExchangeSale,
   isVoucherRedeemedOrInactive,
   reverseReturnSideEffects,
   toOrderItemsForStockReversal,
@@ -17,7 +18,7 @@ export async function DELETE(
   req: Request,
   { params }: { params: Promise<{ id: string }> },
 ) {
-  const auth = await requireAdminAuth(req);
+  const auth = await requireAdminPermission(req, "returns:write");
   if (!auth.ok) return auth.response;
 
   const { id } = await params;
@@ -26,6 +27,14 @@ export async function DELETE(
     const target = db.posReturns.find((r) => r.id === id);
     if (!target) {
       return { error: "POS return record not found.", status: 404 as const };
+    }
+
+    const activeExchangeSale = getActiveLinkedExchangeSale(db, target);
+    if (activeExchangeSale) {
+      return {
+        error: `Cannot delete POS return ${target.returnNumber}: linked exchange sale ${activeExchangeSale.invoiceNumber} is active. Void the exchange sale first.`,
+        status: 409 as const,
+      };
     }
 
     if (target.voucherCode) {

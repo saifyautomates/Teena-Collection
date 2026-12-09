@@ -1,6 +1,6 @@
 import {
   withDbWrite,
-  requireAdminAuth,
+  requireAdminPermission,
   jsonOk,
   jsonError,
   generateId,
@@ -8,13 +8,14 @@ import {
 } from "@/lib/db";
 import { nowISO } from "@/lib/date-utils";
 import {
+  getActiveLinkedExchangeSale,
   isVoucherRedeemedOrInactive,
   reverseReturnSideEffects,
   toOrderItemsForStockReversal,
 } from "../_helpers";
 
 export async function POST(req: Request) {
-  const auth = await requireAdminAuth(req);
+  const auth = await requireAdminPermission(req, "returns:write");
   if (!auth.ok) return auth.response;
 
   try {
@@ -29,6 +30,13 @@ export async function POST(req: Request) {
       }
 
       for (const ret of targets) {
+        const activeExchangeSale = getActiveLinkedExchangeSale(db, ret);
+        if (activeExchangeSale) {
+          return {
+            error: `Cannot delete POS return ${ret.returnNumber}: linked exchange sale ${activeExchangeSale.invoiceNumber} is active. Void the exchange sale first.`,
+            status: 409 as const,
+          };
+        }
         if (!ret.voucherCode) continue;
         const voucher = db.returnVouchers.find((v) => v.code === ret.voucherCode);
         if (voucher && isVoucherRedeemedOrInactive(voucher)) {

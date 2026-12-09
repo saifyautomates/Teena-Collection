@@ -18,7 +18,7 @@ const POLICY_TABS = [
   { slug: "returns", label: "In-Store Exchange" },
   { slug: "cancellation", label: "Custom Orders & Booking" },
   { slug: "privacy", label: "Privacy Policy" },
-  { slug: "terms", label: "Terms & Conditions" },
+  { slug: "terms", label: "Terms of Service" },
 ] as const;
 
 function PolicyInner({ slug }: { slug: string }) {

@@ -18,9 +18,43 @@ import { useToast } from "@/components/admin/ui/Toast";
 import { ConfirmDialog, Modal } from "@/components/admin/ui/Overlays";
 import { UserSessionsManager } from "@/components/admin/UserSessionsManager";
 import { formatISTDate } from "@/lib/date-utils";
-import type { AdminUser } from "@/lib/types";
+import type { AdminRole, AdminUser } from "@/lib/types";
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+const ROLE_META: Record<
+  AdminRole,
+  { label: string; description: string; badgeClass: string; dotClass: string }
+> = {
+  super_admin: {
+    label: "Super Admin",
+    description: "Full owner access including staff & system reset",
+    badgeClass:
+      "border-amber-500/30 bg-amber-500/12 text-amber-800 dark:text-amber-300",
+    dotClass: "bg-amber-500",
+  },
+  admin: {
+    label: "Admin",
+    description: "Store operations, settings & policies (no staff/reset)",
+    badgeClass:
+      "border-indigo-500/25 bg-indigo-500/10 text-indigo-800 dark:text-indigo-300",
+    dotClass: "bg-indigo-500",
+  },
+  manager: {
+    label: "Manager",
+    description: "POS, catalog, customers & analytics",
+    badgeClass:
+      "border-teal-500/30 bg-teal-500/12 text-teal-800 dark:text-teal-300",
+    dotClass: "bg-teal-500",
+  },
+  cashier: {
+    label: "Cashier",
+    description: "POS billing, returns, exchanges & customer lookup",
+    badgeClass:
+      "border-emerald-500/30 bg-emerald-500/12 text-emerald-800 dark:text-emerald-300",
+    dotClass: "bg-emerald-500",
+  },
+};
 
 export function AdminsTab() {
   const { db, apiFetch, currentAdmin } = useAdminStore();
@@ -32,14 +66,14 @@ export function AdminsTab() {
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
   const [password, setPassword] = useState("");
-  const [role, setRole] = useState<"admin" | "super_admin">("admin");
+  const [role, setRole] = useState<AdminRole>("admin");
   const [submitting, setSubmitting] = useState(false);
 
   const [editingAdmin, setEditingAdmin] = useState<AdminUser | null>(null);
   const [editName, setEditName] = useState("");
   const [editEmail, setEditEmail] = useState("");
   const [editPhone, setEditPhone] = useState("");
-  const [editRole, setEditRole] = useState<"admin" | "super_admin">("admin");
+  const [editRole, setEditRole] = useState<AdminRole>("admin");
   const [editStatus, setEditStatus] = useState<AdminUser["status"]>("active");
   const [editPassword, setEditPassword] = useState("");
   const [savingEdit, setSavingEdit] = useState(false);
@@ -318,14 +352,14 @@ export function AdminsTab() {
             <div className="flex items-center gap-2">
               <select
                 value={role}
-                onChange={(e) =>
-                  setRole(e.target.value as "admin" | "super_admin")
-                }
+                onChange={(e) => setRole(e.target.value as AdminRole)}
                 disabled={!isSuperAdmin}
                 className="flex-1 rounded-xl border border-[var(--input)] bg-[var(--surface-subtle)] px-3 py-2 text-xs font-semibold text-foreground outline-none focus:bg-card focus:border-primary cursor-pointer transition disabled:opacity-60"
               >
-                <option value="admin">Admin</option>
-                <option value="super_admin">Super Admin</option>
+                <option value="cashier">Cashier (POS &amp; Returns)</option>
+                <option value="manager">Manager (POS, Catalog &amp; Analytics)</option>
+                <option value="admin">Admin (Full Store except Staff)</option>
+                <option value="super_admin">Super Admin (Owner)</option>
               </select>
               <button
                 type="submit"
@@ -407,20 +441,22 @@ export function AdminsTab() {
                       {admin.phone || "—"}
                     </td>
                     <td className="px-5 py-3.5">
-                      <span
-                        className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[10px] font-bold uppercase ${
-                          admin.role === "super_admin"
-                            ? "border-amber-500/30 bg-amber-500/12 text-amber-800 dark:text-amber-300"
-                            : "border-indigo-500/25 bg-indigo-500/10 text-indigo-800 dark:text-indigo-300"
-                        }`}
-                      >
-                        <span
-                          className={`size-1.5 rounded-full ${
-                            admin.role === "super_admin" ? "bg-amber-500" : "bg-indigo-500"
-                          }`}
-                        />
-                        {admin.role === "super_admin" ? "Super Admin" : "Admin"}
-                      </span>
+                      {(() => {
+                        const meta = ROLE_META[admin.role] || ROLE_META.admin;
+                        return (
+                          <div className="space-y-0.5">
+                            <span
+                              className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[10px] font-bold uppercase ${meta.badgeClass}`}
+                            >
+                              <span className={`size-1.5 rounded-full ${meta.dotClass}`} />
+                              {meta.label}
+                            </span>
+                            <p className="text-[10px] text-muted-foreground">
+                              {meta.description}
+                            </p>
+                          </div>
+                        );
+                      })()}
                     </td>
                     <td className="px-5 py-3.5">
                       <span
@@ -552,14 +588,14 @@ export function AdminsTab() {
               </label>
               <select
                 value={editRole}
-                onChange={(e) =>
-                  setEditRole(e.target.value as "admin" | "super_admin")
-                }
+                onChange={(e) => setEditRole(e.target.value as AdminRole)}
                 disabled={editingRoleStatusLocked}
                 className="w-full rounded-xl border border-[var(--input)] bg-[var(--surface-subtle)] px-3 py-2 text-xs font-semibold text-foreground outline-none focus:bg-card focus:border-primary cursor-pointer transition disabled:opacity-60"
               >
-                <option value="admin">Admin</option>
-                <option value="super_admin">Super Admin</option>
+                <option value="cashier">Cashier (POS &amp; Returns)</option>
+                <option value="manager">Manager (POS, Catalog &amp; Analytics)</option>
+                <option value="admin">Admin (Full Store except Staff)</option>
+                <option value="super_admin">Super Admin (Owner)</option>
               </select>
             </div>
 

@@ -15,6 +15,8 @@ import type {
   ApiResponse,
   Category,
   Customer,
+  HeldPOSCart,
+  PolicyPage,
   POSSale,
   POSReturn,
   Product,
@@ -96,16 +98,285 @@ function upsertById<T extends { id: string }>(list: T[], item: T, prepend = true
   return prepend ? [item, ...list] : [...list, item];
 }
 
+function round2Local(n: number): number {
+  return Math.round((n + Number.EPSILON) * 100) / 100;
+}
+
+function digits10Local(phone?: string): string {
+  const d = String(phone || "").replace(/\D/g, "");
+  return d.length >= 10 ? d.slice(-10) : d;
+}
+
+function parseBodyJson(rawBody: unknown): Record<string, unknown> | null {
+  if (typeof rawBody !== "string" || !rawBody.trim()) return null;
+  try {
+    const parsed = JSON.parse(rawBody);
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed)
+      ? (parsed as Record<string, unknown>)
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+function adjustProductsStock(
+  products: Product[],
+  items: Array<{
+    productId: string;
+    variantId?: string;
+    sku?: string;
+    isCustom?: boolean;
+    quantity: number;
+  }>,
+  direction: -1 | 1,
+): Product[] {
+  if (!items || items.length === 0) return products;
+  const deltaByProduct = new Map<
+    string,
+    { productDelta: number; variantDeltas: Map<string, number>; skuDeltas: Map<string, number> }
+  >();
+
+  for (const item of items) {
+    if (item.isCustom || !item.productId) continue;
+    const qty = Math.max(0, Math.floor(Number(item.quantity || 0)));
+    if (qty <= 0) continue;
+    const entry = deltaByProduct.get(item.productId) || {
+      productDelta: 0,
+      variantDeltas: new Map<string, number>(),
+      skuDeltas: new Map<string, number>(),
+    };
+    const delta = direction * qty;
+    if (item.variantId) {
+      entry.variantDeltas.set(
+        item.variantId,
+        (entry.variantDeltas.get(item.variantId) || 0) + delta,
+      );
+    } else if (item.sku) {
+      entry.skuDeltas.set(item.sku, (entry.skuDeltas.get(item.sku) || 0) + delta);
+    } else {
+      entry.productDelta += delta;
+    }
+    deltaByProduct.set(item.productId, entry);
+  }
+
+  if (deltaByProduct.size === 0) return products;
+
+  return products.map((prod) => {
+    const entry = deltaByProduct.get(prod.id);
+    if (!entry) return prod;
+
+    if (prod.variants && prod.variants.length > 0) {
+      const nextVariants = prod.variants.map((v, idx) => {
+        const byId = entry.variantDeltas.get(v.id) || 0;
+        const bySku = entry.skuDeltas.get(v.sku) || 0;
+        const fallbackFirst = idx === 0 ? entry.productDelta : 0;
+        const totalDelta = byId + bySku + fallbackFirst;
+        if (totalDelta === 0) return v;
+        return { ...v, stock: Math.max(0, v.stock + totalDelta) };
+      });
+      const totalStock = nextVariants.reduce((sum, v) => sum + Math.max(0, v.stock), 0);
+      return { ...prod, variants: nextVariants, stock: totalStock };
+    }
+
+    let totalDelta = entry.productDelta;
+    for (const d of entry.variantDeltas.values()) totalDelta += d;
+    for (const d of entry.skuDeltas.values()) totalDelta += d;
+    if (totalDelta === 0) return prod;
+    return { ...prod, stock: Math.max(0, prod.stock + totalDelta) };
+  });
+}
+
+function applyReturnQtyDeltaToSale(
+  sale: POSSale,
+  returnItems: Array<{
+    saleItemIndex?: number;
+    productId: string;
+    variantId?: string;
+    sku?: string;
+    quantity: number;
+  }>,
+  sign: 1 | -1,
+): POSSale {
+  const nextItems = sale.items.map((it) => ({ ...it }));
+  for (const rItem of returnItems) {
+    const qty = Math.max(0, Math.floor(Number(rItem.quantity || 0)));
+    if (qty <= 0) continue;
+
+    if (
+      rItem.saleItemIndex !== undefined &&
+      Number.isInteger(rItem.saleItemIndex) &&
+      rItem.saleItemIndex >= 0 &&
+      rItem.saleItemIndex < nextItems.length
+    ) {
+      const target = nextItems[rItem.saleItemIndex];
+      target.returnedQty = Math.max(
+        0,
+        Math.min(target.quantity, (target.returnedQty || 0) + sign * qty),
+      );
+      continue;
+    }
+
+    const matchIdx = nextItems.findIndex(
+      (si) =>
+        (rItem.variantId && si.variantId === rItem.variantId && si.productId === rItem.productId) ||
+        (rItem.sku && si.sku === rItem.sku && si.productId === rItem.productId) ||
+        si.productId === rItem.productId,
+    );
+    if (matchIdx >= 0) {
+      const target = nextItems[matchIdx];
+      target.returnedQty = Math.max(
+        0,
+        Math.min(target.quantity, (target.returnedQty || 0) + sign * qty),
+      );
+    }
+  }
+  return { ...sale, items: nextItems };
+}
+
+function updateCustomerOnList(
+  customers: Customer[],
+  match: { customerId?: string; customerPhone?: string },
+  updater: (c: Customer) => Customer,
+): Customer[] {
+  const phone10 = digits10Local(match.customerPhone);
+  let matched = false;
+  const next = customers.map((c) => {
+    if (
+      (match.customerId && c.id === match.customerId) ||
+      (phone10.length >= 10 && digits10Local(c.phone) === phone10)
+    ) {
+      matched = true;
+      return updater(c);
+    }
+    return c;
+  });
+  return matched ? next : customers;
+}
+
+function isMutationDeterministicallyHandled(
+  prev: StoreDatabase | null,
+  url: string,
+  method: string,
+  rawData: unknown,
+  rawBody?: unknown,
+): boolean {
+  if (!prev || !rawData || typeof rawData !== "object") return false;
+  const data = rawData as Record<string, unknown>;
+  const path = url.split("?")[0];
+
+  if (path === "/api/admin/pos/sales" && method === "POST") {
+    const sale = data.sale as POSSale | undefined;
+    if (!sale) return false;
+    if (data.duplicate === true && !prev.posSales.some((s) => s.id === sale.id)) {
+      return false;
+    }
+    return true;
+  }
+  if (/^\/api\/admin\/pos\/sales\/[^/]+\/void$/.test(path) && method === "POST") {
+    return Boolean(data.sale && typeof data.sale === "object");
+  }
+  if (/^\/api\/admin\/pos\/sales\/[^/]+$/.test(path) && method === "DELETE") {
+    return typeof data.deletedId === "string";
+  }
+  if (path === "/api/admin/pos/exchanges" && method === "POST") {
+    const posReturn = data.posReturn as POSReturn | undefined;
+    const exchangeSale = data.exchangeSale as POSSale | null | undefined;
+    if (!posReturn) return false;
+    if (data.duplicate === true) {
+      if (!prev.posReturns.some((r) => r.id === posReturn.id)) return false;
+      if (exchangeSale && !prev.posSales.some((s) => s.id === exchangeSale.id)) return false;
+    }
+    return true;
+  }
+  if (path === "/api/admin/pos/returns" && method === "POST") {
+    const posReturn = data.posReturn as POSReturn | undefined;
+    if (!posReturn) return false;
+    if (data.duplicate === true && !prev.posReturns.some((r) => r.id === posReturn.id)) {
+      return false;
+    }
+    return true;
+  }
+  if (/^\/api\/admin\/pos\/returns\/[^/]+$/.test(path) && method === "DELETE") {
+    return typeof data.deletedId === "string";
+  }
+  if (path === "/api/admin/pos/returns/bulk-delete" && method === "POST") {
+    const reqBody = parseBodyJson(rawBody);
+    return Array.isArray(reqBody?.ids) || data.deletedCount === 0;
+  }
+  if (path === "/api/admin/pos/held" && method === "POST") {
+    return Boolean(data.heldCart && typeof data.heldCart === "object");
+  }
+  if (/^\/api\/admin\/pos\/held\/[^/]+$/.test(path) && method === "DELETE") {
+    return typeof data.deletedId === "string";
+  }
+  if (path === "/api/admin/products/bulk" && method === "POST") {
+    const reqBody = parseBodyJson(rawBody);
+    return Array.isArray(data.products) || reqBody?.action === "delete_all";
+  }
+  if (path.startsWith("/api/admin/products") && path !== "/api/admin/products/bulk-import") {
+    return Boolean(
+      (data.product && typeof data.product === "object") ||
+        (method === "DELETE" && typeof data.deletedId === "string"),
+    );
+  }
+  if (path.startsWith("/api/admin/categories")) {
+    return Boolean(
+      Array.isArray(data.categories) ||
+        (data.category && typeof data.category === "object") ||
+        (method === "DELETE" && typeof data.deletedId === "string"),
+    );
+  }
+  if (path.startsWith("/api/admin/customers")) {
+    return Boolean(
+      (data.customer && typeof data.customer === "object") ||
+        (method === "DELETE" && typeof data.deletedId === "string") ||
+        Array.isArray(data.deletedIds),
+    );
+  }
+  if (path.startsWith("/api/admin/admins")) {
+    return Boolean(
+      (data.admin && typeof data.admin === "object") ||
+        (method === "DELETE" &&
+          (typeof data.deletedId === "string" || typeof data.removedId === "string")),
+    );
+  }
+  if (path.startsWith("/api/admin/settings")) {
+    return Boolean(data.settings && typeof data.settings === "object");
+  }
+  if (path.startsWith("/api/admin/policies/")) {
+    return Boolean(data.policy && typeof data.policy === "object");
+  }
+  if (path.startsWith("/api/admin/notifications")) {
+    return Array.isArray(data.notifications);
+  }
+  if (path.startsWith("/api/admin/vouchers")) {
+    return Boolean(data.voucher && typeof data.voucher === "object");
+  }
+  return false;
+}
+
 function applyMutationPatch(
   prev: StoreDatabase,
   url: string,
   method: string,
   rawData: unknown,
+  rawBody?: unknown,
 ): StoreDatabase {
   if (!rawData || typeof rawData !== "object") return prev;
   const data = rawData as Record<string, unknown>;
+  const path = url.split("?")[0];
 
-  if (url.startsWith("/api/admin/products")) {
+  if (path === "/api/admin/products/bulk" && method === "POST") {
+    const reqBody = parseBodyJson(rawBody);
+    if (Array.isArray(data.products)) {
+      return { ...prev, products: data.products as Product[] };
+    }
+    if (reqBody?.action === "delete_all") {
+      return { ...prev, products: [] };
+    }
+  }
+
+  if (path.startsWith("/api/admin/products")) {
     if (data.product && typeof data.product === "object") {
       return {
         ...prev,
@@ -120,7 +391,7 @@ function applyMutationPatch(
     }
   }
 
-  if (url.startsWith("/api/admin/categories")) {
+  if (path.startsWith("/api/admin/categories")) {
     if (Array.isArray(data.categories)) {
       return { ...prev, categories: data.categories as Category[] };
     }
@@ -138,7 +409,7 @@ function applyMutationPatch(
     }
   }
 
-  if (url.startsWith("/api/admin/customers")) {
+  if (path.startsWith("/api/admin/customers")) {
     if (data.customer && typeof data.customer === "object") {
       return {
         ...prev,
@@ -160,23 +431,400 @@ function applyMutationPatch(
     }
   }
 
-  if (url.startsWith("/api/admin/settings") && data.settings && typeof data.settings === "object") {
+  if (path.startsWith("/api/admin/settings") && data.settings && typeof data.settings === "object") {
     return { ...prev, settings: data.settings as StoreSettings };
   }
 
-  if (url.startsWith("/api/admin/pos/sales") && data.sale && typeof data.sale === "object") {
+  if (path.startsWith("/api/admin/policies/") && data.policy && typeof data.policy === "object") {
+    const policy = data.policy as PolicyPage;
+    const exists = prev.policies.some((p) => p.slug === policy.slug);
     return {
       ...prev,
-      posSales: upsertById(prev.posSales, data.sale as POSSale, true),
+      policies: exists
+        ? prev.policies.map((p) => (p.slug === policy.slug ? policy : p))
+        : [...prev.policies, policy],
     };
   }
 
-  if (url.startsWith("/api/admin/pos/returns")) {
+  if (path.startsWith("/api/admin/notifications") && Array.isArray(data.notifications)) {
+    return {
+      ...prev,
+      notifications: data.notifications as StoreDatabase["notifications"],
+    };
+  }
+
+  if (path === "/api/admin/pos/held" && method === "POST" && data.heldCart && typeof data.heldCart === "object") {
+    return {
+      ...prev,
+      heldPosCarts: upsertById(prev.heldPosCarts, data.heldCart as HeldPOSCart, true),
+    };
+  }
+
+  if (/^\/api\/admin\/pos\/held\/[^/]+$/.test(path) && method === "DELETE" && typeof data.deletedId === "string") {
+    return {
+      ...prev,
+      heldPosCarts: prev.heldPosCarts.filter((h) => h.id !== data.deletedId),
+    };
+  }
+
+  if (path === "/api/admin/pos/exchanges" && method === "POST") {
+    const posReturn = data.posReturn as POSReturn | undefined;
+    const exchangeSale = data.exchangeSale as POSSale | null | undefined;
+    const voucher = data.voucher as ReturnVoucher | null | undefined;
+    if (!posReturn) return prev;
+
+    let nextSales = prev.posSales;
+    let nextProducts = prev.products;
+    let nextCustomers = prev.customers;
+    const isDuplicate = data.duplicate === true;
+
+    if (!isDuplicate) {
+      nextSales = nextSales.map((s) =>
+        s.id === posReturn.posSaleId
+          ? applyReturnQtyDeltaToSale(s, posReturn.items, 1)
+          : s,
+      );
+      if (posReturn.restockItems) {
+        nextProducts = adjustProductsStock(nextProducts, posReturn.items, 1);
+      }
+      if (exchangeSale) {
+        nextProducts = adjustProductsStock(nextProducts, exchangeSale.items, -1);
+      }
+      const exchangeTotal = exchangeSale ? exchangeSale.total : 0;
+      nextCustomers = updateCustomerOnList(
+        nextCustomers,
+        { customerId: posReturn.customerId, customerPhone: posReturn.customerPhone },
+        (c) => ({
+          ...c,
+          totalOrders: exchangeSale ? c.totalOrders + 1 : c.totalOrders,
+          totalSpent: Math.max(0, round2Local(c.totalSpent - posReturn.totalRefund + exchangeTotal)),
+          lastOrderAt: exchangeSale ? exchangeSale.createdAt : c.lastOrderAt,
+          customerGstin: exchangeSale?.customerGstin || c.customerGstin,
+        }),
+      );
+    }
+
+    if (exchangeSale) {
+      nextSales = upsertById(nextSales, exchangeSale, true);
+    }
+
+    return {
+      ...prev,
+      posSales: nextSales,
+      posReturns: upsertById(prev.posReturns, posReturn, true),
+      returnVouchers: voucher
+        ? upsertById(prev.returnVouchers, voucher, true)
+        : prev.returnVouchers,
+      products: nextProducts,
+      customers: nextCustomers,
+    };
+  }
+
+  if (/^\/api\/admin\/pos\/sales\/[^/]+\/void$/.test(path) && method === "POST" && data.sale && typeof data.sale === "object") {
+    const sale = data.sale as POSSale;
+    const prevSale = prev.posSales.find((s) => s.id === sale.id);
+    let nextProducts = prev.products;
+    let nextVouchers = prev.returnVouchers;
+    let nextCustomers = prev.customers;
+    let nextReturns = prev.posReturns;
+
+    if (!data.alreadyVoided && prevSale?.status !== "voided") {
+      if (sale.stockRestored && !prevSale?.stockRestored) {
+        const unreturnedItems = sale.items
+          .map((item) => ({
+            ...item,
+            quantity: Math.max(0, Math.floor(item.quantity || 0) - Math.floor(item.returnedQty || 0)),
+          }))
+          .filter((item) => item.quantity > 0);
+        nextProducts = adjustProductsStock(nextProducts, unreturnedItems, 1);
+      }
+      if (sale.creditApplied > 0 && sale.creditVoucherCode) {
+        const codeUpper = sale.creditVoucherCode.toUpperCase();
+        nextVouchers = nextVouchers.map((v) => {
+          if (v.code.toUpperCase() !== codeUpper) return v;
+          const nextBal = round2Local(v.remainingBalance + sale.creditApplied);
+          return {
+            ...v,
+            remainingBalance: nextBal,
+            status: nextBal > 0 ? "active" : "consumed",
+          };
+        });
+      }
+      if (sale.exchangeReturnId) {
+        nextReturns = nextReturns.map((r) =>
+          r.id === sale.exchangeReturnId || r.exchangeSaleId === sale.id
+            ? { ...r, exchangeCreditApplied: 0 }
+            : r,
+        );
+      }
+      nextCustomers = updateCustomerOnList(
+        nextCustomers,
+        { customerId: sale.customerId, customerPhone: sale.customerPhone },
+        (c) => ({
+          ...c,
+          totalOrders: Math.max(0, c.totalOrders - 1),
+          totalSpent: Math.max(0, round2Local(c.totalSpent - sale.total)),
+        }),
+      );
+    }
+
+    return {
+      ...prev,
+      posSales: upsertById(prev.posSales, sale, true),
+      products: nextProducts,
+      returnVouchers: nextVouchers,
+      customers: nextCustomers,
+      posReturns: nextReturns,
+    };
+  }
+
+  if (/^\/api\/admin\/pos\/sales\/[^/]+$/.test(path) && method === "DELETE" && typeof data.deletedId === "string") {
+    const deletedId = data.deletedId;
+    const prevSale = prev.posSales.find((s) => s.id === deletedId);
+    let nextProducts = prev.products;
+    let nextVouchers = prev.returnVouchers;
+    let nextCustomers = prev.customers;
+    let nextReturns = prev.posReturns;
+
+    if (prevSale && prevSale.status !== "voided") {
+      if (!prevSale.stockRestored) {
+        const unreturnedItems = prevSale.items
+          .map((item) => ({
+            ...item,
+            quantity: Math.max(0, Math.floor(item.quantity || 0) - Math.floor(item.returnedQty || 0)),
+          }))
+          .filter((item) => item.quantity > 0);
+        nextProducts = adjustProductsStock(nextProducts, unreturnedItems, 1);
+      }
+      if (prevSale.creditApplied > 0 && prevSale.creditVoucherCode) {
+        const codeUpper = prevSale.creditVoucherCode.toUpperCase();
+        nextVouchers = nextVouchers.map((v) => {
+          if (v.code.toUpperCase() !== codeUpper) return v;
+          const nextBal = round2Local(v.remainingBalance + prevSale.creditApplied);
+          return {
+            ...v,
+            remainingBalance: nextBal,
+            status: nextBal > 0 ? "active" : "consumed",
+          };
+        });
+      }
+      if (prevSale.exchangeReturnId) {
+        nextReturns = nextReturns.map((r) =>
+          r.id === prevSale.exchangeReturnId || r.exchangeSaleId === prevSale.id
+            ? { ...r, exchangeSaleId: undefined, exchangeCreditApplied: 0 }
+            : r,
+        );
+      }
+      nextCustomers = updateCustomerOnList(
+        nextCustomers,
+        { customerId: prevSale.customerId, customerPhone: prevSale.customerPhone },
+        (c) => ({
+          ...c,
+          totalOrders: Math.max(0, c.totalOrders - 1),
+          totalSpent: Math.max(0, round2Local(c.totalSpent - prevSale.total)),
+        }),
+      );
+    }
+
+    return {
+      ...prev,
+      posSales: prev.posSales.filter((s) => s.id !== deletedId),
+      products: nextProducts,
+      returnVouchers: nextVouchers,
+      customers: nextCustomers,
+      posReturns: nextReturns,
+    };
+  }
+
+  if (path === "/api/admin/pos/sales" && data.sale && typeof data.sale === "object") {
+    const sale = data.sale as POSSale;
+    const isDuplicate = data.duplicate === true;
+    let nextProducts = prev.products;
+    let nextVouchers = prev.returnVouchers;
+    let nextCustomers = prev.customers;
+
+    if (data.voucher && typeof data.voucher === "object") {
+      nextVouchers = upsertById(nextVouchers, data.voucher as ReturnVoucher, true);
+    } else if (!isDuplicate && sale.creditApplied > 0 && sale.creditVoucherCode) {
+      const codeUpper = sale.creditVoucherCode.toUpperCase();
+      nextVouchers = nextVouchers.map((v) => {
+        if (v.code.toUpperCase() !== codeUpper) return v;
+        const nextBal = round2Local(Math.max(0, v.remainingBalance - sale.creditApplied));
+        return {
+          ...v,
+          remainingBalance: nextBal,
+          status: nextBal <= 0 ? "consumed" : "active",
+        };
+      });
+    }
+
+    if (!isDuplicate) {
+      nextProducts = adjustProductsStock(nextProducts, sale.items, -1);
+      const phone10 = digits10Local(sale.customerPhone);
+      const hasCustomer =
+        (sale.customerId && nextCustomers.some((c) => c.id === sale.customerId)) ||
+        (phone10.length >= 10 && nextCustomers.some((c) => digits10Local(c.phone) === phone10));
+      if (hasCustomer) {
+        nextCustomers = updateCustomerOnList(
+          nextCustomers,
+          { customerId: sale.customerId, customerPhone: sale.customerPhone },
+          (c) => ({
+            ...c,
+            channel: c.channel === "Online" ? "Both" : c.channel,
+            totalOrders: c.totalOrders + 1,
+            totalSpent: round2Local(c.totalSpent + sale.total),
+            lastOrderAt: sale.createdAt,
+            customerGstin: sale.customerGstin || c.customerGstin,
+          }),
+        );
+      } else if (sale.customerId && phone10.length >= 10 && sale.customerPhone) {
+        nextCustomers = [
+          {
+            id: sale.customerId,
+            name: sale.customerName,
+            phone: sale.customerPhone,
+            email: "",
+            address: "Boutique Walk-in",
+            city: "Kota",
+            customerGstin: sale.customerGstin,
+            channel: "POS",
+            totalOrders: 1,
+            totalSpent: sale.total,
+            lastOrderAt: sale.createdAt,
+            createdAt: sale.createdAt,
+          },
+          ...nextCustomers,
+        ];
+      }
+    }
+
+    return {
+      ...prev,
+      posSales: upsertById(prev.posSales, sale, true),
+      products: nextProducts,
+      returnVouchers: nextVouchers,
+      customers: nextCustomers,
+    };
+  }
+
+  if (path === "/api/admin/pos/returns/bulk-delete" && method === "POST") {
+    const reqBody = parseBodyJson(rawBody);
+    const ids: string[] = Array.isArray(reqBody?.ids) ? reqBody.ids.map(String) : [];
+    const idSet = new Set(ids);
+    const targets = prev.posReturns.filter((r) => idSet.has(r.id));
+    let nextSales = prev.posSales;
+    let nextProducts = prev.products;
+    let nextVouchers = prev.returnVouchers;
+    let nextCustomers = prev.customers;
+
+    for (const target of targets) {
+      nextSales = nextSales.map((s) =>
+        s.id === target.posSaleId
+          ? applyReturnQtyDeltaToSale(s, target.items, -1)
+          : s,
+      );
+      if (target.restockItems) {
+        nextProducts = adjustProductsStock(nextProducts, target.items, -1);
+      }
+      if (target.voucherCode) {
+        nextVouchers = nextVouchers.map((v) =>
+          v.code === target.voucherCode
+            ? { ...v, remainingBalance: 0, status: "settled" as const }
+            : v,
+        );
+      }
+      if (target.totalRefund > 0) {
+        nextCustomers = updateCustomerOnList(
+          nextCustomers,
+          { customerId: target.customerId, customerPhone: target.customerPhone },
+          (c) => ({ ...c, totalSpent: round2Local(c.totalSpent + target.totalRefund) }),
+        );
+      }
+    }
+
+    return {
+      ...prev,
+      posReturns: prev.posReturns.filter((r) => !idSet.has(r.id)),
+      posSales: nextSales,
+      products: nextProducts,
+      returnVouchers: nextVouchers,
+      customers: nextCustomers,
+    };
+  }
+
+  if (/^\/api\/admin\/pos\/returns\/[^/]+$/.test(path) && method === "DELETE" && typeof data.deletedId === "string") {
+    const deletedId = data.deletedId;
+    const target = prev.posReturns.find((r) => r.id === deletedId);
+    if (!target) {
+      return { ...prev, posReturns: prev.posReturns.filter((r) => r.id !== deletedId) };
+    }
+    const nextSales = prev.posSales.map((s) =>
+      s.id === target.posSaleId ? applyReturnQtyDeltaToSale(s, target.items, -1) : s,
+    );
+    const nextProducts = target.restockItems
+      ? adjustProductsStock(prev.products, target.items, -1)
+      : prev.products;
+    const nextVouchers = target.voucherCode
+      ? prev.returnVouchers.map((v) =>
+          v.code === target.voucherCode
+            ? { ...v, remainingBalance: 0, status: "settled" as const }
+            : v,
+        )
+      : prev.returnVouchers;
+    const nextCustomers =
+      target.totalRefund > 0
+        ? updateCustomerOnList(
+            prev.customers,
+            { customerId: target.customerId, customerPhone: target.customerPhone },
+            (c) => ({ ...c, totalSpent: round2Local(c.totalSpent + target.totalRefund) }),
+          )
+        : prev.customers;
+
+    return {
+      ...prev,
+      posReturns: prev.posReturns.filter((r) => r.id !== deletedId),
+      posSales: nextSales,
+      products: nextProducts,
+      returnVouchers: nextVouchers,
+      customers: nextCustomers,
+    };
+  }
+
+  if (path.startsWith("/api/admin/pos/returns")) {
     let next = prev;
-    if (data.posReturn && typeof data.posReturn === "object") {
+    const posReturn = data.posReturn as POSReturn | undefined;
+    const isDuplicate = data.duplicate === true;
+
+    if (posReturn && typeof posReturn === "object") {
+      let nextSales = next.posSales;
+      let nextProducts = next.products;
+      let nextCustomers = next.customers;
+      if (!isDuplicate) {
+        nextSales = nextSales.map((s) =>
+          s.id === posReturn.posSaleId
+            ? applyReturnQtyDeltaToSale(s, posReturn.items, 1)
+            : s,
+        );
+        if (posReturn.restockItems) {
+          nextProducts = adjustProductsStock(nextProducts, posReturn.items, 1);
+        }
+        if (posReturn.totalRefund > 0) {
+          nextCustomers = updateCustomerOnList(
+            nextCustomers,
+            { customerId: posReturn.customerId, customerPhone: posReturn.customerPhone },
+            (c) => ({
+              ...c,
+              totalSpent: Math.max(0, round2Local(c.totalSpent - posReturn.totalRefund)),
+            }),
+          );
+        }
+      }
       next = {
         ...next,
-        posReturns: upsertById(next.posReturns, data.posReturn as POSReturn, true),
+        posReturns: upsertById(next.posReturns, posReturn, true),
+        posSales: nextSales,
+        products: nextProducts,
+        customers: nextCustomers,
       };
     }
     if (data.voucher && typeof data.voucher === "object") {
@@ -188,24 +836,30 @@ function applyMutationPatch(
     return next;
   }
 
-  if (url.startsWith("/api/admin/vouchers") && data.voucher && typeof data.voucher === "object") {
+  if (path.startsWith("/api/admin/vouchers") && data.voucher && typeof data.voucher === "object") {
     return {
       ...prev,
       returnVouchers: upsertById(prev.returnVouchers, data.voucher as ReturnVoucher, false),
     };
   }
 
-  if (url.startsWith("/api/admin/admins")) {
+  if (path.startsWith("/api/admin/admins")) {
     if (data.admin && typeof data.admin === "object") {
       return {
         ...prev,
         admins: upsertById(prev.admins, data.admin as AdminUser, false),
       };
     }
-    if (method === "DELETE" && typeof data.deletedId === "string") {
+    const removedId =
+      typeof data.deletedId === "string"
+        ? data.deletedId
+        : typeof data.removedId === "string"
+          ? data.removedId
+          : null;
+    if (method === "DELETE" && removedId) {
       return {
         ...prev,
-        admins: prev.admins.filter((a) => a.id !== data.deletedId),
+        admins: prev.admins.filter((a) => a.id !== removedId),
       };
     }
   }
@@ -264,8 +918,15 @@ export function AdminDataProvider({ children }: { children: React.ReactNode }) {
   const authStateRef = useRef<AdminAuthState>(authState);
   const fullLoadedRef = useRef(false);
   const fullPromiseRef = useRef<Promise<void> | null>(null);
+  const coreInFlightRef = useRef<{ promise: Promise<boolean>; mutationSeq: number } | null>(null);
+  const fullInFlightRef = useRef<{ promise: Promise<boolean>; mutationSeq: number } | null>(null);
+  const dbRef = useRef<StoreDatabase | null>(null);
   const mutationSeqRef = useRef(0);
   const fetchSeqRef = useRef(0);
+
+  useEffect(() => {
+    dbRef.current = db;
+  }, [db]);
 
   const updateAuthState = useCallback((next: AdminAuthState) => {
     authStateRef.current = next;
@@ -320,100 +981,121 @@ export function AdminDataProvider({ children }: { children: React.ReactNode }) {
 
   const fetchBootstrap = useCallback(
     async (silent = false, scope: "core" | "full" = "core"): Promise<boolean> => {
+      const targetRef = scope === "full" ? fullInFlightRef : coreInFlightRef;
+      if (
+        targetRef.current &&
+        targetRef.current.mutationSeq === mutationSeqRef.current
+      ) {
+        return targetRef.current.promise;
+      }
+
       if (!silent) {
         setRefreshing(true);
       }
       const seq = ++fetchSeqRef.current;
       const startedMutationSeq = mutationSeqRef.current;
 
-      try {
-        const endpoint =
-          scope === "full" ? "/api/admin/bootstrap" : "/api/admin/bootstrap?scope=core";
-        const res = await fetch(endpoint, {
-          method: "GET",
-          cache: "no-store",
-          credentials: "same-origin",
-        });
+      let promise: Promise<boolean> | null = null;
+      promise = (async () => {
+        try {
+          const endpoint =
+            scope === "full" ? "/api/admin/bootstrap" : "/api/admin/bootstrap?scope=core";
+          const res = await fetch(endpoint, {
+            method: "GET",
+            cache: "no-store",
+            credentials: "same-origin",
+          });
 
-        if (res.status === 401) {
-          if (!mountedRef.current) return false;
-          fullLoadedRef.current = false;
-          setHasFullData(false);
-          updateAuthState("unauthenticated");
-          setCurrentAdmin(null);
-          setCurrentSessionId(null);
-          setDb(null);
+          if (res.status === 401) {
+            if (!mountedRef.current) return false;
+            fullLoadedRef.current = false;
+            setHasFullData(false);
+            updateAuthState("unauthenticated");
+            setCurrentAdmin(null);
+            setCurrentSessionId(null);
+            dbRef.current = null;
+            setDb(null);
+            setError(null);
+            void probeSessionCapabilities();
+            return false;
+          }
+
+          if (res.status === 403) {
+            if (!mountedRef.current) return false;
+            fullLoadedRef.current = false;
+            setHasFullData(false);
+            updateAuthState("unauthorized");
+            dbRef.current = null;
+            setDb(null);
+            setError("You do not have admin access.");
+            return false;
+          }
+
+          const json = (await res.json()) as ApiResponse<
+            AdminBootstrapPayload & { scope?: "core" | "full" }
+          >;
+          if (!res.ok || !json.ok) {
+            throw new Error(json.ok ? "Failed to load admin store." : json.error);
+          }
+
+          if (!mountedRef.current) return true;
+          // Discard stale response if a newer mutation or bootstrap fetch completed
+          if (
+            mutationSeqRef.current !== startedMutationSeq &&
+            seq < fetchSeqRef.current
+          ) {
+            return true;
+          }
+
+          const {
+            scope: payloadScope,
+            currentAdmin: adminUser,
+            currentSessionId: sessionId,
+            ...storeDb
+          } = json.data;
+          const isFull = scope === "full" && payloadScope !== "core";
+
+          if (isFull) {
+            fullLoadedRef.current = true;
+            setHasFullData(true);
+          }
+
+          setDb((prev) => {
+            const next = mergeCoreIntoExistingFull(
+              fullLoadedRef.current ? prev : null,
+              storeDb as StoreDatabase,
+              isFull,
+            );
+            dbRef.current = next;
+            return next;
+          });
+          setCurrentAdmin(adminUser ?? null);
+          setCurrentSessionId(sessionId ?? null);
+          updateAuthState("authenticated");
           setError(null);
-          void probeSessionCapabilities();
-          return false;
-        }
-
-        if (res.status === 403) {
-          if (!mountedRef.current) return false;
-          fullLoadedRef.current = false;
-          setHasFullData(false);
-          updateAuthState("unauthorized");
-          setDb(null);
-          setError("You do not have admin access.");
-          return false;
-        }
-
-        const json = (await res.json()) as ApiResponse<
-          AdminBootstrapPayload & { scope?: "core" | "full" }
-        >;
-        if (!res.ok || !json.ok) {
-          throw new Error(json.ok ? "Failed to load admin store." : json.error);
-        }
-
-        if (!mountedRef.current) return true;
-        // Discard stale response if a newer mutation or bootstrap fetch completed
-        if (
-          mutationSeqRef.current !== startedMutationSeq &&
-          seq < fetchSeqRef.current
-        ) {
           return true;
-        }
-
-        const {
-          scope: payloadScope,
-          currentAdmin: adminUser,
-          currentSessionId: sessionId,
-          ...storeDb
-        } = json.data;
-        const isFull = scope === "full" && payloadScope !== "core";
-
-        if (isFull) {
-          fullLoadedRef.current = true;
-          setHasFullData(true);
-        }
-
-        setDb((prev) =>
-          mergeCoreIntoExistingFull(
-            fullLoadedRef.current ? prev : null,
-            storeDb as StoreDatabase,
-            isFull,
-          ),
-        );
-        setCurrentAdmin(adminUser ?? null);
-        setCurrentSessionId(sessionId ?? null);
-        updateAuthState("authenticated");
-        setError(null);
-        return true;
-      } catch (err) {
-        const msg = (err as Error).message || "Failed to load admin data.";
-        if (mountedRef.current) {
-          setError(msg);
-          if (!silent) {
-            toast.error(msg);
+        } catch (err) {
+          const msg = (err as Error).message || "Failed to load admin data.";
+          if (mountedRef.current) {
+            setError(msg);
+            if (!silent) {
+              toast.error(msg);
+            }
+          }
+          return false;
+        } finally {
+          if (promise && targetRef.current?.promise === promise) {
+            targetRef.current = null;
+          }
+          if (mountedRef.current) {
+            setLoading(false);
+            setRefreshing(false);
           }
         }
-        return false;
-      } finally {
-        if (mountedRef.current) {
-          setLoading(false);
-          setRefreshing(false);
-        }
-      }
+      })();
+
+      targetRef.current = { promise, mutationSeq: startedMutationSeq };
+      return promise;
     },
     [probeSessionCapabilities, toast, updateAuthState],
   );
@@ -630,11 +1312,14 @@ export function AdminDataProvider({ children }: { children: React.ReactNode }) {
           updateAuthState("unauthenticated");
           setCurrentAdmin(null);
           setCurrentSessionId(null);
+          dbRef.current = null;
           setDb(null);
         }
         const msg = "Admin session expired or signed out. Please sign in again.";
         if (!silent) toast.error(msg);
-        throw new Error(msg);
+        const err = new Error(msg) as Error & { status?: number };
+        err.status = 401;
+        throw err;
       }
 
       const text = await res.text();
@@ -651,7 +1336,9 @@ export function AdminDataProvider({ children }: { children: React.ReactNode }) {
             ? parsed.error
             : "You do not have permission for this action.";
         if (!silent) toast.error(msg);
-        throw new Error(msg);
+        const err = new Error(msg) as Error & { status?: number };
+        err.status = 403;
+        throw err;
       }
 
       if (!res.ok || !parsed || !parsed.ok) {
@@ -660,23 +1347,37 @@ export function AdminDataProvider({ children }: { children: React.ReactNode }) {
             ? parsed.error
             : `Request failed (${res.status})`;
         if (!silent) toast.error(msg);
-        throw new Error(msg);
+        const err = new Error(msg) as Error & { status?: number };
+        err.status = res.status;
+        throw err;
       }
 
       const isMutation = method !== "GET" && method !== "HEAD";
       if (isMutation && !skipRefresh) {
         mutationSeqRef.current += 1;
+        const handled =
+          Boolean(optimisticPatch) ||
+          isMutationDeterministicallyHandled(
+            dbRef.current,
+            url,
+            method,
+            parsed.data,
+            rest.body,
+          );
         if (mountedRef.current) {
           setDb((prev) => {
             if (!prev) return prev;
-            if (optimisticPatch) return optimisticPatch(prev);
-            return applyMutationPatch(prev, url, method, parsed.data);
+            const next = optimisticPatch
+              ? optimisticPatch(prev)
+              : applyMutationPatch(prev, url, method, parsed.data, rest.body);
+            dbRef.current = next;
+            return next;
           });
         }
         broadcastChange(url);
         if (refreshBlocking) {
           await fetchBootstrap(true, "core");
-        } else {
+        } else if (!handled) {
           void fetchBootstrap(true, "core");
         }
       }

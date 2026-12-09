@@ -200,7 +200,56 @@ async function assertCleanTelemetry(page, { allowLogout401 = false } = {}) {
 
 async function run() {
   const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "teena-browser-e2e-"));
-  fs.copyFileSync(LIVE_DB_PATH, path.join(tempDir, "store-db.json"));
+  {
+    const seededDb = JSON.parse(INITIAL_BYTES.toString("utf8"));
+    if (!Array.isArray(seededDb.products)) seededDb.products = [];
+    if (!seededDb.products.some((p) => p.name === "Emerald Chanderi Dupatta")) {
+      seededDb.products.push({
+        id: "p7",
+        sku: "TC-DP-007",
+        barcode: "8904100000077",
+        name: "Emerald Chanderi Dupatta",
+        slug: "emerald-chanderi-dupatta",
+        brand: "Teena Collection",
+        categoryId: "designer-suits",
+        category: "Designer Suits",
+        collectionTag: "Festive",
+        price: 1299,
+        mrp: 1599,
+        costPrice: 600,
+        gstRate: 5,
+        hsnCode: "6204",
+        deliveryFee: 0,
+        stock: 12,
+        lowStockAt: 3,
+        salesChannel: "OFFLINE_ONLY",
+        isActive: true,
+        isFeatured: false,
+        image: "",
+        gallery: [],
+        description: "Fixture Chanderi Dupatta for Browser E2E",
+        highlights: ["Pure Chanderi"],
+        variants: [
+          {
+            id: "v7-1",
+            size: "Free Size",
+            color: "Emerald",
+            sku: "TC-DP-007-EM",
+            stock: 12,
+          },
+        ],
+        sectionIds: [],
+        relatedProductIds: [],
+        createdAt: "2026-04-01T00:00:00.000Z",
+        updatedAt: "2026-04-01T00:00:00.000Z",
+      });
+    }
+    fs.writeFileSync(
+      path.join(tempDir, "store-db.json"),
+      JSON.stringify(seededDb, null, 2),
+      "utf8",
+    );
+  }
 
   let serverChild = null;
   let browser = null;
@@ -251,6 +300,18 @@ async function run() {
     assert.equal(heroLoaded.heroLoaded, true, "Hero image must load with naturalWidth > 0");
     assert.equal(heroLoaded.allImagesOk, true, "All storefront images must render cleanly");
 
+    // R1: Crawlable footer links on / to /policies/privacy and /policies/terms
+    const policyLinksCheck = await page.evaluate(() => {
+      const links = Array.from(document.querySelectorAll("a[href]"));
+      const hrefs = links.map((a) => a.getAttribute("href"));
+      return {
+        hasPrivacyLink: hrefs.includes("/policies/privacy"),
+        hasTermsLink: hrefs.includes("/policies/terms"),
+      };
+    });
+    assert.equal(policyLinksCheck.hasPrivacyLink, true, "/ must expose crawlable link to /policies/privacy");
+    assert.equal(policyLinksCheck.hasTermsLink, true, "/ must expose crawlable link to /policies/terms");
+
     const storefrontMetrics = await page.metrics();
     const storefrontReqs = storefrontMetrics.trackedRequests || [];
     const leakedAdminAuth = storefrontReqs.filter((r) =>
@@ -282,6 +343,19 @@ async function run() {
 
     await page.goto(`${baseUrl}/policies/shipping`, { waitUntil: "networkidle" });
     await waitForText(page, "Boutique Visit");
+
+    // R1: /policies/privacy & /policies/terms Google Drive & Sheets API compliance
+    await page.goto(`${baseUrl}/policies/privacy`, { waitUntil: "networkidle" });
+    await waitForText(page, "Google Drive");
+    await waitForText(page, "Google Sheets");
+    await waitForText(page, "Kota, Rajasthan");
+    await waitForText(page, "jackxparrowww@gmail.com");
+    await waitForText(page, "myaccount.google.com/permissions");
+
+    await page.goto(`${baseUrl}/policies/terms`, { waitUntil: "networkidle" });
+    await waitForText(page, "Google Drive");
+    await waitForText(page, "Google Sheets");
+    await waitForText(page, "Kota, Rajasthan");
 
     await page.goto(`${baseUrl}/product/silk-kurta`, { waitUntil: "networkidle" });
     await waitForText(page, "Available Only at Our Shop");

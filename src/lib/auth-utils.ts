@@ -1,7 +1,184 @@
 import crypto from "node:crypto";
-import type { AdminUser, StoreDatabase } from "./types";
+import type { AdminRole, AdminUser, StoreDatabase } from "./types";
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+export const SESSION_IDLE_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
+export const SESSION_ABSOLUTE_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
+
+export type AdminPermission =
+  | "pos:read"
+  | "pos:write"
+  | "returns:write"
+  | "catalog:read"
+  | "catalog:write"
+  | "customers:read"
+  | "customers:write"
+  | "orders:read"
+  | "orders:write"
+  | "analytics:read"
+  | "marketing:write"
+  | "queries:write"
+  | "reviews:write"
+  | "sms:write"
+  | "sessions:read"
+  | "sessions:write"
+  | "settings:write"
+  | "policies:write"
+  | "admins:manage"
+  | "system:reset";
+
+const ALL_ADMIN_PERMISSIONS: ReadonlySet<AdminPermission> = new Set<AdminPermission>([
+  "pos:read",
+  "pos:write",
+  "returns:write",
+  "catalog:read",
+  "catalog:write",
+  "customers:read",
+  "customers:write",
+  "orders:read",
+  "orders:write",
+  "analytics:read",
+  "marketing:write",
+  "queries:write",
+  "reviews:write",
+  "sms:write",
+  "sessions:read",
+  "sessions:write",
+  "settings:write",
+  "policies:write",
+  "admins:manage",
+  "system:reset",
+]);
+
+const ROLE_PERMISSIONS: Record<AdminRole, ReadonlySet<AdminPermission>> = {
+  super_admin: ALL_ADMIN_PERMISSIONS,
+  admin: new Set<AdminPermission>(
+    Array.from(ALL_ADMIN_PERMISSIONS).filter(
+      (p) => p !== "admins:manage" && p !== "system:reset",
+    ),
+  ),
+  manager: new Set<AdminPermission>([
+    "pos:read",
+    "pos:write",
+    "returns:write",
+    "catalog:read",
+    "catalog:write",
+    "customers:read",
+    "customers:write",
+    "analytics:read",
+  ]),
+  cashier: new Set<AdminPermission>([
+    "pos:read",
+    "pos:write",
+    "returns:write",
+    "catalog:read",
+    "customers:read",
+    "customers:write",
+  ]),
+};
+
+export function isValidAdminRole(role: unknown): role is AdminRole {
+  return (
+    role === "super_admin" ||
+    role === "admin" ||
+    role === "manager" ||
+    role === "cashier"
+  );
+}
+
+export function hasPermission(
+  role: AdminRole | string | undefined | null,
+  permission: AdminPermission,
+): boolean {
+  if (!role || !isValidAdminRole(role)) return false;
+  return ROLE_PERMISSIONS[role].has(permission);
+}
+
+export function isStrictProductionAuth(): boolean {
+  return (
+    process.env.VERCEL_ENV === "production" ||
+    process.env.ENFORCE_PRODUCTION_AUTH === "true" ||
+    process.env.ALLOW_COOKIELESS_ADMIN_AUTH === "false"
+  );
+}
+
+export function getSessionSigningSecret(): string {
+  const configured =
+    process.env.SESSION_SECRET?.trim() || process.env.AUTH_SECRET?.trim() || "";
+  if (isStrictProductionAuth()) {
+    if (configured.length < 16) {
+      throw new Error(
+        "SESSION_SECRET (or AUTH_SECRET) must be configured with at least 16 characters when strict production auth is enabled.",
+      );
+    }
+    return configured;
+  }
+  if (configured.length >= 16) {
+    return configured;
+  }
+  return crypto
+    .createHash("sha256")
+    .update(
+      `teena-collection-dev-session-secret:${process.env.JACK_ADMIN_PASSWORD || "local-dev"}`,
+    )
+    .digest("hex");
+}
+
+export function createSignedSessionCookieValue(
+  sessionId: string,
+  expiresAtMs: number = Date.now() + SESSION_ABSOLUTE_TTL_MS,
+): string {
+  const cleanId = String(sessionId || "").trim();
+  const safeExp = Math.floor(expiresAtMs);
+  const payload = `${cleanId}.${safeExp}`;
+  const hmac = crypto
+    .createHmac("sha256", getSessionSigningSecret())
+    .update(payload)
+    .digest("hex");
+  return `${payload}.${hmac}`;
+}
+
+export function verifySignedSessionCookieValue(
+  rawCookie?: string | null,
+): { sessionId: string; expiresAtMs: number } | null {
+  if (!rawCookie || typeof rawCookie !== "string") return null;
+  const parts = rawCookie.trim().split(".");
+  if (parts.length !== 3) return null;
+
+  const [sessionId, expStr, sigHex] = parts;
+  if (!sessionId || !expStr || !sigHex) return null;
+  if (!/^\d+$/.test(expStr)) return null;
+  if (!/^[0-9a-f]{64}$/i.test(sigHex)) return null;
+
+  const expiresAtMs = Number(expStr);
+  if (!Number.isFinite(expiresAtMs) || expiresAtMs <= Date.now()) {
+    return null;
+  }
+
+  let secret: string;
+  try {
+    secret = getSessionSigningSecret();
+  } catch {
+    return null;
+  }
+
+  const payload = `${sessionId}.${expStr}`;
+  const expectedHex = crypto
+    .createHmac("sha256", secret)
+    .update(payload)
+    .digest("hex");
+
+  try {
+    const providedBuf = Buffer.from(sigHex.toLowerCase(), "hex");
+    const expectedBuf = Buffer.from(expectedHex.toLowerCase(), "hex");
+    if (providedBuf.length !== expectedBuf.length) return null;
+    if (!crypto.timingSafeEqual(providedBuf, expectedBuf)) return null;
+    return { sessionId, expiresAtMs };
+  } catch {
+    return null;
+  }
+}
 
 export function isValidEmail(email: string): boolean {
   return EMAIL_REGEX.test(String(email || "").trim());
@@ -78,7 +255,9 @@ export function getRequestCookieOptions(req: Request, maxAge: number) {
   };
 }
 
-export function getAdminDisplayIdentifier(admin: Pick<AdminUser, "email" | "phone" | "name">): string {
+export function getAdminDisplayIdentifier(
+  admin: Pick<AdminUser, "email" | "phone" | "name">,
+): string {
   return admin.email?.trim() || admin.phone?.trim() || admin.name?.trim() || "Admin";
 }
 
@@ -87,9 +266,13 @@ export function ensureBootstrapAdmins(db: StoreDatabase): void {
     db.admins = [];
   }
 
-  const jackPassword = process.env.JACK_ADMIN_PASSWORD || "312027";
+  const strict = isStrictProductionAuth();
+  const envJackPassword = process.env.JACK_ADMIN_PASSWORD?.trim();
+  const envBootstrapPassword = process.env.ADMIN_BOOTSTRAP_PASSWORD?.trim();
+
+  const jackPassword = envJackPassword || (strict ? undefined : "312027");
   const bootstrapPassword =
-    process.env.ADMIN_BOOTSTRAP_PASSWORD || "TeenaAdmin@2026";
+    envBootstrapPassword || (strict ? undefined : "TeenaAdmin@2026");
 
   const hasJack = db.admins.some(
     (a) =>
@@ -105,7 +288,7 @@ export function ensureBootstrapAdmins(db: StoreDatabase): void {
       phone: "",
       role: "super_admin",
       status: "active",
-      passwordHash: hashPassword(jackPassword),
+      passwordHash: jackPassword ? hashPassword(jackPassword) : undefined,
       createdAt: new Date().toISOString(),
     });
   }
@@ -119,7 +302,10 @@ export function ensureBootstrapAdmins(db: StoreDatabase): void {
       admin.email.toLowerCase() === "jackxparrowww@gmail.com";
 
     if (!admin.passwordHash) {
-      admin.passwordHash = hashPassword(isJack ? jackPassword : bootstrapPassword);
+      const seedPwd = isJack ? jackPassword : bootstrapPassword;
+      if (seedPwd) {
+        admin.passwordHash = hashPassword(seedPwd);
+      }
     }
   }
 }

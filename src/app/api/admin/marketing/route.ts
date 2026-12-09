@@ -1,9 +1,9 @@
-import { withDbWrite, requireAdminAuth, jsonOk, jsonError, generateId } from "@/lib/db";
+import { withDbWrite, requireAdminPermission, jsonOk, jsonError, generateId } from "@/lib/db";
 import { nowISO } from "@/lib/date-utils";
 import { isSafeHref } from "@/lib/url-safety";
 
 export async function PUT(req: Request) {
-  const auth = await requireAdminAuth(req);
+  const auth = await requireAdminPermission(req, "marketing:write");
   if (!auth.ok) return auth.response;
 
   try {

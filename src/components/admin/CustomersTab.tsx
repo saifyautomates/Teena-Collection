@@ -2,23 +2,26 @@
 
 import React, { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import {
+  Building2,
   ChevronLeft,
   ChevronRight,
   Eye,
   Mail,
   MapPin,
+  Pencil,
   Phone,
   Receipt,
   Search,
   Shield,
   ShoppingBag,
   Trash2,
+  UserPlus,
   Users,
   X,
 } from "lucide-react";
 import { useAdminStore } from "@/lib/admin-store";
-import type { Customer, Order, POSSale } from "@/lib/types";
-import { formatINR, round2 } from "@/lib/pricing";
+import type { Customer, Order, POSSale, POSReturn } from "@/lib/types";
+import { formatINR, isValidGstin, normalizeGstin, round2 } from "@/lib/pricing";
 import { formatISTDate, formatISTDateTime, toEpochMs } from "@/lib/date-utils";
 import { useToast } from "@/components/admin/ui/Toast";
 import { ConfirmDialog, Modal } from "@/components/admin/ui/Overlays";
@@ -39,7 +42,7 @@ function phoneKey(raw?: string): string {
   return digits.length >= 10 ? digits.slice(-10) : digits;
 }
 
-const CUSTOMERS_PER_PAGE = 25;
+const CUSTOMERS_PER_PAGE = 50;
 
 export interface CustomersTabProps {
   initialCustomerId?: string;
@@ -69,6 +72,18 @@ export function CustomersTab({ initialCustomerId, deepLinkToken }: CustomersTabP
   const [customerToDelete, setCustomerToDelete] = useState<Customer | null>(null);
   const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false);
   const [busy, setBusy] = useState(false);
+
+  // Add / Edit Customer modal state
+  const [formModalOpen, setFormModalOpen] = useState(false);
+  const [editingCustomer, setEditingCustomer] = useState<Customer | null>(null);
+  const [formName, setFormName] = useState("");
+  const [formPhone, setFormPhone] = useState("");
+  const [formEmail, setFormEmail] = useState("");
+  const [formCity, setFormCity] = useState("Kota");
+  const [formAddress, setFormAddress] = useState("");
+  const [formGstin, setFormGstin] = useState("");
+  const [savingCustomer, setSavingCustomer] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
 
   const customers = useMemo(() => db?.customers ?? [], [db?.customers]);
   const orders = useMemo(() => db?.orders ?? [], [db?.orders]);
@@ -106,8 +121,63 @@ export function CustomersTab({ initialCustomerId, deepLinkToken }: CustomersTabP
     [customers],
   );
 
-  // Per-customer live order stats (merging persisted order records)
+  // Per-customer live order stats (O(C + O + P + R) pre-indexed Map pass)
   const customerStats = useMemo(() => {
+    const ordersByCustId = new Map<string, Order[]>();
+    const ordersByPhone = new Map<string, Order[]>();
+    for (const o of orders) {
+      if (o.customerId) {
+        const list = ordersByCustId.get(o.customerId);
+        if (list) list.push(o);
+        else ordersByCustId.set(o.customerId, [o]);
+      }
+      const pk = phoneKey(o.customerPhone);
+      if (pk.length >= 10) {
+        const list = ordersByPhone.get(pk);
+        if (list) list.push(o);
+        else ordersByPhone.set(pk, [o]);
+      }
+    }
+
+    const posByCustId = new Map<string, POSSale[]>();
+    const posByPhone = new Map<string, POSSale[]>();
+    for (const s of posSales) {
+      if (s.customerId) {
+        const list = posByCustId.get(s.customerId);
+        if (list) list.push(s);
+        else posByCustId.set(s.customerId, [s]);
+      }
+      const pk = phoneKey(s.customerPhone);
+      if (pk.length >= 10) {
+        const list = posByPhone.get(pk);
+        if (list) list.push(s);
+        else posByPhone.set(pk, [s]);
+      }
+    }
+
+    const returnsBySaleId = new Map<string, POSReturn[]>();
+    const returnsByCustId = new Map<string, POSReturn[]>();
+    const returnsByPhone = new Map<string, POSReturn[]>();
+    for (const r of posReturns) {
+      if ((r as { isDeleted?: boolean }).isDeleted) continue;
+      if (r.posSaleId) {
+        const list = returnsBySaleId.get(r.posSaleId);
+        if (list) list.push(r);
+        else returnsBySaleId.set(r.posSaleId, [r]);
+      }
+      if (r.customerId) {
+        const list = returnsByCustId.get(r.customerId);
+        if (list) list.push(r);
+        else returnsByCustId.set(r.customerId, [r]);
+      }
+      const pk = phoneKey(r.customerPhone);
+      if (pk.length >= 10) {
+        const list = returnsByPhone.get(pk);
+        if (list) list.push(r);
+        else returnsByPhone.set(pk, [r]);
+      }
+    }
+
     const map = new Map<
       string,
       { orderCount: number; totalSpend: number; orders: Order[]; posSales: POSSale[] }
@@ -115,21 +185,60 @@ export function CustomersTab({ initialCustomerId, deepLinkToken }: CustomersTabP
 
     for (const c of customers) {
       const cPhone = phoneKey(c.phone);
-      const matchedOrders = orders.filter(
-        (o) =>
-          o.customerId === c.id ||
-          (cPhone && phoneKey(o.customerPhone) === cPhone),
-      );
-      const matchedPos = posSales.filter(
-        (s) =>
-          s.customerId === c.id ||
-          (cPhone && phoneKey(s.customerPhone) === cPhone),
-      );
+
+      const seenOrderIds = new Set<string>();
+      const matchedOrders: Order[] = [];
+      for (const o of ordersByCustId.get(c.id) || []) {
+        if (!seenOrderIds.has(o.id)) {
+          seenOrderIds.add(o.id);
+          matchedOrders.push(o);
+        }
+      }
+      if (cPhone.length >= 10) {
+        for (const o of ordersByPhone.get(cPhone) || []) {
+          if (!seenOrderIds.has(o.id)) {
+            seenOrderIds.add(o.id);
+            matchedOrders.push(o);
+          }
+        }
+      }
+
+      const seenPosIds = new Set<string>();
+      const matchedPos: POSSale[] = [];
+      for (const s of posByCustId.get(c.id) || []) {
+        if (!seenPosIds.has(s.id)) {
+          seenPosIds.add(s.id);
+          matchedPos.push(s);
+        }
+      }
+      if (cPhone.length >= 10) {
+        for (const s of posByPhone.get(cPhone) || []) {
+          if (!seenPosIds.has(s.id)) {
+            seenPosIds.add(s.id);
+            matchedPos.push(s);
+          }
+        }
+      }
+
       const activeOrders = matchedOrders.filter(
         (o) => o.status !== "cancelled" && o.status !== "refunded",
       );
       const activePos = matchedPos.filter((s) => s.status !== "voided");
-      const matchedPosIds = new Set(matchedPos.map((s) => s.id));
+
+      const seenReturnIds = new Set<string>();
+      let posRefunds = 0;
+      const accumReturn = (r: POSReturn) => {
+        if (seenReturnIds.has(r.id)) return;
+        seenReturnIds.add(r.id);
+        posRefunds += Number(r.totalRefund || 0);
+      };
+      for (const saleId of seenPosIds) {
+        for (const r of returnsBySaleId.get(saleId) || []) accumReturn(r);
+      }
+      for (const r of returnsByCustId.get(c.id) || []) accumReturn(r);
+      if (cPhone.length >= 10) {
+        for (const r of returnsByPhone.get(cPhone) || []) accumReturn(r);
+      }
 
       const validOrdersSpend = activeOrders.reduce(
         (sum, o) => sum + Number(o.total || 0),
@@ -139,15 +248,6 @@ export function CustomersTab({ initialCustomerId, deepLinkToken }: CustomersTabP
         (sum, s) => sum + Number(s.total || 0),
         0,
       );
-      const posRefunds = posReturns
-        .filter(
-          (r) =>
-            !(r as { isDeleted?: boolean }).isDeleted &&
-            (matchedPosIds.has(r.posSaleId) ||
-              r.customerId === c.id ||
-              (cPhone.length >= 10 && phoneKey(r.customerPhone) === cPhone)),
-        )
-        .reduce((sum, r) => sum + Number(r.totalRefund || 0), 0);
       const validPosSpend = Math.max(0, round2(grossPosSpend - posRefunds));
 
       const countFromRecords = activeOrders.length + activePos.length;
@@ -211,7 +311,8 @@ export function CustomersTab({ initialCustomerId, deepLinkToken }: CustomersTabP
         c.phone.toLowerCase().includes(q) ||
         c.email.toLowerCase().includes(q) ||
         c.city.toLowerCase().includes(q) ||
-        c.address.toLowerCase().includes(q),
+        c.address.toLowerCase().includes(q) ||
+        (c.customerGstin || "").toLowerCase().includes(q),
     );
   }, [customers, channelFilter, deferredSearch]);
 
@@ -317,6 +418,81 @@ export function CustomersTab({ initialCustomerId, deepLinkToken }: CustomersTabP
       setBulkDeleteOpen(false);
     } finally {
       setBusy(false);
+    }
+  };
+
+  const openCreateCustomerModal = () => {
+    setEditingCustomer(null);
+    setFormName("");
+    setFormPhone("");
+    setFormEmail("");
+    setFormCity("Kota");
+    setFormAddress("");
+    setFormGstin("");
+    setFormError(null);
+    setFormModalOpen(true);
+  };
+
+  const openEditCustomerModal = (customer: Customer) => {
+    setEditingCustomer(customer);
+    setFormName(customer.name || "");
+    setFormPhone(customer.phone || "");
+    setFormEmail(customer.email || "");
+    setFormCity(customer.city || "Kota");
+    setFormAddress(customer.address || "");
+    setFormGstin(customer.customerGstin || "");
+    setFormError(null);
+    setFormModalOpen(true);
+  };
+
+  const handleSaveCustomerForm = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setFormError(null);
+
+    const trimmedName = formName.trim();
+    const trimmedPhone = formPhone.trim();
+    const normalizedGstin = normalizeGstin(formGstin);
+    if (!trimmedName || !trimmedPhone) {
+      setFormError("Customer name and mobile phone are required.");
+      return;
+    }
+    if (normalizedGstin && !isValidGstin(normalizedGstin)) {
+      setFormError("Invalid 15-character GSTIN format (e.g. 08AABCT1234F1Z5).");
+      return;
+    }
+
+    setSavingCustomer(true);
+    try {
+      const payload = {
+        name: trimmedName,
+        phone: trimmedPhone,
+        email: formEmail.trim(),
+        city: formCity.trim() || "Kota",
+        address: formAddress.trim(),
+        customerGstin: normalizedGstin,
+        channel: editingCustomer?.channel || "POS",
+      };
+      if (editingCustomer) {
+        await apiFetch<{ customer: Customer }>(
+          `/api/admin/customers/${editingCustomer.id}`,
+          {
+            method: "PATCH",
+            body: JSON.stringify(payload),
+          },
+        );
+        toast.success(`Updated ${trimmedName}`);
+      } else {
+        await apiFetch<{ customer: Customer }>("/api/admin/customers", {
+          method: "POST",
+          body: JSON.stringify(payload),
+        });
+        toast.success(`Added customer ${trimmedName}`);
+      }
+      setFormModalOpen(false);
+    } catch (err) {
+      setFormError((err as Error).message || "Failed to save customer.");
+    } finally {
+      setSavingCustomer(false);
     }
   };
 
@@ -451,32 +627,42 @@ export function CustomersTab({ initialCustomerId, deepLinkToken }: CustomersTabP
               </div>
             </div>
 
-            <div className="relative min-w-[260px]">
-              <Search className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-              <input
-                type="text"
-                value={search}
-                onChange={(e) => {
-                  setSearch(e.target.value);
-                  setCurrentPage(1);
-                }}
-                placeholder="Search by name, phone, email, city…"
-                aria-label="Search customers"
-                className="w-full rounded-full border border-[var(--input)] bg-[var(--surface-subtle)] py-2 pl-10 pr-8 text-xs text-foreground outline-none focus:bg-card focus:border-primary focus:ring-2 focus:ring-primary/15 transition"
-              />
-              {search && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSearch("");
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="relative min-w-[240px]">
+                <Search className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+                <input
+                  type="text"
+                  value={search}
+                  onChange={(e) => {
+                    setSearch(e.target.value);
                     setCurrentPage(1);
                   }}
-                  aria-label="Clear search"
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground cursor-pointer"
-                >
-                  <X className="size-3.5" />
-                </button>
-              )}
+                  placeholder="Search name, phone, email, city, GSTIN…"
+                  aria-label="Search customers"
+                  className="w-full rounded-full border border-[var(--input)] bg-[var(--surface-subtle)] py-2 pl-10 pr-8 text-xs text-foreground outline-none focus:bg-card focus:border-primary focus:ring-2 focus:ring-primary/15 transition"
+                />
+                {search && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSearch("");
+                      setCurrentPage(1);
+                    }}
+                    aria-label="Clear search"
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground cursor-pointer"
+                  >
+                    <X className="size-3.5" />
+                  </button>
+                )}
+              </div>
+              <button
+                type="button"
+                onClick={openCreateCustomerModal}
+                className="inline-flex items-center gap-1.5 rounded-full bg-primary px-4 py-2 text-xs font-bold text-primary-foreground shadow-xs hover:bg-[var(--primary-hover)] transition cursor-pointer"
+              >
+                <UserPlus className="size-3.5" />
+                <span>Add Customer</span>
+              </button>
             </div>
           </div>
 
@@ -591,20 +777,27 @@ export function CustomersTab({ initialCustomerId, deepLinkToken }: CustomersTabP
                                 <p className="font-bold text-foreground text-sm truncate">
                                   {c.name}
                                 </p>
-                                <span
-                                  className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-bold ${
-                                    c.channel === "POS"
-                                      ? "border-teal-500/30 bg-teal-500/12 text-teal-800 dark:text-teal-300"
-                                      : "border-indigo-500/25 bg-indigo-500/10 text-indigo-800 dark:text-indigo-300"
-                                  }`}
-                                >
+                                <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
                                   <span
-                                    className={`size-1.5 rounded-full ${
-                                      c.channel === "POS" ? "bg-teal-500" : "bg-indigo-500"
+                                    className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-bold ${
+                                      c.channel === "POS"
+                                        ? "border-teal-500/30 bg-teal-500/12 text-teal-800 dark:text-teal-300"
+                                        : "border-indigo-500/25 bg-indigo-500/10 text-indigo-800 dark:text-indigo-300"
                                     }`}
-                                  />
-                                  {c.channel === "POS" ? "POS Walk-in" : c.channel}
-                                </span>
+                                  >
+                                    <span
+                                      className={`size-1.5 rounded-full ${
+                                        c.channel === "POS" ? "bg-teal-500" : "bg-indigo-500"
+                                      }`}
+                                    />
+                                    {c.channel === "POS" ? "POS Walk-in" : c.channel}
+                                  </span>
+                                  {c.customerGstin && (
+                                    <span className="inline-flex items-center gap-1 rounded-full border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 font-mono text-[10px] font-bold text-amber-800 dark:text-amber-300">
+                                      B2B · {c.customerGstin}
+                                    </span>
+                                  )}
+                                </div>
                               </div>
                             </div>
                           </td>
@@ -651,6 +844,15 @@ export function CustomersTab({ initialCustomerId, deepLinkToken }: CustomersTabP
 
                           <td className="px-4 py-3.5 text-center whitespace-nowrap">
                             <div className="flex items-center justify-center gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => openEditCustomerModal(c)}
+                                aria-label={`Edit ${c.name}`}
+                                title="Edit Customer & GSTIN"
+                                className="inline-flex items-center justify-center rounded-xl border border-border bg-card p-1.5 text-foreground hover:bg-[var(--surface-hover)] transition cursor-pointer"
+                              >
+                                <Pencil className="size-3.5 text-primary" />
+                              </button>
                               <button
                                 type="button"
                                 onClick={() => setDetailCustomerId(c.id)}
@@ -817,6 +1019,12 @@ export function CustomersTab({ initialCustomerId, deepLinkToken }: CustomersTabP
                       <span>{activeDetailCustomer.email}</span>
                     </p>
                   )}
+                  {activeDetailCustomer.customerGstin && (
+                    <p className="flex items-center gap-1.5 font-mono font-bold text-amber-800 dark:text-amber-300">
+                      <Building2 className="size-3.5" />
+                      <span>GSTIN: {activeDetailCustomer.customerGstin}</span>
+                    </p>
+                  )}
                 </div>
               </div>
 
@@ -978,6 +1186,137 @@ export function CustomersTab({ initialCustomerId, deepLinkToken }: CustomersTabP
         onCancel={() => setBulkDeleteOpen(false)}
         onConfirm={() => void handleBulkDelete()}
       />
+
+      {/* Add / Edit Customer Modal (with B2B GSTIN) */}
+      <Modal
+        open={formModalOpen}
+        onClose={() => !savingCustomer && setFormModalOpen(false)}
+        maxWidthClass="max-w-lg"
+        title={editingCustomer ? `Edit Customer — ${editingCustomer.name}` : "Add New Customer"}
+        subtitle="Store walk-in contact details and optional 15-character B2B GSTIN"
+      >
+        <form onSubmit={handleSaveCustomerForm} className="space-y-3 text-xs">
+          {formError && (
+            <div className="rounded-xl border border-rose-500/35 bg-rose-500/10 px-3 py-2 font-semibold text-rose-700 dark:text-rose-300">
+              {formError}
+            </div>
+          )}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="mb-1 block font-bold text-muted-foreground">
+                Full Name *
+              </label>
+              <input
+                type="text"
+                required
+                value={formName}
+                onChange={(e) => setFormName(e.target.value)}
+                placeholder="Customer or Business Name"
+                className="w-full rounded-xl border border-[var(--input)] bg-[var(--surface-subtle)] px-3 py-2 text-foreground outline-none focus:bg-card focus:border-primary"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block font-bold text-muted-foreground">
+                10-digit Mobile *
+              </label>
+              <input
+                type="tel"
+                required
+                value={formPhone}
+                onChange={(e) => setFormPhone(e.target.value)}
+                placeholder="9876543210"
+                className="w-full rounded-xl border border-[var(--input)] bg-[var(--surface-subtle)] px-3 py-2 text-foreground outline-none focus:bg-card focus:border-primary"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block font-bold text-muted-foreground">
+                Email (optional)
+              </label>
+              <input
+                type="email"
+                value={formEmail}
+                onChange={(e) => setFormEmail(e.target.value)}
+                placeholder="customer@example.com"
+                className="w-full rounded-xl border border-[var(--input)] bg-[var(--surface-subtle)] px-3 py-2 text-foreground outline-none focus:bg-card focus:border-primary"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block font-bold text-muted-foreground">
+                City
+              </label>
+              <input
+                type="text"
+                value={formCity}
+                onChange={(e) => setFormCity(e.target.value)}
+                placeholder="Kota"
+                className="w-full rounded-xl border border-[var(--input)] bg-[var(--surface-subtle)] px-3 py-2 text-foreground outline-none focus:bg-card focus:border-primary"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label className="mb-1 block font-bold text-muted-foreground">
+              Address (optional)
+            </label>
+            <input
+              type="text"
+              value={formAddress}
+              onChange={(e) => setFormAddress(e.target.value)}
+              placeholder="Street, area, landmarks"
+              className="w-full rounded-xl border border-[var(--input)] bg-[var(--surface-subtle)] px-3 py-2 text-foreground outline-none focus:bg-card focus:border-primary"
+            />
+          </div>
+
+          <div>
+            <div className="mb-1 flex items-center justify-between">
+              <label className="font-bold text-muted-foreground">
+                B2B Customer GSTIN (optional)
+              </label>
+              {formGstin.trim() !== "" && (
+                <span
+                  className={`text-[10.5px] font-bold ${
+                    isValidGstin(formGstin)
+                      ? "text-emerald-700 dark:text-emerald-400"
+                      : "text-rose-600 dark:text-rose-400"
+                  }`}
+                >
+                  {isValidGstin(formGstin) ? "Valid 15-char GSTIN" : "Invalid GSTIN format"}
+                </span>
+              )}
+            </div>
+            <input
+              type="text"
+              maxLength={15}
+              value={formGstin}
+              onChange={(e) => setFormGstin(normalizeGstin(e.target.value))}
+              placeholder="e.g. 08AABCT1234F1Z5"
+              className="w-full rounded-xl border border-[var(--input)] bg-[var(--surface-subtle)] px-3 py-2 font-mono uppercase text-foreground outline-none focus:bg-card focus:border-primary"
+            />
+          </div>
+
+          <div className="flex justify-end gap-2 pt-2">
+            <button
+              type="button"
+              disabled={savingCustomer}
+              onClick={() => setFormModalOpen(false)}
+              className="rounded-full border border-border bg-[var(--surface-subtle)] px-4 py-2 font-semibold text-foreground hover:bg-[var(--surface-hover)] cursor-pointer"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={savingCustomer}
+              className="rounded-full bg-primary px-5 py-2 font-bold text-primary-foreground shadow-xs hover:bg-[var(--primary-hover)] disabled:opacity-50 cursor-pointer"
+            >
+              {savingCustomer
+                ? "Saving…"
+                : editingCustomer
+                  ? "Save Changes"
+                  : "Create Customer"}
+            </button>
+          </div>
+        </form>
+      </Modal>
     </div>
   );
 }

@@ -538,7 +538,7 @@ export function CategoriesManager() {
       {/* Floating Unsaved Bar */}
       {hasUnsavedChanges && (
         <div className="fixed bottom-6 right-6 z-[90] flex items-center gap-3 rounded-2xl border border-[var(--border-strong)] bg-popover/95 backdrop-blur-md px-4 py-2.5 shadow-[var(--shadow-popover)]">
-          <span className="size-2 rounded-full bg-amber-500 animate-ping" />
+          <span className="size-2 rounded-full bg-amber-500" />
           <span className="text-xs font-bold text-foreground tabular-nums">
             {dirtyRows.size} unsaved change{dirtyRows.size === 1 ? "" : "s"}
           </span>

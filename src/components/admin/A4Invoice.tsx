@@ -8,15 +8,21 @@ import { useToast } from "@/components/admin/ui/Toast";
 import { Modal } from "@/components/admin/ui/Overlays";
 import { encodeCode128B } from "@/lib/barcode-svg";
 import { formatISTDateTime } from "@/lib/date-utils";
-import { calculateProRataLineBreakdowns, formatINR, round2 } from "@/lib/pricing";
+import {
+  calculateProRataLineBreakdowns,
+  extractGstinStateCode,
+  formatINR,
+  normalizeGstin,
+  round2,
+} from "@/lib/pricing";
 import { buildA4InvoiceHtml, printHtmlDocument } from "@/lib/print-utils";
 
 const FALLBACK_SETTINGS = {
   brandName: "Teena Collection",
   tagline: "Designer Suits & Handloom Sarees",
-  storeAddress: "Main Market Road, Near City Center, Jaipur, Rajasthan 302001",
+  storeAddress: "Teena Collection, Kota, Rajasthan",
   contactPhone: "+91 98765 43210",
-  contactEmail: "hello@teenacollection.com",
+  contactEmail: "jackxparrowww@gmail.com",
   gstin: "08AABCT1234F1Z5",
 } as StoreSettings;
 
@@ -37,6 +43,10 @@ export function A4Invoice({ open, order, posSale, onClose }: A4InvoiceProps) {
   const createdAt = order?.createdAt || posSale?.createdAt || "";
   const customerName = order?.customerName || posSale?.customerName || "Walk-in Customer";
   const customerPhone = order?.customerPhone || posSale?.customerPhone || "";
+  const customerGstin = normalizeGstin(posSale?.customerGstin || order?.customerGstin);
+  const sellerStateCode = extractGstinStateCode(settings.gstin) || "08";
+  const buyerStateCode = customerGstin ? extractGstinStateCode(customerGstin) : undefined;
+  const isInterState = Boolean(buyerStateCode && buyerStateCode !== sellerStateCode);
   const address = order?.shippingAddress || "Boutique Counter Purchase";
   const paymentMethod = order?.paymentMethod || posSale?.paymentMethod || "Cash";
   const items = useMemo(() => order?.items || posSale?.items || [], [order, posSale]);
@@ -156,7 +166,7 @@ export function A4Invoice({ open, order, posSale, onClose }: A4InvoiceProps) {
 
           <div className="sm:text-right">
             <span className="inline-block rounded-md bg-[#8B2020] px-3 py-1 text-[11px] font-extrabold tracking-widest text-white uppercase">
-              TAX INVOICE
+              {customerGstin ? "B2B TAX INVOICE" : "RETAIL TAX INVOICE"}
             </span>
             <p className="mt-2 text-sm font-extrabold text-stone-900">{docNumber}</p>
             {createdAt && (
@@ -203,6 +213,11 @@ export function A4Invoice({ open, order, posSale, onClose }: A4InvoiceProps) {
             </p>
             <p className="mt-1 text-sm font-bold text-stone-900">{customerName}</p>
             {customerPhone && <p className="text-[11px] text-stone-700">{customerPhone}</p>}
+            {customerGstin && (
+              <p className="mt-0.5 font-mono text-[11px] font-bold text-stone-900">
+                Customer GSTIN: {customerGstin}
+              </p>
+            )}
             {order?.customerEmail && (
               <p className="text-[11px] text-stone-600">{order.customerEmail}</p>
             )}
@@ -238,8 +253,16 @@ export function A4Invoice({ open, order, posSale, onClose }: A4InvoiceProps) {
                 <th className="px-2.5 py-2.5 text-center">HSN</th>
                 <th className="px-2.5 py-2.5 text-center">Qty</th>
                 <th className="px-2.5 py-2.5 text-right">Taxable</th>
-                <th className="px-2.5 py-2.5 text-right">CGST</th>
-                <th className="px-2.5 py-2.5 text-right">SGST</th>
+                {isInterState ? (
+                  <th className="px-2.5 py-2.5 text-right" colSpan={2}>
+                    IGST
+                  </th>
+                ) : (
+                  <>
+                    <th className="px-2.5 py-2.5 text-right">CGST</th>
+                    <th className="px-2.5 py-2.5 text-right">SGST</th>
+                  </>
+                )}
                 <th className="px-3 py-2.5 text-right">Net Total</th>
               </tr>
             </thead>
@@ -267,14 +290,26 @@ export function A4Invoice({ open, order, posSale, onClose }: A4InvoiceProps) {
                     <td className="px-2.5 py-2.5 text-right tabular-nums">
                       {formatINR(breakdown.taxableAmount)}
                     </td>
-                    <td className="px-2.5 py-2.5 text-right tabular-nums text-stone-600">
-                      {formatINR(breakdown.cgst)}
-                      <span className="block text-[9px]">({breakdown.gstRate / 2}%)</span>
-                    </td>
-                    <td className="px-2.5 py-2.5 text-right tabular-nums text-stone-600">
-                      {formatINR(breakdown.sgst)}
-                      <span className="block text-[9px]">({breakdown.gstRate / 2}%)</span>
-                    </td>
+                    {isInterState ? (
+                      <td
+                        className="px-2.5 py-2.5 text-right tabular-nums text-stone-600"
+                        colSpan={2}
+                      >
+                        {formatINR(breakdown.gstAmount)}
+                        <span className="block text-[9px]">({breakdown.gstRate}%)</span>
+                      </td>
+                    ) : (
+                      <>
+                        <td className="px-2.5 py-2.5 text-right tabular-nums text-stone-600">
+                          {formatINR(breakdown.cgst)}
+                          <span className="block text-[9px]">({breakdown.gstRate / 2}%)</span>
+                        </td>
+                        <td className="px-2.5 py-2.5 text-right tabular-nums text-stone-600">
+                          {formatINR(breakdown.sgst)}
+                          <span className="block text-[9px]">({breakdown.gstRate / 2}%)</span>
+                        </td>
+                      </>
+                    )}
                     <td className="px-3 py-2.5 text-right font-bold tabular-nums text-stone-900">
                       {breakdown.netLineTotal < breakdown.grossLineTotal && (
                         <span className="mr-1.5 text-[10px] font-normal text-stone-400 line-through">
@@ -315,7 +350,7 @@ export function A4Invoice({ open, order, posSale, onClose }: A4InvoiceProps) {
               <span className="tabular-nums">{formatINR(gstSummary.taxable)}</span>
             </div>
             <div className="flex justify-between text-[11px] text-stone-500">
-              <span>Total GST (CGST + SGST)</span>
+              <span>{isInterState ? "Total GST (IGST)" : "Total GST (CGST + SGST)"}</span>
               <span className="tabular-nums">{formatINR(gstSummary.gst)}</span>
             </div>
             {roundOff !== 0 && (

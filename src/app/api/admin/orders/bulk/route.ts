@@ -1,6 +1,6 @@
 import {
   withDbWrite,
-  requireAdminAuth,
+  requireAdminPermission,
   jsonOk,
   jsonError,
   generateId,
@@ -17,7 +17,7 @@ const ALLOWED_BULK_ORDER_ACTIONS = new Set([
 ]);
 
 export async function POST(req: Request) {
-  const auth = await requireAdminAuth(req);
+  const auth = await requireAdminPermission(req, "orders:write");
   if (!auth.ok) return auth.response;
 
   try {

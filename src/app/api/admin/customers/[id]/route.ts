@@ -1,18 +1,19 @@
 import {
   withDbWrite,
-  requireAdminAuth,
+  requireAdminPermission,
   jsonOk,
   jsonError,
   isValidEmail,
   phoneDigits,
 } from "@/lib/db";
+import { isValidGstin, normalizeGstin } from "@/lib/pricing";
 import { parseIndianPhone } from "../../pos/_phone";
 
 export async function PATCH(
   req: Request,
   { params }: { params: Promise<{ id: string }> },
 ) {
-  const auth = await requireAdminAuth(req);
+  const auth = await requireAdminPermission(req, "customers:write");
   if (!auth.ok) return auth.response;
 
   const { id } = await params;
@@ -46,6 +47,15 @@ export async function PATCH(
       return jsonError("Customer name cannot be empty.", 400);
     }
 
+    let nextCustomerGstin: string | undefined;
+    const hasGstinUpdate = body.customerGstin !== undefined;
+    if (hasGstinUpdate) {
+      nextCustomerGstin = normalizeGstin(body.customerGstin);
+      if (nextCustomerGstin && !isValidGstin(nextCustomerGstin)) {
+        return jsonError("Invalid 15-character GSTIN format.", 400);
+      }
+    }
+
     const result = await withDbWrite((db) => {
       const target = db.customers.find((c) => c.id === id);
       if (!target) {
@@ -69,6 +79,9 @@ export async function PATCH(
       if (body.email !== undefined) target.email = String(body.email).trim();
       if (body.address !== undefined) target.address = String(body.address).trim();
       if (body.city !== undefined) target.city = String(body.city).trim();
+      if (hasGstinUpdate) {
+        target.customerGstin = nextCustomerGstin || undefined;
+      }
       return { customer: target, status: 200 as const };
     });
 
@@ -85,7 +98,7 @@ export async function DELETE(
   req: Request,
   { params }: { params: Promise<{ id: string }> },
 ) {
-  const auth = await requireAdminAuth(req);
+  const auth = await requireAdminPermission(req, "customers:write");
   if (!auth.ok) return auth.response;
 
   const { id } = await params;

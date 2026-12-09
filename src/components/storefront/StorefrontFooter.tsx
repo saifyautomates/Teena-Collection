@@ -11,7 +11,7 @@ const POLICY_LINKS = [
   { slug: "returns", label: "In-Store Exchange" },
   { slug: "cancellation", label: "Custom Orders & Booking" },
   { slug: "privacy", label: "Privacy Policy" },
-  { slug: "terms", label: "Terms & Conditions" },
+  { slug: "terms", label: "Terms of Service" },
 ];
 
 export function StorefrontFooter() {
@@ -89,10 +89,10 @@ export function StorefrontFooter() {
               <p className="flex items-center gap-2">
                 <Mail className="size-3.5 text-[#8B2020] shrink-0" />
                 <a
-                  href={`mailto:${settings?.contactEmail || "hello@teenacollection.com"}`}
+                  href={`mailto:${settings?.contactEmail || "jackxparrowww@gmail.com"}`}
                   className="hover:text-[#8B2020] transition-colors rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8B2020] focus-visible:ring-offset-2"
                 >
-                  {settings?.contactEmail || "hello@teenacollection.com"}
+                  {settings?.contactEmail || "jackxparrowww@gmail.com"}
                 </a>
               </p>
             </div>

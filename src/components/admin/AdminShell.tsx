@@ -31,7 +31,7 @@ import {
 import { useAdminStore } from "@/lib/admin-store";
 import { preloadAdminTab } from "@/components/admin/AdminWorkspace";
 import { formatRelativeTime } from "@/lib/date-utils";
-import type { AdminNotification } from "@/lib/types";
+import type { AdminNotification, AdminRole } from "@/lib/types";
 import { AdminGlobalSearch } from "./AdminGlobalSearch";
 import { Modal } from "@/components/admin/ui/Overlays";
 import { useToast } from "@/components/admin/ui/Toast";
@@ -120,6 +120,53 @@ const NAV_GROUPS: NavItemConfig["group"][] = [
   "Catalog",
   "System",
 ];
+
+export function canRoleAccessTab(
+  role: AdminRole | string | undefined | null,
+  tab: AdminTabId,
+): boolean {
+  if (!role) return true;
+  switch (role) {
+    case "super_admin":
+      return true;
+    case "admin":
+      return tab !== "admins";
+    case "manager":
+      return (
+        tab === "dashboard" ||
+        tab === "billing" ||
+        tab === "products" ||
+        tab === "categories" ||
+        tab === "customers"
+      );
+    case "cashier":
+      return tab === "billing" || tab === "products" || tab === "customers";
+    default:
+      return false;
+  }
+}
+
+export function getDefaultTabForRole(
+  role: AdminRole | string | undefined | null,
+): AdminTabId {
+  if (role === "cashier") return "billing";
+  return "dashboard";
+}
+
+function formatRoleLabel(role: AdminRole | string | undefined | null): string {
+  switch (role) {
+    case "super_admin":
+      return "Owner";
+    case "admin":
+      return "Admin";
+    case "manager":
+      return "Manager";
+    case "cashier":
+      return "Cashier";
+    default:
+      return "Staff";
+  }
+}
 
 const REMOVED_NOTIFICATION_TABS = new Set([
   "orders",
@@ -689,7 +736,12 @@ export function AdminShell({
   const renderNavContent = (isMobile: boolean) => (
     <nav className="flex-1 overflow-y-auto admin-scrollbar p-3 space-y-5">
       {NAV_GROUPS.map((group) => {
-        const groupItems = ADMIN_NAV_ITEMS.filter((item) => item.group === group);
+        const groupItems = ADMIN_NAV_ITEMS.filter(
+          (item) =>
+            item.group === group &&
+            canRoleAccessTab(currentAdmin?.role, item.key),
+        );
+        if (groupItems.length === 0) return null;
         return (
           <div key={group} className="space-y-1">
             {(!sidebarCollapsed || isMobile) && (
@@ -1177,7 +1229,7 @@ export function AdminShell({
                     {currentAdmin?.name || "Admin"}
                   </p>
                   <span className="rounded-full bg-amber-500/15 border border-amber-500/30 px-1.5 py-0.5 text-[9px] font-extrabold uppercase tracking-wider text-amber-800 dark:text-amber-300">
-                    {currentAdmin?.role === "super_admin" ? "Owner" : "Admin"}
+                    {formatRoleLabel(currentAdmin?.role)}
                   </span>
                 </div>
                 <p className="max-w-36 truncate text-[10px] text-muted-foreground">

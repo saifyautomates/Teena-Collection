@@ -1,16 +1,17 @@
 import {
   readDb,
   withDbWrite,
-  requireAdminAuth,
+  requireAdminPermission,
   jsonOk,
   jsonError,
   generateId,
 } from "@/lib/db";
 import { nowISO } from "@/lib/date-utils";
+import { isValidGstin, normalizeGstin } from "@/lib/pricing";
 import type { HeldPOSCart } from "@/lib/types";
 
 export async function GET(req: Request) {
-  const auth = await requireAdminAuth(req);
+  const auth = await requireAdminPermission(req, "pos:read");
   if (!auth.ok) return auth.response;
 
   const db = await readDb();
@@ -18,7 +19,7 @@ export async function GET(req: Request) {
 }
 
 export async function POST(req: Request) {
-  const auth = await requireAdminAuth(req);
+  const auth = await requireAdminPermission(req, "pos:write");
   if (!auth.ok) return auth.response;
 
   try {
@@ -79,6 +80,11 @@ export async function POST(req: Request) {
       ? String(body.creditVoucherCode).trim().toUpperCase() || undefined
       : undefined;
 
+    const customerGstin = normalizeGstin(body?.customerGstin);
+    if (customerGstin && !isValidGstin(customerGstin)) {
+      return jsonError("Invalid 15-character GSTIN format.", 400);
+    }
+
     const heldCart = await withDbWrite((db) => {
       const cart: HeldPOSCart = {
         id: generateId("held"),
@@ -87,6 +93,7 @@ export async function POST(req: Request) {
         customerId: body?.customerId ? String(body.customerId).trim() || undefined : undefined,
         customerName: body?.customerName ? String(body.customerName).trim() || undefined : undefined,
         customerPhone: body?.customerPhone ? String(body.customerPhone).trim() || undefined : undefined,
+        customerGstin: customerGstin || undefined,
         discountType:
           body?.discountType === "percentage" || body?.discountType === "fixed"
             ? body.discountType

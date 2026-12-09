@@ -1,8 +1,7 @@
-import crypto from "node:crypto";
 import {
   readDb,
   withDbWrite,
-  requireAdminAuth,
+  requireAdminPermission,
   jsonOk,
   jsonError,
   generateId,
@@ -12,75 +11,12 @@ import {
 } from "@/lib/db";
 import { nowISO } from "@/lib/date-utils";
 import { round2 } from "@/lib/pricing";
-import type { OrderItem, POSReturn, POSReturnItem, ReturnVoucher } from "@/lib/types";
+import type { POSReturn, POSReturnItem, ReturnVoucher } from "@/lib/types";
 import { parseIndianPhone } from "../_phone";
-
-function findMatchingSaleItemIndices(
-  saleItems: OrderItem[],
-  reqItem: {
-    saleItemIndex?: unknown;
-    productId?: unknown;
-    variantId?: unknown;
-    sku?: unknown;
-  },
-): { indices: number[]; error?: string } {
-  if (
-    reqItem.saleItemIndex !== undefined &&
-    reqItem.saleItemIndex !== null &&
-    String(reqItem.saleItemIndex).trim() !== ""
-  ) {
-    const idx = Number(reqItem.saleItemIndex);
-    if (!Number.isInteger(idx) || idx < 0 || idx >= saleItems.length) {
-      return { indices: [], error: `Invalid saleItemIndex "${String(reqItem.saleItemIndex)}".` };
-    }
-    const target = saleItems[idx];
-    const reqPid = reqItem.productId ? String(reqItem.productId).trim() : "";
-    if (reqPid && target.productId !== reqPid) {
-      return { indices: [], error: `saleItemIndex ${idx} does not match product "${reqPid}".` };
-    }
-    return { indices: [idx] };
-  }
-
-  const variantId = reqItem.variantId ? String(reqItem.variantId).trim() : "";
-  const sku = reqItem.sku ? String(reqItem.sku).trim() : "";
-  const productId = reqItem.productId ? String(reqItem.productId).trim() : "";
-
-  const matches: number[] = [];
-  if (variantId) {
-    saleItems.forEach((si, idx) => {
-      if (si.variantId === variantId && (!productId || si.productId === productId)) {
-        matches.push(idx);
-      }
-    });
-    if (matches.length > 0) return { indices: matches };
-  }
-  if (sku) {
-    saleItems.forEach((si, idx) => {
-      if (si.sku === sku && (!productId || si.productId === productId)) {
-        matches.push(idx);
-      }
-    });
-    if (matches.length > 0) return { indices: matches };
-    saleItems.forEach((si, idx) => {
-      if (si.sku === sku) {
-        matches.push(idx);
-      }
-    });
-    if (matches.length > 0) return { indices: matches };
-  }
-  if (productId) {
-    saleItems.forEach((si, idx) => {
-      if (si.productId === productId) {
-        matches.push(idx);
-      }
-    });
-    if (matches.length > 0) return { indices: matches };
-  }
-  return { indices: [] };
-}
+import { findMatchingSaleItemIndices, generateUniqueVoucherCode } from "./_helpers";
 
 export async function GET(req: Request) {
-  const auth = await requireAdminAuth(req);
+  const auth = await requireAdminPermission(req, "pos:read");
   if (!auth.ok) return auth.response;
 
   const db = await readDb();
@@ -88,7 +24,7 @@ export async function GET(req: Request) {
 }
 
 export async function POST(req: Request) {
-  const auth = await requireAdminAuth(req);
+  const auth = await requireAdminPermission(req, "returns:write");
   if (!auth.ok) return auth.response;
 
   try {
@@ -356,15 +292,7 @@ export async function POST(req: Request) {
 
       let voucher: ReturnVoucher | undefined;
       if (refundMethod === "StoreCredit" && totalRefund > 0) {
-        let code = "";
-        for (let attempt = 0; attempt < 20; attempt++) {
-          const suffix = crypto.randomBytes(4).toString("hex").toUpperCase();
-          const candidate = `TC-CR-${suffix}`;
-          if (!db.returnVouchers.some((v) => v.code === candidate)) {
-            code = candidate;
-            break;
-          }
-        }
+        const code = generateUniqueVoucherCode(db);
         if (!code) {
           return {
             error: "Failed to generate unique store credit voucher code.",

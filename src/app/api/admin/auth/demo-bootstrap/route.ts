@@ -53,7 +53,7 @@ export async function POST(req: Request) {
     res.cookies.set(
       ADMIN_SESSION_COOKIE,
       result.cookieValue,
-      getRequestCookieOptions(req, 60 * 60 * 24 * 7),
+      getRequestCookieOptions(req, 60 * 60 * 24 * 30),
     );
     res.cookies.set(ADMIN_LOGGED_OUT_COOKIE, "", getRequestCookieOptions(req, 0));
 

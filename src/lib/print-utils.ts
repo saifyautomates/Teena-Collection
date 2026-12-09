@@ -1,7 +1,13 @@
 import type { Order, POSSale, POSReturn, StoreSettings } from "./types";
 import { renderBarcodeSvgString } from "./barcode-svg";
 import { formatISTDateTime } from "./date-utils";
-import { calculateProRataLineBreakdowns, formatINR, round2 } from "./pricing";
+import {
+  calculateProRataLineBreakdowns,
+  extractGstinStateCode,
+  formatINR,
+  normalizeGstin,
+  round2,
+} from "./pricing";
 
 /**
  * Hidden <iframe> + CSS @page Print Dispatcher for Teena Collection.
@@ -161,6 +167,10 @@ export function buildThermalReceiptHtml({
   const docNumber = sale?.invoiceNumber || order?.orderNumber || "POS-000";
   const customerName = sale?.customerName || order?.customerName || "Walk-in Customer";
   const customerPhone = sale?.customerPhone || order?.customerPhone || "";
+  const customerGstin = normalizeGstin(sale?.customerGstin || order?.customerGstin);
+  const sellerStateCode = extractGstinStateCode(settings.gstin) || "08";
+  const buyerStateCode = customerGstin ? extractGstinStateCode(customerGstin) : undefined;
+  const isInterState = Boolean(buyerStateCode && buyerStateCode !== sellerStateCode);
   const createdAt = sale?.createdAt || order?.createdAt || new Date().toISOString();
   const items = sale?.items || order?.items || [];
   const subtotal = sale?.subtotal ?? order?.subtotal ?? 0;
@@ -214,6 +224,7 @@ export function buildThermalReceiptHtml({
         <div style="font-size:10px;color:#444;">${escHtml(settings.tagline)}</div>
         <div style="font-size:10px;color:#444;">${escHtml(settings.storeAddress)}</div>
         <div style="font-size:10px;color:#444;">Ph: ${escHtml(settings.contactPhone)} | GSTIN: ${escHtml(settings.gstin)}</div>
+        <div style="margin-top:4px;display:inline-block;border:1px solid #222;padding:1px 6px;font-size:9px;font-weight:800;text-transform:uppercase;">${customerGstin ? "B2B Tax Invoice" : "Retail Invoice"}</div>
       </div>
 
       ${
@@ -227,6 +238,7 @@ export function buildThermalReceiptHtml({
         <div style="display:flex;justify-content:space-between;"><span>Date (IST):</span><span>${escHtml(formatISTDateTime(createdAt))}</span></div>
         <div style="display:flex;justify-content:space-between;"><span>Customer:</span><span>${escHtml(customerName)}</span></div>
         ${customerPhone ? `<div style="display:flex;justify-content:space-between;"><span>Phone:</span><span>${escHtml(customerPhone)}</span></div>` : ""}
+        ${customerGstin ? `<div style="display:flex;justify-content:space-between;"><span>Customer GSTIN:</span><strong>${escHtml(customerGstin)}</strong></div>` : ""}
         <div style="display:flex;justify-content:space-between;"><span>Payment:</span><span>${escHtml(paymentMethod)}</span></div>
         ${
           sale?.status === "voided"
@@ -243,7 +255,7 @@ export function buildThermalReceiptHtml({
         ${order && order.shippingFee > 0 ? `<div style="display:flex;justify-content:space-between;"><span>Shipping</span><span>${escHtml(formatINR(order.shippingFee))}</span></div>` : ""}
         ${order && order.codFee > 0 ? `<div style="display:flex;justify-content:space-between;"><span>COD Fee</span><span>${escHtml(formatINR(order.codFee))}</span></div>` : ""}
         <div style="display:flex;justify-content:space-between;font-size:10px;color:#555;"><span>Taxable Value</span><span>${escHtml(formatINR(taxableSubtotal))}</span></div>
-        <div style="display:flex;justify-content:space-between;font-size:10px;color:#555;"><span>Incl. GST (CGST+SGST)</span><span>${escHtml(formatINR(gstTotal))}</span></div>
+        <div style="display:flex;justify-content:space-between;font-size:10px;color:#555;"><span>${isInterState ? "Incl. GST (IGST)" : "Incl. GST (CGST+SGST)"}</span><span>${escHtml(formatINR(gstTotal))}</span></div>
         ${roundOff !== 0 ? `<div style="display:flex;justify-content:space-between;font-size:10px;color:#555;"><span>Round-Off</span><span>${roundOff > 0 ? "+" : "-"}${escHtml(formatINR(Math.abs(roundOff)))}</span></div>` : ""}
         <div style="display:flex;justify-content:space-between;font-size:14px;font-weight:800;margin-top:4px;border-top:1px solid #222;padding-top:4px;">
           <span>NET PAYABLE</span>
@@ -289,6 +301,10 @@ export function buildA4InvoiceHtml({
   const createdAt = order?.createdAt || posSale?.createdAt || new Date().toISOString();
   const customerName = order?.customerName || posSale?.customerName || "Walk-in Customer";
   const customerPhone = order?.customerPhone || posSale?.customerPhone || "";
+  const customerGstin = normalizeGstin(posSale?.customerGstin || order?.customerGstin);
+  const sellerStateCode = extractGstinStateCode(settings.gstin) || "08";
+  const buyerStateCode = customerGstin ? extractGstinStateCode(customerGstin) : undefined;
+  const isInterState = Boolean(buyerStateCode && buyerStateCode !== sellerStateCode);
   const address = order?.shippingAddress || "Boutique Counter Purchase";
   const paymentMethod = order?.paymentMethod || posSale?.paymentMethod || "Cash";
   const items = order?.items || posSale?.items || [];
@@ -354,7 +370,7 @@ export function buildA4InvoiceHtml({
           <div style="font-size:11px;font-weight:600;margin-top:2px;">GSTIN: ${escHtml(settings.gstin)}</div>
         </div>
         <div style="text-align:right;">
-          <div style="font-size:18px;font-weight:700;letter-spacing:1px;">TAX INVOICE</div>
+          <div style="font-size:18px;font-weight:700;letter-spacing:1px;">${customerGstin ? "B2B TAX INVOICE" : "RETAIL TAX INVOICE"}</div>
           <div style="font-size:12px;margin-top:4px;">Invoice #: <strong>${escHtml(docNumber)}</strong></div>
           <div style="font-size:11px;color:#555;">Date: ${escHtml(formatISTDateTime(createdAt))}</div>
           <div style="margin-top:8px;">${renderBarcodeSvgString(docNumber, { barHeight: 28, moduleWidth: 1.1, fontSize: 9 })}</div>
@@ -366,6 +382,7 @@ export function buildA4InvoiceHtml({
           <div style="font-size:10px;text-transform:uppercase;letter-spacing:1px;color:#6E565F;font-weight:700;">Billed To</div>
           <div style="font-size:14px;font-weight:700;margin-top:4px;">${escHtml(customerName)}</div>
           ${customerPhone ? `<div style="font-size:12px;color:#444;">${escHtml(customerPhone)}</div>` : ""}
+          ${customerGstin ? `<div style="font-size:11px;font-weight:700;font-family:monospace;margin-top:2px;">Customer GSTIN: ${escHtml(customerGstin)}</div>` : ""}
           <div style="font-size:11px;color:#555;margin-top:2px;">${escHtml(address)}</div>
         </div>
         <div style="text-align:right;">
@@ -384,7 +401,7 @@ export function buildA4InvoiceHtml({
             <th style="padding:8px;text-align:center;">HSN</th>
             <th style="padding:8px;text-align:center;">Qty</th>
             <th style="padding:8px;text-align:right;">Taxable</th>
-            <th style="padding:8px;text-align:right;">CGST+SGST</th>
+            <th style="padding:8px;text-align:right;">${isInterState ? "IGST" : "CGST+SGST"}</th>
             <th style="padding:8px;text-align:right;">Net Total</th>
           </tr>
         </thead>
@@ -403,7 +420,7 @@ export function buildA4InvoiceHtml({
           <div style="display:flex;justify-content:space-between;margin-bottom:4px;"><span>Items Subtotal</span><span>${escHtml(formatINR(subtotal))}</span></div>
           ${discountAmount > 0 ? `<div style="display:flex;justify-content:space-between;margin-bottom:4px;color:#15803d;"><span>Discount</span><span>-${escHtml(formatINR(discountAmount))}</span></div>` : ""}
           <div style="display:flex;justify-content:space-between;margin-bottom:4px;font-size:11px;color:#555;"><span>Taxable Value</span><span>${escHtml(formatINR(totalTaxable))}</span></div>
-          <div style="display:flex;justify-content:space-between;margin-bottom:4px;font-size:11px;color:#555;"><span>Total GST (CGST+SGST)</span><span>${escHtml(formatINR(totalGst))}</span></div>
+          <div style="display:flex;justify-content:space-between;margin-bottom:4px;font-size:11px;color:#555;"><span>${isInterState ? "Total GST (IGST)" : "Total GST (CGST+SGST)"}</span><span>${escHtml(formatINR(totalGst))}</span></div>
           ${roundOff !== 0 ? `<div style="display:flex;justify-content:space-between;margin-bottom:4px;font-size:11px;color:#555;"><span>Round-Off</span><span>${roundOff > 0 ? "+" : "-"}${escHtml(formatINR(Math.abs(roundOff)))}</span></div>` : ""}
           ${shippingFee > 0 ? `<div style="display:flex;justify-content:space-between;margin-bottom:4px;"><span>Shipping</span><span>${escHtml(formatINR(shippingFee))}</span></div>` : ""}
           ${codFee > 0 ? `<div style="display:flex;justify-content:space-between;margin-bottom:4px;"><span>COD Handling</span><span>${escHtml(formatINR(codFee))}</span></div>` : ""}

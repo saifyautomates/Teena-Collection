@@ -1,7 +1,7 @@
 import {
   readDb,
   withDbWrite,
-  requireAdminAuth,
+  requireAdminPermission,
   jsonOk,
   jsonError,
   generateId,
@@ -9,11 +9,12 @@ import {
   phoneDigits,
 } from "@/lib/db";
 import { nowISO } from "@/lib/date-utils";
+import { isValidGstin, normalizeGstin } from "@/lib/pricing";
 import type { Customer } from "@/lib/types";
 import { parseIndianPhone } from "../pos/_phone";
 
 export async function GET(req: Request) {
-  const auth = await requireAdminAuth(req);
+  const auth = await requireAdminPermission(req, "customers:read");
   if (!auth.ok) return auth.response;
 
   const db = await readDb();
@@ -21,7 +22,7 @@ export async function GET(req: Request) {
 }
 
 export async function POST(req: Request) {
-  const auth = await requireAdminAuth(req);
+  const auth = await requireAdminPermission(req, "customers:write");
   if (!auth.ok) return auth.response;
 
   try {
@@ -43,6 +44,11 @@ export async function POST(req: Request) {
       return jsonError("Please enter a valid email address.", 400);
     }
 
+    const customerGstin = normalizeGstin(body?.customerGstin);
+    if (customerGstin && !isValidGstin(customerGstin)) {
+      return jsonError("Invalid 15-character GSTIN format.", 400);
+    }
+
     const result = await withDbWrite((db) => {
       const existing = db.customers.find(
         (c) => phoneDigits(c.phone) === phoneCheck.digits10,
@@ -60,7 +66,8 @@ export async function POST(req: Request) {
         phone: phoneCheck.normalized,
         email,
         address: String(body?.address || "").trim(),
-        city: String(body?.city || "Jaipur").trim(),
+        city: String(body?.city || "Kota").trim(),
+        customerGstin: customerGstin || undefined,
         channel:
           body?.channel === "Online" || body?.channel === "Both"
             ? body.channel

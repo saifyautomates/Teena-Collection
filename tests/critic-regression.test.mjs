@@ -327,6 +327,42 @@ describe("Critic Regression & Edge-Case Probes (HTTP R1 + R2)", () => {
     await fs.copyFile(path.join(ROOT_DIR, "data", "store-db.json"), path.join(tempDataDir, "store-db.json"));
 
     seeded = JSON.parse(await fs.readFile(path.join(tempDataDir, "store-db.json"), "utf8"));
+    if (!Array.isArray(seeded.products)) seeded.products = [];
+    if (!seeded.products.some((p) => p.variants?.length > 0 && p.variants[0].stock >= 2)) {
+      seeded.products.push({
+        id: "p-critic-var",
+        sku: "TC-CRIT-VAR",
+        barcode: "8904100000901",
+        name: "Critic Fixture Chanderi Kurta",
+        slug: "critic-fixture-chanderi-kurta",
+        brand: "Teena Collection",
+        categoryId: "designer-suits",
+        category: "Designer Suits",
+        collectionTag: "Festive",
+        price: 1999,
+        mrp: 2499,
+        costPrice: 950,
+        gstRate: 5,
+        hsnCode: "6204",
+        deliveryFee: 0,
+        stock: 10,
+        lowStockAt: 2,
+        salesChannel: "OFFLINE_ONLY",
+        isActive: true,
+        isFeatured: false,
+        image: "",
+        gallery: [],
+        description: "Fixture variant product for critic regression suite",
+        highlights: ["Handloom"],
+        variants: [
+          { id: "v-crit-1", size: "M", color: "Rose", sku: "TC-CRIT-VAR-M", stock: 10 },
+        ],
+        sectionIds: [],
+        relatedProductIds: [],
+        createdAt: "2026-04-01T00:00:00.000Z",
+        updatedAt: "2026-04-01T00:00:00.000Z",
+      });
+    }
     const jack = seeded.admins.find((a) => a.email === "jackxparrowww@gmail.com");
     seeded.admins.push({
       id: "adm-inactive-critic",
@@ -663,7 +699,59 @@ describe("Critic Regression & Edge-Case Probes (R3 Google Drive & Sheets)", () =
     origEnv = { ...process.env };
     origFetch = globalThis.fetch;
     tempDir = await fs.mkdtemp(path.join(os.tmpdir(), "teena-critic-r3-"));
-    await fs.copyFile(path.join(ROOT_DIR, "data", "store-db.json"), path.join(tempDir, "store-db.json"));
+    const r3Seeded = JSON.parse(await fs.readFile(path.join(ROOT_DIR, "data", "store-db.json"), "utf8"));
+    if (!Array.isArray(r3Seeded.products)) r3Seeded.products = [];
+    if (r3Seeded.products.length === 0) {
+      r3Seeded.products.push({
+        id: "p-critic-r3",
+        sku: "TC-CRIT-R3",
+        barcode: "8904100000902",
+        name: "Critic R3 Fixture Suit",
+        slug: "critic-r3-fixture-suit",
+        brand: "Teena Collection",
+        categoryId: "designer-suits",
+        category: "Designer Suits",
+        collectionTag: "Festive",
+        price: 1499,
+        mrp: 1799,
+        costPrice: 700,
+        gstRate: 5,
+        hsnCode: "6204",
+        deliveryFee: 0,
+        stock: 5,
+        lowStockAt: 2,
+        salesChannel: "OFFLINE_ONLY",
+        isActive: true,
+        isFeatured: false,
+        image: "",
+        gallery: [],
+        description: "Fixture product for R3 cell limit test",
+        highlights: [],
+        variants: [],
+        sectionIds: [],
+        relatedProductIds: [],
+        createdAt: "2026-04-01T00:00:00.000Z",
+        updatedAt: "2026-04-01T00:00:00.000Z",
+      });
+    }
+    if (!Array.isArray(r3Seeded.queries)) r3Seeded.queries = [];
+    if (r3Seeded.queries.length === 0) {
+      r3Seeded.queries.push({
+        id: "qry-critic-seed",
+        ticketId: "TKT-9100",
+        name: "Critic R3 Guest",
+        email: "critic@example.com",
+        phone: "9876500002",
+        subject: "Inquiry",
+        message: "Fixture query for shrink/clear order test",
+        status: "new",
+        priority: "normal",
+        internalNotes: "",
+        createdAt: "2026-04-01T00:00:00.000Z",
+        updatedAt: "2026-04-01T00:00:00.000Z",
+      });
+    }
+    await fs.writeFile(path.join(tempDir, "store-db.json"), JSON.stringify(r3Seeded, null, 2));
 
     googleAuth = await import(pathToFileURL(path.join(ROOT_DIR, "src", "lib", "google-auth.ts")).href);
     dbMod = await import(pathToFileURL(path.join(ROOT_DIR, "src", "lib", "db.ts")).href);
@@ -810,7 +898,7 @@ describe("Critic Regression & Edge-Case Probes (R3 Google Drive & Sheets)", () =
       const jack = db.admins.find((a) => a.email === "jackxparrowww@gmail.com");
       const sess = dbMod.createAdminSession(jack, { deviceType: "desktop", browser: "Test", os: "Windows", ip: "127.0.0.1" });
       db.sessions.unshift(sess);
-      adminCookie = `teena_admin_session=${sess.id}`;
+      adminCookie = `teena_admin_session=${dbMod.createSignedSessionCookieValue(sess.id)}`;
     });
 
     const tinyPng = Buffer.from(

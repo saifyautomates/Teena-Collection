@@ -167,6 +167,7 @@ export interface Order {
   customerName: string;
   customerPhone: string;
   customerEmail?: string;
+  customerGstin?: string;
   shippingAddress: string;
   items: OrderItem[];
   subtotal: number;
@@ -195,6 +196,7 @@ export interface POSSale {
   customerId?: string;
   customerName: string;
   customerPhone?: string;
+  customerGstin?: string;
   items: OrderItem[];
   subtotal: number;
   discountType: "none" | "percentage" | "fixed";
@@ -216,6 +218,9 @@ export interface POSSale {
   stockRestored?: boolean;
   voidReason?: string;
   printerTarget: "thermal" | "a4";
+  exchangeReturnId?: string;
+  exchangeCreditApplied?: number;
+  clientExchangeId?: string;
   createdAt: string;
 }
 
@@ -274,6 +279,9 @@ export interface POSReturn {
   refundMethod: "StoreCredit" | "Cash" | "UPI";
   voucherCode?: string;
   restockItems: boolean;
+  exchangeSaleId?: string;
+  exchangeCreditApplied?: number;
+  clientExchangeId?: string;
   createdAt: string;
 }
 
@@ -321,6 +329,7 @@ export interface Customer {
   email: string;
   address: string;
   city: string;
+  customerGstin?: string;
   avatarUrl?: string;
   channel: "Online" | "POS" | "Both";
   totalOrders: number;
@@ -509,12 +518,14 @@ export type PublicStoreSettings = Omit<
   razorpayConfigured?: boolean;
 };
 
+export type AdminRole = "super_admin" | "admin" | "manager" | "cashier";
+
 export interface AdminUser {
   id: string;
   name: string;
   email: string;
   phone: string;
-  role: "super_admin" | "admin";
+  role: AdminRole;
   status: "active" | "invited" | "inactive";
   passwordHash?: string;
   createdAt: string;
@@ -593,6 +604,7 @@ export interface HeldPOSCart {
   customerId?: string;
   customerName?: string;
   customerPhone?: string;
+  customerGstin?: string;
   discountType: "none" | "percentage" | "fixed";
   discountValue: number;
   appliedCouponCode?: string;
@@ -690,6 +702,37 @@ export interface StoreBootstrapPayload {
 export interface AdminBootstrapPayload extends StoreDatabase {
   currentAdmin?: AdminUser | null;
   currentSessionId?: string | null;
+}
+
+export interface Gstr1HsnSummaryRow {
+  hsnCode: string;
+  description: string;
+  uqc: string;
+  totalQty: number;
+  totalValue: number;
+  taxableValue: number;
+  gstRate: number;
+  cgstAmount: number;
+  sgstAmount: number;
+  igstAmount: number;
+  totalTax: number;
+}
+
+export interface Gstr1B2BInvoiceRow {
+  invoiceNumber: string;
+  invoiceDate: string;
+  customerName: string;
+  customerGstin: string;
+  placeOfSupply: string;
+  reverseCharge: "N" | "Y";
+  invoiceType: "Regular B2B";
+  invoiceValue: number;
+  taxableValue: number;
+  gstRate: number;
+  cgstAmount: number;
+  sgstAmount: number;
+  igstAmount: number;
+  totalTax: number;
 }
 
 export type ApiResponse<T> =

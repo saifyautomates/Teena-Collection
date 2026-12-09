@@ -3,6 +3,8 @@ import type {
   BulkImportRow,
   BulkImportVariantInput,
   Category,
+  Gstr1B2BInvoiceRow,
+  Gstr1HsnSummaryRow,
   Product,
   SalesChannel,
 } from "./types";
@@ -223,6 +225,86 @@ export function parseSpreadsheetMlXml(xmlText: string): Array<Record<string, str
 
 export function generateJsonExport<T>(data: T): string {
   return JSON.stringify(data, null, 2);
+}
+
+export function generateGstr1HsnCsv(rows: Gstr1HsnSummaryRow[]): string {
+  const headers = [
+    "HSN",
+    "Description",
+    "UQC",
+    "Total Quantity",
+    "Total Value",
+    "Taxable Value",
+    "Rate (%)",
+    "Integrated Tax Amount",
+    "Central Tax Amount",
+    "State/UT Tax Amount",
+    "Cess Amount",
+    "Total Tax",
+  ];
+  const csvRows = (rows || []).map((r) => [
+    r.hsnCode,
+    r.description,
+    r.uqc || "PCS-PIECES",
+    r.totalQty,
+    r.totalValue,
+    r.taxableValue,
+    r.gstRate,
+    r.igstAmount,
+    r.cgstAmount,
+    r.sgstAmount,
+    0,
+    r.totalTax,
+  ]);
+  return generateCsv(headers, csvRows);
+}
+
+export function generateGstr1B2BCsv(rows: Gstr1B2BInvoiceRow[]): string {
+  const headers = [
+    "GSTIN/UIN of Recipient",
+    "Receiver Name",
+    "Invoice Number",
+    "Invoice Date",
+    "Invoice Value",
+    "Place Of Supply",
+    "Reverse Charge",
+    "Invoice Type",
+    "Rate (%)",
+    "Taxable Value",
+    "Integrated Tax Amount",
+    "Central Tax Amount",
+    "State/UT Tax Amount",
+    "Total Tax",
+  ];
+  const csvRows = (rows || []).map((r) => [
+    r.customerGstin,
+    r.customerName,
+    r.invoiceNumber,
+    r.invoiceDate,
+    r.invoiceValue,
+    r.placeOfSupply,
+    r.reverseCharge,
+    r.invoiceType,
+    r.gstRate,
+    r.taxableValue,
+    r.igstAmount,
+    r.cgstAmount,
+    r.sgstAmount,
+    r.totalTax,
+  ]);
+  return generateCsv(headers, csvRows);
+}
+
+export function generateGstr1JsonReport<T extends object>(
+  summary: T,
+  metadata: Record<string, unknown> = {},
+): string {
+  return generateJsonExport({
+    schemaVersion: "GSTR1-TEENA-V1",
+    generatedAt: new Date().toISOString(),
+    ...metadata,
+    summary,
+  });
 }
 
 export function parseJsonImport(jsonText: string): Array<Record<string, string>> {

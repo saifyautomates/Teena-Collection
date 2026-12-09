@@ -1,6 +1,6 @@
 import {
   withDbWrite,
-  requireAdminAuth,
+  requireAdminPermission,
   jsonOk,
   jsonError,
   generateId,
@@ -13,7 +13,7 @@ import { isSafeMediaUrl } from "@/lib/url-safety";
 import type { BulkImportMode, BulkImportResult, BulkImportRow, Product, ProductVariant } from "@/lib/types";
 
 export async function POST(req: Request) {
-  const auth = await requireAdminAuth(req);
+  const auth = await requireAdminPermission(req, "catalog:write");
   if (!auth.ok) return auth.response;
 
   try {

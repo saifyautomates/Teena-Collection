@@ -1,6 +1,6 @@
 import fs from "node:fs/promises";
 import path from "node:path";
-import { withDbWrite, requireAdminAuth, jsonOk, jsonError, generateId } from "@/lib/db";
+import { withDbWrite, requireAdminPermission, jsonOk, jsonError, generateId } from "@/lib/db";
 import { nowISO, slugify } from "@/lib/date-utils";
 import { resolveStorageDriver } from "@/lib/google-auth";
 import { deleteDriveFile, ensureDriveResources, uploadDriveFile } from "@/lib/google-drive";
@@ -135,7 +135,7 @@ function resolveVerifiedExtension(
 }
 
 export async function POST(req: Request) {
-  const auth = await requireAdminAuth(req);
+  const auth = await requireAdminPermission(req, "catalog:write");
   if (!auth.ok) return auth.response;
 
   try {

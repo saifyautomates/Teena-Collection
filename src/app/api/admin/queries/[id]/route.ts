@@ -1,11 +1,11 @@
-import { withDbWrite, requireAdminAuth, jsonOk, jsonError } from "@/lib/db";
+import { withDbWrite, requireAdminPermission, jsonOk, jsonError } from "@/lib/db";
 import { nowISO } from "@/lib/date-utils";
 
 export async function PATCH(
   req: Request,
   { params }: { params: Promise<{ id: string }> },
 ) {
-  const auth = await requireAdminAuth(req);
+  const auth = await requireAdminPermission(req, "queries:write");
   if (!auth.ok) return auth.response;
 
   const { id } = await params;
@@ -49,7 +49,7 @@ export async function DELETE(
   req: Request,
   { params }: { params: Promise<{ id: string }> },
 ) {
-  const auth = await requireAdminAuth(req);
+  const auth = await requireAdminPermission(req, "queries:write");
   if (!auth.ok) return auth.response;
 
   const { id } = await params;

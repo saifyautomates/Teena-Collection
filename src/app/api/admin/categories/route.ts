@@ -1,7 +1,7 @@
 import {
   readDb,
   withDbWrite,
-  requireAdminAuth,
+  requireAdminPermission,
   jsonOk,
   jsonError,
   generateId,
@@ -11,7 +11,7 @@ import { isSafeMediaUrl } from "@/lib/url-safety";
 import type { Category } from "@/lib/types";
 
 export async function GET(req: Request) {
-  const auth = await requireAdminAuth(req);
+  const auth = await requireAdminPermission(req, "catalog:read");
   if (!auth.ok) return auth.response;
 
   const db = await readDb();
@@ -20,7 +20,7 @@ export async function GET(req: Request) {
 }
 
 export async function POST(req: Request) {
-  const auth = await requireAdminAuth(req);
+  const auth = await requireAdminPermission(req, "catalog:write");
   if (!auth.ok) return auth.response;
 
   try {
@@ -59,7 +59,7 @@ export async function POST(req: Request) {
 }
 
 export async function PUT(req: Request) {
-  const auth = await requireAdminAuth(req);
+  const auth = await requireAdminPermission(req, "catalog:write");
   if (!auth.ok) return auth.response;
 
   try {

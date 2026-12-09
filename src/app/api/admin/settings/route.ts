@@ -3,7 +3,7 @@ import {
   isMaskedSecretSentinel,
   jsonError,
   jsonOk,
-  requireSuperAdmin,
+  requireAdminPermission,
   sanitizeSettingsForClient,
   withDbWrite,
 } from "@/lib/db";
@@ -55,7 +55,7 @@ function parseNonNegativeNumber(value: unknown, fallback: number): number | null
 }
 
 export async function PUT(req: Request) {
-  const auth = await requireSuperAdmin(req);
+  const auth = await requireAdminPermission(req, "settings:write");
   if (!auth.ok) return auth.response;
 
   try {
@@ -171,4 +171,8 @@ export async function PUT(req: Request) {
   } catch (err) {
     return jsonError((err as Error).message || "Failed to update settings", 400);
   }
+}
+
+export async function PATCH(req: Request) {
+  return PUT(req);
 }
