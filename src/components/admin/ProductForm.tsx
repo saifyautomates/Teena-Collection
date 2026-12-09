@@ -750,8 +750,7 @@ function ProductFormInner({
 
         if (!isEditing) {
           toast.success(`Product "${saved.name}" created!`);
-          setSavedForPrint(saved);
-          setShowPostSavePrompt(true);
+          onClose();
         } else {
           toast.success(`Product "${saved.name}" updated!`);
           onClose();
