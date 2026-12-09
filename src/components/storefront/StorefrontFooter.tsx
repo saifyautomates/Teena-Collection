@@ -1,0 +1,166 @@
+"use client";
+
+import React from "react";
+import Link from "next/link";
+import { MapPin, MessageCircle, Phone, Mail, ExternalLink } from "lucide-react";
+import { useStorefront } from "@/components/storefront/StorefrontContext";
+
+const POLICY_LINKS = [
+  { slug: "shipping", label: "Shipping & Delivery" },
+  { slug: "returns", label: "Returns & Exchange" },
+  { slug: "cancellation", label: "Cancellation & Refund" },
+  { slug: "privacy", label: "Privacy Policy" },
+  { slug: "terms", label: "Terms & Conditions" },
+];
+
+export function StorefrontFooter() {
+  const { data } = useStorefront();
+  const settings = data?.settings;
+  const marketing = data?.marketing;
+
+  const brandName = settings?.brandName || "Teena Collection";
+  const tagline = settings?.tagline || "Designer Suits & Handloom Sarees";
+  const waDigits = (
+    marketing?.whatsappNumber ||
+    settings?.whatsappNumber ||
+    "919876543210"
+  ).replace(/\D/g, "");
+  const waUrl = `https://wa.me/${waDigits || "919876543210"}?text=${encodeURIComponent(
+    `Hi ${brandName}! I would like assistance with an order or collection.`,
+  )}`;
+
+  return (
+    <footer className="bg-[#FCF9F5] border-t border-[#EADFD8] pt-12 pb-8 text-[#5C4750]">
+      <div className="max-w-6xl mx-auto px-4 sm:px-8 space-y-10">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8">
+          {/* Brand */}
+          <div className="space-y-3">
+            <div className="flex items-center gap-2.5">
+              <span className="w-8 h-8 rounded-full bg-[#9D4E4E] text-white flex items-center justify-center font-serif text-lg font-semibold">
+                {brandName.slice(0, 1).toUpperCase()}
+              </span>
+              <span className="font-serif text-xl font-semibold text-[#2C1E24]">
+                {brandName}
+              </span>
+            </div>
+            <p className="text-xs leading-relaxed text-[#6E565F]">{tagline}</p>
+            {settings?.gstin && (
+              <p className="text-[11px] font-mono text-[#6E565F]">
+                GSTIN: {settings.gstin}
+              </p>
+            )}
+          </div>
+
+          {/* Boutique Store */}
+          <div className="space-y-2.5">
+            <p className="text-xs font-bold uppercase tracking-widest text-[#2C1E24]">
+              Boutique Studio
+            </p>
+            <div className="space-y-1.5 text-xs">
+              <p className="flex items-start gap-2">
+                <MapPin className="size-3.5 text-[#8B2020] shrink-0 mt-0.5" />
+                <span>{settings?.storeAddress || "Main Market Road, Near City Center"}</span>
+              </p>
+              <p className="text-[#6E565F]">
+                {settings?.storeHours || "Open Daily: 10:30 AM – 8:30 PM"}
+              </p>
+              <p className="flex items-center gap-2">
+                <Phone className="size-3.5 text-[#8B2020] shrink-0" />
+                <span>{settings?.contactPhone || "+91 98765 43210"}</span>
+              </p>
+              <p className="flex items-center gap-2">
+                <Mail className="size-3.5 text-[#8B2020] shrink-0" />
+                <span>{settings?.contactEmail || "hello@teenacollection.com"}</span>
+              </p>
+            </div>
+          </div>
+
+          {/* Policies */}
+          <div className="space-y-2.5">
+            <p className="text-xs font-bold uppercase tracking-widest text-[#2C1E24]">
+              Customer Policies
+            </p>
+            <ul className="space-y-1.5 text-xs">
+              {POLICY_LINKS.map((p) => (
+                <li key={p.slug}>
+                  <Link
+                    href={`/policies/${p.slug}`}
+                    className="hover:text-[#8B2020] transition-colors"
+                  >
+                    {p.label}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </div>
+
+          {/* Connect */}
+          <div className="space-y-2.5">
+            <p className="text-xs font-bold uppercase tracking-widest text-[#2C1E24]">
+              Concierge &amp; Social
+            </p>
+            <div className="flex flex-col gap-2 text-xs">
+              <a
+                href={waUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-2 font-semibold text-[#8B2020] hover:underline"
+              >
+                <MessageCircle className="size-3.5" />
+                <span>WhatsApp Styling Concierge</span>
+              </a>
+              {marketing?.instagramUrl && (
+                <a
+                  href={marketing.instagramUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 hover:text-[#8B2020]"
+                >
+                  <span>Instagram</span>
+                  <ExternalLink className="size-3" />
+                </a>
+              )}
+              {marketing?.facebookUrl && (
+                <a
+                  href={marketing.facebookUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 hover:text-[#8B2020]"
+                >
+                  <span>Facebook</span>
+                  <ExternalLink className="size-3" />
+                </a>
+              )}
+              {settings?.mapsUrl && (
+                <a
+                  href={settings.mapsUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 hover:text-[#8B2020]"
+                >
+                  <span>Directions on Google Maps</span>
+                  <ExternalLink className="size-3" />
+                </a>
+              )}
+            </div>
+          </div>
+        </div>
+
+        <div className="pt-6 border-t border-[#EADFD8] flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-[#6D5660]">
+          <p>© 2026 {brandName}. All rights reserved.</p>
+          <div className="flex items-center gap-4">
+            <Link href="/#collections" className="hover:text-[#8B2020]">
+              Collections
+            </Link>
+            <Link href="/#visit" className="hover:text-[#8B2020]">
+              Visit Boutique
+            </Link>
+            <Link href="/admin" className="hover:text-[#8B2020] font-semibold">
+              Admin Portal
+            </Link>
+          </div>
+        </div>
+      </div>
+    </footer>
+  );
+}

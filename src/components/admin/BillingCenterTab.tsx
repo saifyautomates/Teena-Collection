@@ -1,0 +1,138 @@
+"use client";
+
+import React, { useEffect, useState } from "react";
+import { Printer, Receipt, RotateCcw, Scan, Users } from "lucide-react";
+import { POSTab } from "@/components/admin/POSTab";
+import { POSReturnsTab } from "@/components/admin/POSReturnsTab";
+import { LabelPrintEngine } from "@/components/admin/LabelPrintEngine";
+import { OfflineAnalyticsTab } from "@/components/admin/OfflineAnalyticsTab";
+import { CustomerHistoryPanel } from "@/components/admin/CustomerHistoryPanel";
+
+type BillingSubtab = "pos" | "returns" | "labels" | "sales" | "customers";
+
+const VALID_SUBTABS: readonly BillingSubtab[] = [
+  "pos",
+  "returns",
+  "labels",
+  "sales",
+  "customers",
+];
+
+function normalizeSubtab(raw?: string): BillingSubtab {
+  const s = String(raw || "").trim().toLowerCase();
+  if (s === "terminal") return "pos";
+  if (s === "analytics" || s === "history") return "sales";
+  if ((VALID_SUBTABS as readonly string[]).includes(s)) {
+    return s as BillingSubtab;
+  }
+  return "pos";
+}
+
+export interface BillingCenterTabProps {
+  initialSubtab?: string;
+  initialEntityId?: string;
+  initialVoucherCode?: string;
+  onSubtabChange?: (s: string) => void;
+}
+
+export function BillingCenterTab({
+  initialSubtab,
+  initialEntityId,
+  initialVoucherCode,
+  onSubtabChange,
+}: BillingCenterTabProps) {
+  const [activeSubtab, setActiveSubtab] = useState<BillingSubtab>(() =>
+    normalizeSubtab(initialSubtab),
+  );
+  const [handoffVoucherCode, setHandoffVoucherCode] = useState<string | undefined>(
+    initialVoucherCode,
+  );
+
+  // Sync if URL / parent prop changes
+  useEffect(() => {
+    if (!initialSubtab) return;
+    const normalized = normalizeSubtab(initialSubtab);
+    queueMicrotask(() => setActiveSubtab(normalized));
+  }, [initialSubtab]);
+
+  useEffect(() => {
+    if (!initialVoucherCode) return;
+    queueMicrotask(() => setHandoffVoucherCode(initialVoucherCode));
+  }, [initialVoucherCode]);
+
+  const switchSubtab = (next: BillingSubtab) => {
+    setActiveSubtab(next);
+    onSubtabChange?.(next);
+  };
+
+  const handleUseCreditInPOS = (voucherCode: string) => {
+    setHandoffVoucherCode(voucherCode);
+    switchSubtab("pos");
+  };
+
+  const navItems: Array<{
+    id: BillingSubtab;
+    label: string;
+    icon: React.ComponentType<{ className?: string }>;
+  }> = [
+    { id: "pos", label: "POS Terminal", icon: Scan },
+    { id: "returns", label: "Returns & Credits", icon: RotateCcw },
+    { id: "labels", label: "Barcode Labels", icon: Printer },
+    { id: "sales", label: "Offline Sales", icon: Receipt },
+    { id: "customers", label: "POS Customers", icon: Users },
+  ];
+
+  return (
+    <div className="flex flex-col rounded-2xl border border-border bg-card shadow-[var(--shadow-card)] overflow-hidden">
+      {/* Subtab Navigation Strip */}
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-[var(--surface-subtle)] px-3 sm:px-5 py-3">
+        <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-none rounded-xl border border-border bg-muted/80 p-1">
+          {navItems.map((item) => {
+            const Icon = item.icon;
+            const active = activeSubtab === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => switchSubtab(item.id)}
+                className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-bold whitespace-nowrap transition cursor-pointer ${
+                  active
+                    ? item.id === "returns"
+                      ? "bg-rose-600 text-white shadow-xs dark:bg-rose-500"
+                      : "bg-primary text-primary-foreground shadow-xs"
+                    : "text-muted-foreground hover:bg-[var(--surface-hover)] hover:text-foreground"
+                }`}
+              >
+                <Icon className="size-3.5" />
+                <span>{item.label}</span>
+              </button>
+            );
+          })}
+        </div>
+
+        <span className="hidden md:inline-flex items-center gap-2 rounded-full border border-[var(--border-strong)] bg-card px-3.5 py-1 text-[11px] font-semibold text-foreground shadow-2xs">
+          <span className="size-2 rounded-full bg-emerald-500" />
+          Teena Collection Boutique Counter
+        </span>
+      </div>
+
+      {/* Active Subtab Content */}
+      <div className="p-3 sm:p-5 bg-background/40">
+        {activeSubtab === "pos" && (
+          <POSTab
+            incomingVoucherCode={handoffVoucherCode}
+            onConsumeIncomingVoucher={() => setHandoffVoucherCode(undefined)}
+          />
+        )}
+        {activeSubtab === "returns" && (
+          <POSReturnsTab onUseCreditInPOS={handleUseCreditInPOS} />
+        )}
+        {activeSubtab === "labels" && <LabelPrintEngine />}
+        {activeSubtab === "sales" && (
+          <OfflineAnalyticsTab initialSaleId={initialEntityId} />
+        )}
+        {activeSubtab === "customers" && <CustomerHistoryPanel />}
+      </div>
+    </div>
+  );
+}

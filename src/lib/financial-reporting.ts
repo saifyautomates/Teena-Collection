@@ -1,0 +1,776 @@
+import type {
+  DatePreset,
+  OnlineReturnRequest,
+  Order,
+  POSSale,
+  POSReturn,
+  Product,
+  ReturnVoucher,
+  StoreDatabase,
+  VisitorLog,
+} from "./types";
+import {
+  IST_OFFSET_MS,
+  formatEpochToISTDateKey,
+  formatISTDateTime,
+  formatShortISTDayLabel,
+  getISTDateKey,
+  getISTHour,
+  istToUtcMs,
+  parseDateParts,
+  toEpochMs,
+} from "./date-utils";
+import { round2 } from "./pricing";
+import { generateCsv } from "./csv-utils";
+
+/**
+ * Teena Collection — Reconciled Financial Reporting Engine (IST / Asia/Kolkata)
+ */
+
+const MONTH_NAMES = [
+  "Jan",
+  "Feb",
+  "Mar",
+  "Apr",
+  "May",
+  "Jun",
+  "Jul",
+  "Aug",
+  "Sep",
+  "Oct",
+  "Nov",
+  "Dec",
+];
+
+export interface ISTDateBounds {
+  preset: DatePreset;
+  startDate?: string;
+  endDate?: string;
+  startMs: number;
+  endMsExclusive: number;
+  endMs: number;
+  prevStartMs: number;
+  prevEndMsExclusive: number;
+  dateRangeText: string;
+  compareLabel: string;
+  inCurrentPeriod: (dateInput: string | number | Date | null | undefined) => boolean;
+  inPrevPeriod: (dateInput: string | number | Date | null | undefined) => boolean;
+}
+
+export function calculateISTDateBounds(
+  preset: DatePreset = "7d",
+  startDate?: string,
+  endDate?: string,
+  referenceNow: Date = new Date(),
+): ISTDateBounds {
+  const istNow = new Date(referenceNow.getTime() + IST_OFFSET_MS);
+  const curY = istNow.getUTCFullYear();
+  const curM = istNow.getUTCMonth();
+  const curD = istNow.getUTCDate();
+
+  let startMs: number;
+  let endMsExclusive: number;
+  let prevStartMs = 0;
+  let prevEndMsExclusive = 0;
+  let dateRangeText = "";
+  let compareLabel = "prior period";
+
+  switch (preset) {
+    case "today": {
+      startMs = istToUtcMs(curY, curM, curD, 0, 0, 0, 0);
+      endMsExclusive = istToUtcMs(curY, curM, curD + 1, 0, 0, 0, 0);
+      prevStartMs = istToUtcMs(curY, curM, curD - 1, 0, 0, 0, 0);
+      prevEndMsExclusive = startMs;
+      dateRangeText = `Today, ${MONTH_NAMES[curM]} ${String(curD).padStart(2, "0")}, ${curY}`;
+      compareLabel = "yesterday";
+      break;
+    }
+    case "yesterday": {
+      startMs = istToUtcMs(curY, curM, curD - 1, 0, 0, 0, 0);
+      endMsExclusive = istToUtcMs(curY, curM, curD, 0, 0, 0, 0);
+      prevStartMs = istToUtcMs(curY, curM, curD - 2, 0, 0, 0, 0);
+      prevEndMsExclusive = startMs;
+      const yest = new Date(startMs + IST_OFFSET_MS);
+      dateRangeText = `Yesterday, ${MONTH_NAMES[yest.getUTCMonth()]} ${String(yest.getUTCDate()).padStart(2, "0")}, ${yest.getUTCFullYear()}`;
+      compareLabel = "prev day";
+      break;
+    }
+    case "7d": {
+      startMs = istToUtcMs(curY, curM, curD - 6, 0, 0, 0, 0);
+      endMsExclusive = istToUtcMs(curY, curM, curD + 1, 0, 0, 0, 0);
+      prevStartMs = istToUtcMs(curY, curM, curD - 13, 0, 0, 0, 0);
+      prevEndMsExclusive = startMs;
+      const startD = new Date(startMs + IST_OFFSET_MS);
+      dateRangeText = `${MONTH_NAMES[startD.getUTCMonth()]} ${String(startD.getUTCDate()).padStart(2, "0")} – ${MONTH_NAMES[curM]} ${String(curD).padStart(2, "0")}, ${curY}`;
+      compareLabel = "last 7 days";
+      break;
+    }
+    case "30d": {
+      startMs = istToUtcMs(curY, curM, curD - 29, 0, 0, 0, 0);
+      endMsExclusive = istToUtcMs(curY, curM, curD + 1, 0, 0, 0, 0);
+      prevStartMs = istToUtcMs(curY, curM, curD - 59, 0, 0, 0, 0);
+      prevEndMsExclusive = startMs;
+      const startD = new Date(startMs + IST_OFFSET_MS);
+      dateRangeText = `${MONTH_NAMES[startD.getUTCMonth()]} ${String(startD.getUTCDate()).padStart(2, "0")} – ${MONTH_NAMES[curM]} ${String(curD).padStart(2, "0")}, ${curY}`;
+      compareLabel = "last 30 days";
+      break;
+    }
+    case "this_month": {
+      startMs = istToUtcMs(curY, curM, 1, 0, 0, 0, 0);
+      endMsExclusive = istToUtcMs(curY, curM + 1, 1, 0, 0, 0, 0);
+      prevStartMs = istToUtcMs(curY, curM - 1, 1, 0, 0, 0, 0);
+      prevEndMsExclusive = startMs;
+      dateRangeText = `${MONTH_NAMES[curM]} 01 – ${MONTH_NAMES[curM]} ${String(curD).padStart(2, "0")}, ${curY}`;
+      compareLabel = "last month";
+      break;
+    }
+    case "custom": {
+      const parsedStart = startDate ? parseDateParts(startDate) : null;
+      const parsedEnd = endDate ? parseDateParts(endDate) : null;
+      if (parsedStart && parsedEnd) {
+        startMs = istToUtcMs(parsedStart.year, parsedStart.month, parsedStart.day, 0, 0, 0, 0);
+        endMsExclusive = istToUtcMs(
+          parsedEnd.year,
+          parsedEnd.month,
+          parsedEnd.day + 1,
+          0,
+          0,
+          0,
+          0,
+        );
+        const span = Math.max(1, endMsExclusive - startMs);
+        prevStartMs = startMs - span;
+        prevEndMsExclusive = startMs;
+        dateRangeText = `${MONTH_NAMES[parsedStart.month]} ${String(parsedStart.day).padStart(2, "0")} – ${MONTH_NAMES[parsedEnd.month]} ${String(parsedEnd.day).padStart(2, "0")}, ${parsedEnd.year}`;
+      } else {
+        startMs = istToUtcMs(curY, curM, curD - 6, 0, 0, 0, 0);
+        endMsExclusive = istToUtcMs(curY, curM, curD + 1, 0, 0, 0, 0);
+        dateRangeText = "Last 7 Days";
+      }
+      break;
+    }
+    case "all":
+    default: {
+      startMs = 0;
+      endMsExclusive = Number.MAX_SAFE_INTEGER;
+      prevStartMs = 0;
+      prevEndMsExclusive = 0;
+      dateRangeText = "All Time";
+      compareLabel = "all time";
+      break;
+    }
+  }
+
+  const endMs =
+    endMsExclusive === Number.MAX_SAFE_INTEGER
+      ? Number.MAX_SAFE_INTEGER
+      : endMsExclusive - 1;
+
+  const inCurrentPeriod = (dateInput: string | number | Date | null | undefined): boolean => {
+    if (preset === "all") return true;
+    const ms = toEpochMs(dateInput);
+    if (Number.isNaN(ms)) return false;
+    return ms >= startMs && ms < endMsExclusive;
+  };
+
+  const inPrevPeriod = (dateInput: string | number | Date | null | undefined): boolean => {
+    if (preset === "all" || prevEndMsExclusive === 0) return false;
+    const ms = toEpochMs(dateInput);
+    if (Number.isNaN(ms)) return false;
+    return ms >= prevStartMs && ms < prevEndMsExclusive;
+  };
+
+  return {
+    preset,
+    startDate,
+    endDate,
+    startMs,
+    endMsExclusive,
+    endMs,
+    prevStartMs,
+    prevEndMsExclusive,
+    dateRangeText,
+    compareLabel,
+    inCurrentPeriod,
+    inPrevPeriod,
+  };
+}
+
+export function isValidOnlineOrder(order: Order): boolean {
+  if (!order) return false;
+  return order.status !== "cancelled" && order.status !== "refunded" && order.paymentStatus !== "refunded";
+}
+
+export function isValidPOSSale(sale: POSSale): boolean {
+  if (!sale) return false;
+  return sale.status === "completed";
+}
+
+export interface StockValuationSummary {
+  totalUnits: number;
+  retailValue: number;
+  costValue: number;
+  mrpValue: number;
+  potentialProfit: number;
+  potentialMarginPct: number;
+  lowStockCount: number;
+  outOfStockCount: number;
+  inStockCount: number;
+  activeCatalogCount: number;
+  totalCatalogCount: number;
+}
+
+export function calculateStockValuation(products: Product[]): StockValuationSummary {
+  let totalUnits = 0;
+  let retailValue = 0;
+  let costValue = 0;
+  let mrpValue = 0;
+  let lowStockCount = 0;
+  let outOfStockCount = 0;
+  let inStockCount = 0;
+  let activeCatalogCount = 0;
+
+  for (const p of products || []) {
+    if (p.isActive) {
+      activeCatalogCount++;
+      const stock = Math.max(0, Number(p.stock || 0));
+      const price = Math.max(0, Number(p.price || 0));
+      const cost = Math.max(0, Number(p.costPrice || 0));
+      const mrp = Math.max(price, Number(p.mrp || price));
+      const lowAt = Math.max(1, Number(p.lowStockAt || 5));
+
+      totalUnits += stock;
+      retailValue = round2(retailValue + stock * price);
+      costValue = round2(costValue + stock * cost);
+      mrpValue = round2(mrpValue + stock * mrp);
+
+      if (stock === 0) {
+        outOfStockCount++;
+      } else {
+        inStockCount++;
+        if (stock <= lowAt) lowStockCount++;
+      }
+    }
+  }
+
+  const potentialProfit = Math.max(0, round2(retailValue - costValue));
+  const potentialMarginPct = retailValue > 0 ? round2((potentialProfit / retailValue) * 100) : 0;
+
+  return {
+    totalUnits,
+    retailValue,
+    costValue,
+    mrpValue,
+    potentialProfit,
+    potentialMarginPct,
+    lowStockCount,
+    outOfStockCount,
+    inStockCount,
+    activeCatalogCount,
+    totalCatalogCount: products?.length || 0,
+  };
+}
+
+export interface ReconciledFinancialMetrics {
+  onlineGrossSales: number;
+  posGrossSales: number;
+  grossSales: number;
+  totalReturns: number;
+  netSales: number;
+  moneyCollected: number;
+  creditUsed: number;
+  creditIssued: number;
+  activeVoucherBalance: number;
+  onlineCogs: number;
+  posCogs: number;
+  totalCogs: number;
+  netProfit: number;
+  profitMarginPct: number;
+  cashOutstanding: number;
+  pendingCodCount: number;
+  onlineOrdersCount: number;
+  posSalesCount: number;
+  totalTransactionsCount: number;
+  returnsCount: number;
+  unitsSold: number;
+  avgOrderValue: number;
+  stockValuation: StockValuationSummary;
+}
+
+export function calculateFinancialMetrics({
+  orders = [],
+  posSales = [],
+  posReturns = [],
+  onlineReturns = [],
+  returnVouchers = [],
+  products = [],
+  filterDate,
+}: {
+  orders?: Order[];
+  posSales?: POSSale[];
+  posReturns?: POSReturn[];
+  onlineReturns?: OnlineReturnRequest[];
+  returnVouchers?: ReturnVoucher[];
+  products?: Product[];
+  filterDate?: (dateStr: string | null | undefined) => boolean;
+}): ReconciledFinancialMetrics {
+  const inPeriod = filterDate || (() => true);
+
+  const validOrders = orders.filter((o) => isValidOnlineOrder(o) && inPeriod(o.createdAt));
+  const validPos = posSales.filter((s) => isValidPOSSale(s) && inPeriod(s.createdAt));
+  const periodReturns = posReturns.filter((r) => inPeriod(r.createdAt));
+
+  const productById = new Map(products.map((p) => [p.id, p]));
+
+  const onlineGrossSales = round2(
+    validOrders.reduce((sum, o) => sum + Math.max(0, Number(o.total || 0)), 0),
+  );
+  const posGrossSales = round2(
+    validPos.reduce((sum, s) => sum + Math.max(0, Number(s.total || 0)), 0),
+  );
+  const grossSales = round2(onlineGrossSales + posGrossSales);
+
+  // Period partial online refunds for still-valid (partially_refunded) orders
+  const orderById = new Map(orders.map((o) => [o.id, o]));
+  let onlinePartialRefundsTotal = 0;
+  let onlinePartialCashRefunds = 0;
+  for (const ret of onlineReturns || []) {
+    if (ret.status !== "refunded" || !inPeriod(ret.updatedAt || ret.createdAt)) continue;
+    const linked = orderById.get(ret.orderId);
+    if (linked && isValidOnlineOrder(linked)) {
+      const amt = Math.min(
+        Math.max(0, Number(linked.total || 0)),
+        Math.max(0, Number(ret.refundAmount || 0)),
+      );
+      onlinePartialRefundsTotal = round2(onlinePartialRefundsTotal + amt);
+      if (ret.refundMode !== "StoreCredit") {
+        onlinePartialCashRefunds = round2(onlinePartialCashRefunds + amt);
+      }
+    }
+  }
+
+  const totalReturns = round2(
+    periodReturns.reduce((sum, r) => sum + Math.max(0, Number(r.totalRefund || 0)), 0) +
+      onlinePartialRefundsTotal,
+  );
+
+  // Money collected & credit used (subtract all period Cash/UPI POS refunds even from prior-day sales)
+  const posCashUpiRefunds = round2(
+    periodReturns
+      .filter((r) => r.refundMethod === "Cash" || r.refundMethod === "UPI")
+      .reduce((sum, r) => sum + Math.max(0, Number(r.totalRefund || 0)), 0),
+  );
+
+  let posGrossCollected = 0;
+  let creditUsed = 0;
+  for (const sale of validPos) {
+    const saleTotal = Math.max(0, Number(sale.total || 0));
+    const saleCredit = Math.min(saleTotal, Math.max(0, Number(sale.creditApplied || 0)));
+    creditUsed = round2(creditUsed + saleCredit);
+    posGrossCollected = round2(posGrossCollected + Math.max(0, round2(saleTotal - saleCredit)));
+  }
+  const posMoneyCollected = round2(posGrossCollected - posCashUpiRefunds);
+
+  // Online collected includes paid & partially_refunded valid orders (minus period partial cash refunds)
+  const onlineCollected = round2(
+    validOrders
+      .filter((o) => o.paymentStatus === "paid" || o.paymentStatus === "partially_refunded")
+      .reduce((sum, o) => sum + Math.max(0, Number(o.total || 0)), 0) -
+      onlinePartialCashRefunds,
+  );
+
+  const moneyCollected = round2(posMoneyCollected + onlineCollected);
+
+  const netSales = Math.max(0, round2(grossSales - totalReturns));
+
+  // COGS using historical unitCost snapshot first, falling back to product costPrice
+  let onlineCogs = 0;
+  let unitsSold = 0;
+  for (const o of validOrders) {
+    for (const item of o.items || []) {
+      const qty = Math.max(0, Number(item.quantity || 0));
+      unitsSold += qty;
+      const fallbackCost = productById.get(item.productId)?.costPrice || 0;
+      const unitCost = Number(item.unitCost || 0) > 0 ? Number(item.unitCost) : fallbackCost;
+      onlineCogs = round2(onlineCogs + unitCost * qty);
+    }
+  }
+
+  let posCogs = 0;
+  for (const sale of validPos) {
+    for (const item of sale.items || []) {
+      const soldQty = Math.max(0, Number(item.quantity || 0));
+      const retQty = Math.min(soldQty, Math.max(0, Number(item.returnedQty || 0)));
+      const netQty = Math.max(0, soldQty - retQty);
+      unitsSold += netQty;
+      const fallbackCost = productById.get(item.productId)?.costPrice || 0;
+      const unitCost = Number(item.unitCost || 0) > 0 ? Number(item.unitCost) : fallbackCost;
+      posCogs = round2(posCogs + unitCost * netQty);
+    }
+  }
+
+  const totalCogs = round2(onlineCogs + posCogs);
+  const netProfit = round2(netSales - totalCogs);
+  const profitMarginPct = netSales > 0 ? round2((netProfit / netSales) * 100) : 0;
+
+  const unpaidOrders = validOrders.filter((o) => o.paymentStatus === "unpaid");
+  const cashOutstanding = round2(
+    unpaidOrders.reduce((sum, o) => sum + Math.max(0, Number(o.total || 0)), 0),
+  );
+
+  const creditIssued = round2(
+    periodReturns
+      .filter((r) => r.refundMethod === "StoreCredit")
+      .reduce((sum, r) => sum + Math.max(0, Number(r.totalRefund || 0)), 0),
+  );
+
+  const activeVoucherBalance = round2(
+    (returnVouchers || [])
+      .filter((v) => v.status === "active")
+      .reduce((sum, v) => sum + Math.max(0, Number(v.remainingBalance || 0)), 0),
+  );
+
+  const totalTransactionsCount = validOrders.length + validPos.length;
+  const avgOrderValue =
+    totalTransactionsCount > 0 ? round2(netSales / totalTransactionsCount) : 0;
+
+  return {
+    onlineGrossSales,
+    posGrossSales,
+    grossSales,
+    totalReturns,
+    netSales,
+    moneyCollected,
+    creditUsed,
+    creditIssued,
+    activeVoucherBalance,
+    onlineCogs,
+    posCogs,
+    totalCogs,
+    netProfit,
+    profitMarginPct,
+    cashOutstanding,
+    pendingCodCount: unpaidOrders.length,
+    onlineOrdersCount: validOrders.length,
+    posSalesCount: validPos.length,
+    totalTransactionsCount,
+    returnsCount: periodReturns.length,
+    unitsSold,
+    avgOrderValue,
+    stockValuation: calculateStockValuation(products),
+  };
+}
+
+export interface SalesTrendPoint {
+  dateKey: string;
+  label: string;
+  onlineRevenue: number;
+  posRevenue: number;
+  totalRevenue: number;
+  onlineCount: number;
+  posCount: number;
+}
+
+export function build7DaySalesTrend(
+  orders: Order[],
+  posSales: POSSale[],
+  referenceNow: Date = new Date(),
+): SalesTrendPoint[] {
+  const istNow = new Date(referenceNow.getTime() + IST_OFFSET_MS);
+  const curY = istNow.getUTCFullYear();
+  const curM = istNow.getUTCMonth();
+  const curD = istNow.getUTCDate();
+
+  const points: SalesTrendPoint[] = [];
+  const byKey = new Map<string, SalesTrendPoint>();
+
+  for (let offset = -6; offset <= 0; offset++) {
+    const ms = istToUtcMs(curY, curM, curD + offset, 12, 0, 0, 0);
+    const dateKey = formatEpochToISTDateKey(ms);
+    const pt: SalesTrendPoint = {
+      dateKey,
+      label: formatShortISTDayLabel(dateKey),
+      onlineRevenue: 0,
+      posRevenue: 0,
+      totalRevenue: 0,
+      onlineCount: 0,
+      posCount: 0,
+    };
+    points.push(pt);
+    byKey.set(dateKey, pt);
+  }
+
+  for (const o of orders) {
+    if (!isValidOnlineOrder(o)) continue;
+    const key = getISTDateKey(o.createdAt);
+    const pt = byKey.get(key);
+    if (pt) {
+      pt.onlineRevenue = round2(pt.onlineRevenue + Number(o.total || 0));
+      pt.onlineCount++;
+      pt.totalRevenue = round2(pt.onlineRevenue + pt.posRevenue);
+    }
+  }
+
+  for (const s of posSales) {
+    if (!isValidPOSSale(s)) continue;
+    const key = getISTDateKey(s.createdAt);
+    const pt = byKey.get(key);
+    if (pt) {
+      pt.posRevenue = round2(pt.posRevenue + Number(s.total || 0));
+      pt.posCount++;
+      pt.totalRevenue = round2(pt.onlineRevenue + pt.posRevenue);
+    }
+  }
+
+  return points;
+}
+
+export interface TrafficTrendPoint {
+  dateKey: string;
+  label: string;
+  pageviews: number;
+  uniqueVisitors: number;
+}
+
+export function build7DayTrafficTrend(
+  visitors: VisitorLog[],
+  referenceNow: Date = new Date(),
+): TrafficTrendPoint[] {
+  const istNow = new Date(referenceNow.getTime() + IST_OFFSET_MS);
+  const curY = istNow.getUTCFullYear();
+  const curM = istNow.getUTCMonth();
+  const curD = istNow.getUTCDate();
+
+  const points: TrafficTrendPoint[] = [];
+  const byKey = new Map<string, TrafficTrendPoint>();
+  const uniqueDevicesByKey = new Map<string, Set<string>>();
+
+  for (let offset = -6; offset <= 0; offset++) {
+    const ms = istToUtcMs(curY, curM, curD + offset, 12, 0, 0, 0);
+    const dateKey = formatEpochToISTDateKey(ms);
+    const pt: TrafficTrendPoint = {
+      dateKey,
+      label: formatShortISTDayLabel(dateKey),
+      pageviews: 0,
+      uniqueVisitors: 0,
+    };
+    points.push(pt);
+    byKey.set(dateKey, pt);
+    uniqueDevicesByKey.set(dateKey, new Set());
+  }
+
+  for (const v of visitors || []) {
+    const key = getISTDateKey(v.createdAt);
+    const pt = byKey.get(key);
+    if (pt) {
+      pt.pageviews++;
+      uniqueDevicesByKey.get(key)?.add(`${v.device}-${v.city}-${v.referrer}`);
+    }
+  }
+
+  for (const pt of points) {
+    pt.uniqueVisitors = uniqueDevicesByKey.get(pt.dateKey)?.size || 0;
+  }
+
+  return points;
+}
+
+export interface ChannelBreakdownItem {
+  channel: "Online" | "Offline POS" | "WhatsApp";
+  revenue: number;
+  count: number;
+  percentage: number;
+  color: string;
+}
+
+export function buildChannelBreakdown(
+  orders: Order[],
+  posSales: POSSale[],
+  filterDate?: (dateStr: string | null | undefined) => boolean,
+): ChannelBreakdownItem[] {
+  const inPeriod = filterDate || (() => true);
+  let onlineRev = 0;
+  let onlineCount = 0;
+  let whatsappRev = 0;
+  let whatsappCount = 0;
+  let posRev = 0;
+  let posCount = 0;
+
+  for (const o of orders) {
+    if (!isValidOnlineOrder(o) || !inPeriod(o.createdAt)) continue;
+    if (o.channel === "WhatsApp") {
+      whatsappRev = round2(whatsappRev + Number(o.total || 0));
+      whatsappCount++;
+    } else {
+      onlineRev = round2(onlineRev + Number(o.total || 0));
+      onlineCount++;
+    }
+  }
+
+  for (const s of posSales) {
+    if (!isValidPOSSale(s) || !inPeriod(s.createdAt)) continue;
+    posRev = round2(posRev + Number(s.total || 0));
+    posCount++;
+  }
+
+  const total = round2(onlineRev + posRev + whatsappRev);
+  const pct = (val: number) => (total > 0 ? round2((val / total) * 100) : 0);
+
+  return [
+    {
+      channel: "Online",
+      revenue: onlineRev,
+      count: onlineCount,
+      percentage: pct(onlineRev),
+      color: "var(--jewel-ruby)",
+    },
+    {
+      channel: "Offline POS",
+      revenue: posRev,
+      count: posCount,
+      percentage: pct(posRev),
+      color: "var(--jewel-gold)",
+    },
+    {
+      channel: "WhatsApp",
+      revenue: whatsappRev,
+      count: whatsappCount,
+      percentage: pct(whatsappRev),
+      color: "var(--jewel-emerald)",
+    },
+  ];
+}
+
+export interface HourlyFootfallBucket {
+  hour: number;
+  label: string;
+  salesCount: number;
+  revenue: number;
+}
+
+export function buildHourlyFootfall(
+  posSales: POSSale[],
+  filterDate?: (dateStr: string | null | undefined) => boolean,
+): HourlyFootfallBucket[] {
+  const inPeriod = filterDate || (() => true);
+  const buckets: HourlyFootfallBucket[] = [];
+  const byHour = new Map<number, HourlyFootfallBucket>();
+
+  for (let h = 10; h <= 21; h++) {
+    const h12 = h % 12 || 12;
+    const ampm = h >= 12 ? "PM" : "AM";
+    const bucket: HourlyFootfallBucket = {
+      hour: h,
+      label: `${h12} ${ampm}`,
+      salesCount: 0,
+      revenue: 0,
+    };
+    buckets.push(bucket);
+    byHour.set(h, bucket);
+  }
+
+  for (const s of posSales) {
+    if (!isValidPOSSale(s) || !inPeriod(s.createdAt)) continue;
+    const hr = getISTHour(s.createdAt);
+    const clamped = Math.max(10, Math.min(21, hr));
+    const bucket = byHour.get(clamped);
+    if (bucket) {
+      bucket.salesCount++;
+      bucket.revenue = round2(bucket.revenue + Number(s.total || 0));
+    }
+  }
+
+  return buckets;
+}
+
+export function buildDashboardCsvReport(
+  db: StoreDatabase,
+  bounds: ISTDateBounds,
+): string {
+  const metrics = calculateFinancialMetrics({
+    orders: db.orders,
+    posSales: db.posSales,
+    posReturns: db.posReturns,
+    onlineReturns: db.onlineReturns,
+    returnVouchers: db.returnVouchers,
+    products: db.products,
+    filterDate: bounds.inCurrentPeriod,
+  });
+
+  const channels = buildChannelBreakdown(
+    db.orders,
+    db.posSales,
+    bounds.inCurrentPeriod,
+  );
+
+  const rows: Array<Array<unknown>> = [
+    ["TEENA COLLECTION — FINANCIAL REPORT", bounds.dateRangeText, "", "", "", "", ""],
+    [],
+    ["SUMMARY KPI", "VALUE", "", "", "", "", ""],
+    ["Gross Sales (INR)", metrics.grossSales],
+    ["Returns / Refunds (INR)", metrics.totalReturns],
+    ["Net Sales (INR)", metrics.netSales],
+    ["Money Collected (INR)", metrics.moneyCollected],
+    ["Store Credit Used (INR)", metrics.creditUsed],
+    ["COGS / My Cost (INR)", metrics.totalCogs],
+    ["Net Profit (INR)", metrics.netProfit],
+    ["Profit Margin (%)", `${metrics.profitMarginPct}%`],
+    ["Cash Outstanding (INR)", metrics.cashOutstanding],
+    ["Active Voucher Balance (INR)", metrics.activeVoucherBalance],
+    ["Stock Value - Retail (INR)", metrics.stockValuation.retailValue],
+    ["Stock Value - Cost (INR)", metrics.stockValuation.costValue],
+    [],
+    ["CHANNEL BREAKDOWN", "TRANSACTIONS", "REVENUE (INR)", "SHARE (%)", "", "", ""],
+    ...channels.map((c) => [c.channel, c.count, c.revenue, `${c.percentage}%`]),
+    [],
+    [
+      "DATE (IST)",
+      "REFERENCE #",
+      "CHANNEL",
+      "CUSTOMER",
+      "PAYMENT METHOD",
+      "STATUS",
+      "TOTAL (INR)",
+    ],
+  ];
+
+  const txRows: Array<{ createdAt: string; row: Array<unknown> }> = [];
+  for (const o of db.orders) {
+    if (!bounds.inCurrentPeriod(o.createdAt)) continue;
+    txRows.push({
+      createdAt: o.createdAt,
+      row: [
+        formatISTDateTime(o.createdAt),
+        o.orderNumber,
+        o.channel,
+        `${o.customerName} (${o.customerPhone})`,
+        o.paymentMethod,
+        o.status,
+        o.total,
+      ],
+    });
+  }
+
+  for (const s of db.posSales) {
+    if (!bounds.inCurrentPeriod(s.createdAt)) continue;
+    txRows.push({
+      createdAt: s.createdAt,
+      row: [
+        formatISTDateTime(s.createdAt),
+        s.invoiceNumber,
+        "Offline POS",
+        s.customerName + (s.customerPhone ? ` (${s.customerPhone})` : ""),
+        s.paymentMethod,
+        s.status,
+        s.total,
+      ],
+    });
+  }
+
+  txRows.sort((a, b) => toEpochMs(b.createdAt) - toEpochMs(a.createdAt));
+
+  return generateCsv(
+    ["Section / Timestamp", "Metric / Ref", "Channel", "Customer", "Payment", "Status", "Amount"],
+    [...rows, ...txRows.map((t) => t.row)],
+  );
+}

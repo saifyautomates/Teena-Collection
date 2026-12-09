@@ -1,0 +1,52 @@
+import React, { Suspense } from "react";
+import type { Metadata } from "next";
+import { AdminWorkspace } from "@/components/admin/AdminWorkspace";
+
+export const metadata: Metadata = {
+  title: "Admin Portal | Teena Collection",
+  description:
+    "Teena Collection boutique management portal: POS billing, inventory catalog, customers, analytics & settings.",
+};
+
+function AdminPageFallback() {
+  return (
+    <div className="admin-theme flex h-[100dvh] bg-background text-foreground overflow-hidden animate-pulse">
+      <div className="hidden lg:flex w-64 flex-col border-r border-border bg-card p-4 space-y-4 shrink-0">
+        <div className="flex items-center gap-3 border-b border-border pb-4">
+          <div className="size-9 rounded-2xl bg-muted" />
+          <div className="space-y-1.5 flex-1">
+            <div className="h-4 w-28 rounded bg-muted" />
+            <div className="h-2.5 w-16 rounded bg-muted/70" />
+          </div>
+        </div>
+        <div className="space-y-2 pt-2">
+          {Array.from({ length: 7 }).map((_, i) => (
+            <div key={i} className="h-9 w-full rounded-xl bg-[var(--surface-subtle)] border border-border/40" />
+          ))}
+        </div>
+      </div>
+      <div className="flex-1 flex flex-col min-w-0">
+        <div className="h-16 border-b border-border bg-card px-6 flex items-center justify-between">
+          <div className="h-5 w-40 rounded-lg bg-muted" />
+          <div className="h-8 w-44 rounded-xl bg-[var(--surface-subtle)] border border-border/50" />
+        </div>
+        <div className="flex-1 p-6 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 content-start">
+          {Array.from({ length: 5 }).map((_, i) => (
+            <div
+              key={i}
+              className="h-28 rounded-3xl bg-card border border-border shadow-[var(--shadow-card)]"
+            />
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export default function AdminPage() {
+  return (
+    <Suspense fallback={<AdminPageFallback />}>
+      <AdminWorkspace />
+    </Suspense>
+  );
+}

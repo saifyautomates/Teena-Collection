@@ -1,0 +1,385 @@
+import {
+  readDb,
+  withDbWrite,
+  requireAdminAuth,
+  jsonOk,
+  jsonError,
+  generateId,
+  normalizePhone,
+  phoneDigits,
+  validateAndDecrementCatalogStock,
+} from "@/lib/db";
+import { nowISO, getISTDateKey } from "@/lib/date-utils";
+import { calculatePosTotals, round2 } from "@/lib/pricing";
+import type { Customer, OrderItem, POSSale } from "@/lib/types";
+
+export async function GET(req: Request) {
+  const auth = await requireAdminAuth(req);
+  if (!auth.ok) return auth.response;
+
+  const db = await readDb();
+  return jsonOk({ posSales: db.posSales });
+}
+
+export async function POST(req: Request) {
+  const auth = await requireAdminAuth(req);
+  if (!auth.ok) return auth.response;
+
+  try {
+    const body = await req.json();
+    const idempotencyKey = body?.idempotencyKey
+      ? String(body.idempotencyKey).trim()
+      : undefined;
+    const rawItems = Array.isArray(body?.items) ? body.items : [];
+
+    if (rawItems.length === 0) {
+      return jsonError("POS cart cannot be empty.", 400);
+    }
+
+    const result = await withDbWrite((db) => {
+      if (idempotencyKey) {
+        const existing = db.posSales.find((s) => s.idempotencyKey === idempotencyKey);
+        if (existing) {
+          return { duplicate: true, sale: existing, status: 200 as const };
+        }
+      }
+
+      const rawPaymentMethod = body?.paymentMethod;
+      if (
+        rawPaymentMethod !== undefined &&
+        rawPaymentMethod !== null &&
+        rawPaymentMethod !== "" &&
+        !["Cash", "UPI", "Card", "Split"].includes(String(rawPaymentMethod))
+      ) {
+        return {
+          error: `Invalid payment method "${String(rawPaymentMethod)}".`,
+          status: 400 as const,
+        };
+      }
+      const paymentMethod: POSSale["paymentMethod"] = [
+        "Cash",
+        "UPI",
+        "Card",
+        "Split",
+      ].includes(String(rawPaymentMethod))
+        ? (String(rawPaymentMethod) as POSSale["paymentMethod"])
+        : "Cash";
+
+      const resolvedItems: OrderItem[] = [];
+      for (const raw of rawItems) {
+        const isCustom = Boolean(raw?.isCustom);
+        const rawQty = raw?.quantity !== undefined ? Number(raw.quantity) : 1;
+        if (!Number.isFinite(rawQty) || rawQty < 1) {
+          return {
+            error: `Invalid quantity for "${raw?.name || raw?.productId || "item"}".`,
+            status: 400 as const,
+          };
+        }
+        const qty = Math.floor(rawQty);
+
+        if (isCustom) {
+          const unitPrice = Math.max(0, Number(raw?.unitPrice || 0));
+          resolvedItems.push({
+            productId: String(raw?.productId || generateId("custom")),
+            isCustom: true,
+            name: String(raw?.name || "Custom Boutique Item").trim(),
+            sku: String(raw?.sku || "CUSTOM-ITEM").trim(),
+            size: raw?.size ? String(raw.size) : undefined,
+            color: raw?.color ? String(raw.color) : undefined,
+            quantity: qty,
+            unitPrice,
+            unitCost: Math.max(0, Number(raw?.unitCost || 0)),
+            gstRate: Math.max(0, Number(raw?.gstRate ?? 5)),
+            hsnCode: String(raw?.hsnCode || "6204").trim(),
+            returnedQty: 0,
+          });
+          continue;
+        }
+
+        const prod = db.products.find((p) => p.id === raw?.productId);
+        if (!prod) {
+          return {
+            error: `Catalog product not found: ${raw?.name || raw?.productId}`,
+            status: 400 as const,
+          };
+        }
+        const variant = raw?.variantId
+          ? prod.variants.find((v) => v.id === raw.variantId)
+          : prod.variants[0];
+        if (raw?.variantId && prod.variants.length > 0 && !variant) {
+          return {
+            error: `Variant "${raw.variantId}" not found for "${prod.name}".`,
+            status: 400 as const,
+          };
+        }
+        const unitPrice =
+          raw?.unitPrice !== undefined && Number(raw.unitPrice) > 0
+            ? Number(raw.unitPrice)
+            : variant?.priceOverride ?? prod.price;
+
+        resolvedItems.push({
+          productId: prod.id,
+          variantId: variant?.id,
+          isCustom: false,
+          name: prod.name,
+          sku: variant?.sku || prod.sku,
+          barcode: variant?.barcode || prod.barcode,
+          size: raw?.size || variant?.size,
+          color: raw?.color || variant?.color,
+          quantity: qty,
+          unitPrice,
+          unitCost: prod.costPrice,
+          gstRate:
+            raw?.gstRate !== undefined && Number.isFinite(Number(raw.gstRate))
+              ? Number(raw.gstRate)
+              : prod.gstRate,
+          hsnCode: raw?.hsnCode ? String(raw.hsnCode) : prod.hsnCode,
+          image: prod.image,
+          returnedQty: 0,
+        });
+      }
+
+      const discountType: POSSale["discountType"] =
+        body?.discountType === "percentage" || body?.discountType === "fixed"
+          ? body.discountType
+          : "none";
+      const discountValue = Math.max(0, Number(body?.discountValue || 0));
+
+      const couponCode = body?.couponCode
+        ? String(body.couponCode).trim().toUpperCase()
+        : undefined;
+      const coupon = couponCode
+        ? db.coupons.find(
+            (c) =>
+              c.code.toUpperCase() === couponCode &&
+              c.isActive &&
+              (c.channel === "all" || c.channel === "pos"),
+          ) || null
+        : null;
+
+      if (couponCode && !coupon) {
+        return {
+          error: `Coupon "${couponCode}" is invalid or inactive for POS.`,
+          status: 400 as const,
+        };
+      }
+
+      const creditVoucherCode = body?.creditVoucherCode
+        ? String(body.creditVoucherCode).trim().toUpperCase()
+        : undefined;
+      const voucher = creditVoucherCode
+        ? db.returnVouchers.find((v) => v.code.toUpperCase() === creditVoucherCode)
+        : undefined;
+
+      if (
+        creditVoucherCode &&
+        (!voucher || voucher.status !== "active" || voucher.remainingBalance <= 0)
+      ) {
+        return {
+          error: `Return voucher "${creditVoucherCode}" is invalid or has zero remaining balance.`,
+          status: 400 as const,
+        };
+      }
+
+      if (
+        body?.finalPaidOverride !== undefined &&
+        body.finalPaidOverride !== null &&
+        String(body.finalPaidOverride).trim() !== "" &&
+        (!Number.isFinite(Number(body.finalPaidOverride)) || Number(body.finalPaidOverride) < 0)
+      ) {
+        return {
+          error: "Final paid override must be a non-negative number.",
+          status: 400 as const,
+        };
+      }
+
+      const stockCheck = validateAndDecrementCatalogStock(db.products, resolvedItems);
+      if (!stockCheck.ok) {
+        return { error: stockCheck.error, status: 409 as const };
+      }
+
+      const preCreditTotals = calculatePosTotals({
+        items: resolvedItems,
+        discountType,
+        discountValue,
+        coupon,
+        creditApplied: 0,
+      });
+
+      // Optional manual Final Paid Override at counter
+      let finalTotal = preCreditTotals.total;
+      let finalDiscountAmount = preCreditTotals.discountAmount;
+      if (
+        body?.finalPaidOverride !== undefined &&
+        body.finalPaidOverride !== null &&
+        Number.isFinite(Number(body.finalPaidOverride)) &&
+        Number(body.finalPaidOverride) >= 0
+      ) {
+        finalTotal = Math.min(preCreditTotals.subtotal, round2(Number(body.finalPaidOverride)));
+        finalDiscountAmount = round2(Math.max(0, preCreditTotals.subtotal - finalTotal));
+      }
+
+      const requestedCredit =
+        body?.creditApplied !== undefined && Number(body.creditApplied) > 0
+          ? Number(body.creditApplied)
+          : voucher?.remainingBalance || 0;
+
+      const creditApplied = voucher
+        ? round2(Math.min(finalTotal, voucher.remainingBalance, Math.max(0, requestedCredit)))
+        : 0;
+      const moneyCollected = Math.max(0, round2(finalTotal - creditApplied));
+
+      const ts = nowISO();
+      const maxInvNum = db.posSales.reduce((max, s) => {
+        const m = s.invoiceNumber.match(/(\d+)$/);
+        return m ? Math.max(max, Number.parseInt(m[1], 10)) : max;
+      }, 0);
+      const invoiceNumber = `POS-2026-${String(maxInvNum + 1).padStart(3, "0")}`;
+
+      const todayKey = getISTDateKey(ts);
+      const todayTokenCount = db.posSales.filter(
+        (s) => getISTDateKey(s.createdAt) === todayKey,
+      ).length;
+      const tokenNumber = todayTokenCount + 1;
+
+      if (voucher && creditApplied > 0) {
+        voucher.remainingBalance = round2(Math.max(0, voucher.remainingBalance - creditApplied));
+        voucher.status = voucher.remainingBalance <= 0 ? "consumed" : "active";
+        voucher.updatedAt = ts;
+        voucher.ledger.push({
+          id: generateId("led"),
+          type: "CREDIT_USED",
+          amount: creditApplied,
+          reference: invoiceNumber,
+          note: `Redeemed at POS (${body?.tabName || "Counter 1"})`,
+          createdAt: ts,
+        });
+      }
+
+      if (coupon && preCreditTotals.couponDiscount > 0) {
+        coupon.usageCount += 1;
+        coupon.totalRevenue = round2(coupon.totalRevenue + finalTotal);
+        coupon.totalSavings = round2(coupon.totalSavings + preCreditTotals.couponDiscount);
+      }
+
+      const customerName = String(body?.customerName || "Walk-in Customer").trim() || "Walk-in Customer";
+      const customerPhoneRaw = body?.customerPhone ? String(body.customerPhone).trim() : "";
+      const customerPhone = customerPhoneRaw ? normalizePhone(customerPhoneRaw) : undefined;
+      let customerId = body?.customerId ? String(body.customerId) : undefined;
+
+      if (customerPhone) {
+        const digits = phoneDigits(customerPhone);
+        let customer: Customer | undefined = db.customers.find(
+          (c) => (customerId && c.id === customerId) || (digits.length >= 8 && phoneDigits(c.phone) === digits),
+        );
+        if (!customer) {
+          customer = {
+            id: generateId("cust"),
+            name: customerName,
+            phone: customerPhone,
+            email: "",
+            address: "Boutique Walk-in",
+            city: "Jaipur",
+            channel: "POS",
+            totalOrders: 0,
+            totalSpent: 0,
+            createdAt: ts,
+          };
+          db.customers.unshift(customer);
+        } else if (customer.channel === "Online") {
+          customer.channel = "Both";
+        }
+        customer.totalOrders += 1;
+        customer.totalSpent = round2(customer.totalSpent + finalTotal);
+        customer.lastOrderAt = ts;
+        customerId = customer.id;
+      }
+
+      const cashTendered =
+        body?.cashTendered !== undefined ? Number(body.cashTendered) : undefined;
+      const changeDue =
+        paymentMethod === "Cash" && cashTendered !== undefined
+          ? Math.max(0, round2(cashTendered - moneyCollected))
+          : undefined;
+
+      const sale: POSSale = {
+        id: generateId("pos"),
+        invoiceNumber,
+        idempotencyKey,
+        tokenNumber,
+        tabName: body?.tabName ? String(body.tabName) : "Counter 1",
+        customerId,
+        customerName,
+        customerPhone,
+        items: resolvedItems,
+        subtotal: preCreditTotals.subtotal,
+        discountType,
+        discountValue,
+        discountAmount: finalDiscountAmount,
+        couponCode: coupon && preCreditTotals.couponDiscount > 0 ? coupon.code : undefined,
+        creditVoucherCode: voucher && creditApplied > 0 ? voucher.code : undefined,
+        creditApplied,
+        gstTotal: preCreditTotals.gstTotal,
+        total: finalTotal,
+        moneyCollected,
+        paymentMethod,
+        splitBreakdown: body?.splitBreakdown,
+        cashTendered,
+        changeDue,
+        status: "completed",
+        printerTarget: body?.printerTarget === "a4" ? "a4" : "thermal",
+        createdAt: ts,
+      };
+
+      db.posSales.unshift(sale);
+
+      if (customerPhone) {
+        db.smsLogs.unshift({
+          id: generateId("sms"),
+          eventType: "offline_pos_sale",
+          templateId: "DLT-TC-POS-01",
+          recipientPhone: customerPhone,
+          recipientName: customerName,
+          message: `Teena Collection Boutique: Invoice ${invoiceNumber} (₹${finalTotal.toLocaleString("en-IN")}) via ${paymentMethod}. Thank you!`,
+          referenceNumber: invoiceNumber,
+          status: "SENT",
+          providerResponse: "MSG91-OK-DEMO",
+          createdAt: ts,
+        });
+      }
+
+      db.notifications.unshift({
+        id: generateId("notif"),
+        channel: "offline_pos",
+        title: `POS Sale ${invoiceNumber} Completed`,
+        description: `Token #${tokenNumber} · ${customerName} · ₹${finalTotal.toLocaleString("en-IN")} (${paymentMethod})`,
+        targetTab: "billing",
+        targetSubtab: "sales",
+        entityId: sale.id,
+        isRead: false,
+        createdAt: ts,
+      });
+
+      db.activities.unshift({
+        id: generateId("act"),
+        type: "pos_sale",
+        title: `POS Invoice ${invoiceNumber}`,
+        detail: `${customerName} billed ₹${finalTotal.toLocaleString("en-IN")} (${paymentMethod}).`,
+        actor: auth.admin.name,
+        createdAt: ts,
+      });
+
+      return { duplicate: false, sale, voucher, status: 201 as const };
+    });
+
+    if ("error" in result && result.error) {
+      return jsonError(result.error, result.status);
+    }
+    return jsonOk(
+      { sale: result.sale, voucher: result.voucher, duplicate: result.duplicate },
+      result.status,
+    );
+  } catch (err) {
+    return jsonError((err as Error).message || "POS checkout failed", 500);
+  }
+}

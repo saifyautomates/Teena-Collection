@@ -1,0 +1,333 @@
+"use client";
+
+import React, { useMemo, useState } from "react";
+import { FileText, Printer } from "lucide-react";
+import type { Order, POSSale, StoreSettings } from "@/lib/types";
+import { useAdminStore } from "@/lib/admin-store";
+import { useToast } from "@/components/admin/ui/Toast";
+import { Modal } from "@/components/admin/ui/Overlays";
+import { encodeCode128B } from "@/lib/barcode-svg";
+import { formatISTDateTime } from "@/lib/date-utils";
+import { calculateGstBreakdown, formatINR, round2 } from "@/lib/pricing";
+import { buildA4InvoiceHtml, printHtmlDocument } from "@/lib/print-utils";
+
+const FALLBACK_SETTINGS = {
+  brandName: "Teena Collection",
+  tagline: "Designer Suits & Handloom Sarees",
+  storeAddress: "Main Market Road, Near City Center, Jaipur, Rajasthan 302001",
+  contactPhone: "+91 98765 43210",
+  contactEmail: "hello@teenacollection.com",
+  gstin: "08AABCT1234F1Z5",
+} as StoreSettings;
+
+export interface A4InvoiceProps {
+  open: boolean;
+  order?: Order | null;
+  posSale?: POSSale | null;
+  onClose: () => void;
+}
+
+export function A4Invoice({ open, order, posSale, onClose }: A4InvoiceProps) {
+  const { db } = useAdminStore();
+  const { toast } = useToast();
+  const [printing, setPrinting] = useState(false);
+
+  const settings = db?.settings || FALLBACK_SETTINGS;
+  const docNumber = order?.orderNumber || posSale?.invoiceNumber || "INV-000";
+  const createdAt = order?.createdAt || posSale?.createdAt || "";
+  const customerName = order?.customerName || posSale?.customerName || "Walk-in Customer";
+  const customerPhone = order?.customerPhone || posSale?.customerPhone || "";
+  const address = order?.shippingAddress || "Boutique Counter Purchase";
+  const paymentMethod = order?.paymentMethod || posSale?.paymentMethod || "Cash";
+  const items = useMemo(() => order?.items || posSale?.items || [], [order, posSale]);
+
+  const subtotal = order?.subtotal ?? posSale?.subtotal ?? 0;
+  const discountAmount = order?.discountAmount ?? posSale?.discountAmount ?? 0;
+  const shippingFee = order?.shippingFee ?? 0;
+  const codFee = order?.codFee ?? 0;
+  const creditApplied = posSale?.creditApplied ?? 0;
+  const total = order?.total ?? posSale?.total ?? 0;
+
+  const encodedBarcode = useMemo(() => encodeCode128B(docNumber), [docNumber]);
+
+  const gstSummary = useMemo(() => {
+    const rows = items.map((item) => {
+      const lineTotal = round2(item.unitPrice * item.quantity);
+      const breakdown = calculateGstBreakdown(lineTotal, item.gstRate ?? 5, true);
+      return { item, lineTotal, breakdown };
+    });
+    const taxable = rows.reduce(
+      (sum, row) => round2(sum + row.breakdown.taxableAmount),
+      0,
+    );
+    const gst = rows.reduce(
+      (sum, row) => round2(sum + row.breakdown.gstAmount),
+      0,
+    );
+    return { rows, taxable, gst };
+  }, [items]);
+
+  if (!open || (!order && !posSale)) return null;
+
+  const handlePrint = async () => {
+    setPrinting(true);
+    try {
+      const html = buildA4InvoiceHtml({ order, posSale, settings });
+      const ok = await printHtmlDocument(html, {
+        pageSize: "a4",
+        title: `Tax Invoice ${docNumber}`,
+      });
+      if (ok) {
+        toast.success(`A4 Invoice ${docNumber} sent to printer`);
+      } else {
+        toast.warning("Unable to open print frame. Please check print permissions.");
+      }
+    } finally {
+      setPrinting(false);
+    }
+  };
+
+  return (
+    <Modal
+      open={open}
+      onClose={onClose}
+      maxWidthClass="max-w-4xl"
+      zIndexClass="z-[140]"
+      title={
+        <span className="flex items-center gap-2">
+          <FileText className="size-4 text-primary" />
+          <span>A4 Tax Invoice Preview</span>
+        </span>
+      }
+      subtitle={`${docNumber} · ${customerName}`}
+      footer={
+        <div className="flex items-center justify-end gap-2.5">
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded-full border border-[var(--border-strong)] bg-[var(--surface-subtle)] px-4 py-2 text-xs font-semibold text-foreground hover:bg-[var(--surface-hover)] transition cursor-pointer"
+          >
+            Close
+          </button>
+          <button
+            type="button"
+            onClick={handlePrint}
+            disabled={printing}
+            className="inline-flex items-center gap-1.5 rounded-full bg-primary px-5 py-2 text-xs font-bold text-primary-foreground shadow-xs hover:bg-[var(--primary-hover)] disabled:opacity-60 transition cursor-pointer"
+          >
+            <Printer className="size-3.5" />
+            <span>{printing ? "Preparing A4…" : "Print A4 Invoice"}</span>
+          </button>
+        </div>
+      }
+    >
+      <div className="mx-auto rounded-2xl border border-stone-200 bg-white p-6 sm:p-8 text-xs text-stone-900 shadow-sm">
+        {/* Boutique Letterhead */}
+        <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 border-b-2 border-[#8B2020] pb-5">
+          <div>
+            <h3 className="font-serif text-2xl sm:text-3xl font-bold tracking-tight text-[#8B2020]">
+              {settings.brandName}
+            </h3>
+            <p className="text-xs font-medium text-stone-600">{settings.tagline}</p>
+            <p className="mt-2 text-[11px] text-stone-600">{settings.storeAddress}</p>
+            <p className="text-[11px] text-stone-600">
+              Phone: {settings.contactPhone} · Email: {settings.contactEmail}
+            </p>
+            <p className="mt-1 text-[11px] font-bold text-stone-800">
+              GSTIN: {settings.gstin}
+            </p>
+          </div>
+
+          <div className="sm:text-right">
+            <span className="inline-block rounded-md bg-[#8B2020] px-3 py-1 text-[11px] font-extrabold tracking-widest text-white uppercase">
+              TAX INVOICE
+            </span>
+            <p className="mt-2 text-sm font-extrabold text-stone-900">{docNumber}</p>
+            {createdAt && (
+              <p className="text-[11px] text-stone-500">
+                Date (IST): {formatISTDateTime(createdAt)}
+              </p>
+            )}
+            <svg
+              viewBox={`0 0 ${encodedBarcode.totalModules + 12} 36`}
+              className="mt-2 h-8 w-40 sm:ml-auto"
+              role="img"
+              aria-label={`Invoice Barcode ${encodedBarcode.value}`}
+            >
+              <rect width="100%" height="100%" fill="#FFFFFF" />
+              {encodedBarcode.bars.map((bar, idx) => (
+                <rect
+                  key={idx}
+                  x={bar.x + 6}
+                  y={2}
+                  width={bar.width}
+                  height={22}
+                  fill="#111111"
+                />
+              ))}
+              <text
+                x={(encodedBarcode.totalModules + 12) / 2}
+                y={33}
+                textAnchor="middle"
+                fontSize="6.5"
+                fontWeight="700"
+                fill="#111111"
+              >
+                {encodedBarcode.value}
+              </text>
+            </svg>
+          </div>
+        </div>
+
+        {/* Billed To & Payment Info */}
+        <div className="my-5 grid grid-cols-1 sm:grid-cols-2 gap-4 rounded-xl border border-[#EAE4DC] bg-[#FAF8F5] p-4">
+          <div>
+            <p className="text-[10px] font-bold uppercase tracking-wider text-[#6E565F]">
+              Billed To
+            </p>
+            <p className="mt-1 text-sm font-bold text-stone-900">{customerName}</p>
+            {customerPhone && <p className="text-[11px] text-stone-700">{customerPhone}</p>}
+            {order?.customerEmail && (
+              <p className="text-[11px] text-stone-600">{order.customerEmail}</p>
+            )}
+            <p className="mt-1 text-[11px] text-stone-600">{address}</p>
+          </div>
+
+          <div className="sm:text-right">
+            <p className="text-[10px] font-bold uppercase tracking-wider text-[#6E565F]">
+              Payment &amp; Fulfillment
+            </p>
+            <p className="mt-1 text-sm font-bold text-stone-900">
+              {order ? `${order.channel} Order` : "Boutique POS Counter"}
+            </p>
+            <p className="text-[11px] text-stone-700">
+              Mode: <span className="font-semibold">{paymentMethod}</span>
+              {order?.paymentStatus ? ` (${order.paymentStatus.toUpperCase()})` : " (PAID)"}
+            </p>
+            {order?.shiprocket?.awb && (
+              <p className="text-[11px] text-stone-600">
+                AWB: {order.shiprocket.awb} ({order.shiprocket.courier || "Courier"})
+              </p>
+            )}
+          </div>
+        </div>
+
+        {/* Line Items Table */}
+        <div className="overflow-x-auto">
+          <table className="w-full border-collapse text-left">
+            <thead>
+              <tr className="bg-[#8B2020] text-[10.5px] font-bold uppercase tracking-wider text-white">
+                <th className="px-2.5 py-2.5 text-center">#</th>
+                <th className="px-3 py-2.5">Item &amp; Description</th>
+                <th className="px-2.5 py-2.5 text-center">HSN</th>
+                <th className="px-2.5 py-2.5 text-center">Qty</th>
+                <th className="px-2.5 py-2.5 text-right">Taxable</th>
+                <th className="px-2.5 py-2.5 text-right">CGST</th>
+                <th className="px-2.5 py-2.5 text-right">SGST</th>
+                <th className="px-3 py-2.5 text-right">Total</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-stone-200">
+              {gstSummary.rows.map(({ item, lineTotal, breakdown }, idx) => {
+                const variant = [item.size, item.color].filter(Boolean).join(" / ");
+                return (
+                  <tr key={`${item.sku}-${idx}`}>
+                    <td className="px-2.5 py-2.5 text-center font-semibold text-stone-500">
+                      {idx + 1}
+                    </td>
+                    <td className="px-3 py-2.5">
+                      <p className="font-bold text-stone-900">{item.name}</p>
+                      <p className="text-[10.5px] text-stone-500">
+                        SKU: {item.sku}
+                        {variant ? ` · ${variant}` : ""}
+                      </p>
+                    </td>
+                    <td className="px-2.5 py-2.5 text-center font-mono text-[11px]">
+                      {item.hsnCode || "6204"}
+                    </td>
+                    <td className="px-2.5 py-2.5 text-center font-bold tabular-nums">
+                      {item.quantity}
+                    </td>
+                    <td className="px-2.5 py-2.5 text-right tabular-nums">
+                      {formatINR(breakdown.taxableAmount)}
+                    </td>
+                    <td className="px-2.5 py-2.5 text-right tabular-nums text-stone-600">
+                      {formatINR(breakdown.cgst)}
+                      <span className="block text-[9px]">({breakdown.gstRate / 2}%)</span>
+                    </td>
+                    <td className="px-2.5 py-2.5 text-right tabular-nums text-stone-600">
+                      {formatINR(breakdown.sgst)}
+                      <span className="block text-[9px]">({breakdown.gstRate / 2}%)</span>
+                    </td>
+                    <td className="px-3 py-2.5 text-right font-bold tabular-nums text-stone-900">
+                      {formatINR(lineTotal)}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+
+        {/* Footer Terms & Summary */}
+        <div className="mt-6 flex flex-col sm:flex-row justify-between gap-6">
+          <div className="max-w-sm space-y-1 text-[11px] text-stone-600">
+            <p className="font-bold text-stone-900">Terms &amp; Boutique Declaration</p>
+            <p>• Prices are inclusive of applicable GST under Indian Tax Regulations.</p>
+            <p>• Exchanges accepted within 7 days with original tags &amp; invoice.</p>
+            <p>• Handloom silk, organza &amp; zardozi garments require dry-clean care only.</p>
+          </div>
+
+          <div className="min-w-[260px] space-y-1.5 rounded-xl border border-[#EAE4DC] bg-[#FAF8F5] p-4">
+            <div className="flex justify-between">
+              <span className="text-stone-600">Items Subtotal</span>
+              <span className="font-semibold tabular-nums">{formatINR(subtotal)}</span>
+            </div>
+            <div className="flex justify-between text-[11px] text-stone-500">
+              <span>Taxable Value</span>
+              <span className="tabular-nums">{formatINR(gstSummary.taxable)}</span>
+            </div>
+            <div className="flex justify-between text-[11px] text-stone-500">
+              <span>Total GST (CGST + SGST)</span>
+              <span className="tabular-nums">{formatINR(gstSummary.gst)}</span>
+            </div>
+            {discountAmount > 0 && (
+              <div className="flex justify-between font-semibold text-emerald-700">
+                <span>Discount</span>
+                <span className="tabular-nums">-{formatINR(discountAmount)}</span>
+              </div>
+            )}
+            {shippingFee > 0 && (
+              <div className="flex justify-between">
+                <span className="text-stone-600">Shipping</span>
+                <span className="tabular-nums">{formatINR(shippingFee)}</span>
+              </div>
+            )}
+            {codFee > 0 && (
+              <div className="flex justify-between">
+                <span className="text-stone-600">COD Handling</span>
+                <span className="tabular-nums">{formatINR(codFee)}</span>
+              </div>
+            )}
+            {creditApplied > 0 && (
+              <div className="flex justify-between font-semibold text-[#8B2020]">
+                <span>Store Credit ({posSale?.creditVoucherCode || "Voucher"})</span>
+                <span className="tabular-nums">-{formatINR(creditApplied)}</span>
+              </div>
+            )}
+            <div className="mt-2 flex justify-between border-t-2 border-[#8B2020] pt-2 text-sm font-black text-stone-900">
+              <span>Grand Total</span>
+              <span className="tabular-nums">{formatINR(total)}</span>
+            </div>
+            {posSale && (
+              <div className="flex justify-between text-[11px] text-stone-600">
+                <span>Paid at Counter</span>
+                <span className="font-bold tabular-nums">{formatINR(posSale.moneyCollected)}</span>
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    </Modal>
+  );
+}

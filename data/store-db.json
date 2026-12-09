@@ -1,0 +1,2179 @@
+{
+  "products": [
+    {
+      "id": "p1",
+      "sku": "TC-SUIT-101",
+      "barcode": "8904100101011",
+      "name": "Pastel Rose Chanderi Suit Set",
+      "slug": "pastel-rose-chanderi-suit-set",
+      "brand": "Teena Collection",
+      "categoryId": "designer-suits",
+      "category": "Designer Suits",
+      "collectionTag": "Festive Edit",
+      "price": 3499,
+      "mrp": 4499,
+      "costPrice": 1850,
+      "gstRate": 12,
+      "hsnCode": "6204",
+      "deliveryFee": 0,
+      "stock": 14,
+      "lowStockAt": 5,
+      "salesChannel": "ONLINE_AND_OFFLINE",
+      "isActive": true,
+      "isFeatured": true,
+      "image": "data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20640%20760%22%20width%3D%22640%22%20height%3D%22760%22%3E%0A%20%20%3Cdefs%3E%0A%20%20%20%20%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%23F7E8E4%22%2F%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23F2D7D0%22%2F%3E%0A%20%20%20%20%3C%2FlinearGradient%3E%0A%20%20%20%20%3Cpattern%20id%3D%22weave%22%20width%3D%2224%22%20height%3D%2224%22%20patternUnits%3D%22userSpaceOnUse%22%3E%0A%20%20%20%20%20%20%3Ccircle%20cx%3D%2212%22%20cy%3D%2212%22%20r%3D%221.2%22%20fill%3D%22%238B2020%22%20fill-opacity%3D%220.16%22%2F%3E%0A%20%20%20%20%3C%2Fpattern%3E%0A%20%20%3C%2Fdefs%3E%0A%20%20%3Crect%20width%3D%22640%22%20height%3D%22760%22%20fill%3D%22url(%23g)%22%2F%3E%0A%20%20%3Crect%20width%3D%22640%22%20height%3D%22760%22%20fill%3D%22url(%23weave)%22%2F%3E%0A%20%20%3Crect%20x%3D%2228%22%20y%3D%2228%22%20width%3D%22584%22%20height%3D%22704%22%20rx%3D%2228%22%20fill%3D%22none%22%20stroke%3D%22%238B2020%22%20stroke-opacity%3D%220.28%22%20stroke-width%3D%222%22%2F%3E%0A%20%20%3Ccircle%20cx%3D%22320%22%20cy%3D%22300%22%20r%3D%22128%22%20fill%3D%22%23ffffff%22%20fill-opacity%3D%220.55%22%20stroke%3D%22%238B2020%22%20stroke-opacity%3D%220.3%22%20stroke-width%3D%221.5%22%2F%3E%0A%20%20%3Cpath%20d%3D%22M260%20330%20Q320%20220%20380%20330%20Q320%20390%20260%20330%20Z%22%20fill%3D%22%238B2020%22%20fill-opacity%3D%220.18%22%20stroke%3D%22%238B2020%22%20stroke-width%3D%222%22%2F%3E%0A%20%20%3Ctext%20x%3D%22320%22%20y%3D%22308%22%20text-anchor%3D%22middle%22%20font-family%3D%22Georgia%2C%20serif%22%20font-size%3D%2238%22%20font-weight%3D%22700%22%20fill%3D%22%238B2020%22%3ETC%3C%2Ftext%3E%0A%20%20%3Ctext%20x%3D%22320%22%20y%3D%22510%22%20text-anchor%3D%22middle%22%20font-family%3D%22Georgia%2C%20serif%22%20font-size%3D%2228%22%20font-weight%3D%22600%22%20fill%3D%22%232C1E24%22%3EChanderi%20Suit%20Set%3C%2Ftext%3E%0A%20%20%3Ctext%20x%3D%22320%22%20y%3D%22552%22%20text-anchor%3D%22middle%22%20font-family%3D%22Arial%2C%20sans-serif%22%20font-size%3D%2216%22%20letter-spacing%3D%222%22%20fill%3D%22%235C4750%22%3EPASTEL%20ROSE%20%C2%B7%20HAND%20EMBROIDERED%3C%2Ftext%3E%0A%20%20%3Ctext%20x%3D%22320%22%20y%3D%22675%22%20text-anchor%3D%22middle%22%20font-family%3D%22Arial%2C%20sans-serif%22%20font-size%3D%2213%22%20letter-spacing%3D%223%22%20fill%3D%22%238B2020%22%3ETEENA%20COLLECTION%3C%2Ftext%3E%0A%3C%2Fsvg%3E",
+      "gallery": [
+        {
+          "url": "data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20640%20760%22%20width%3D%22640%22%20height%3D%22760%22%3E%0A%20%20%3Cdefs%3E%0A%20%20%20%20%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%23F7E8E4%22%2F%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23F2D7D0%22%2F%3E%0A%20%20%20%20%3C%2FlinearGradient%3E%0A%20%20%20%20%3Cpattern%20id%3D%22weave%22%20width%3D%2224%22%20height%3D%2224%22%20patternUnits%3D%22userSpaceOnUse%22%3E%0A%20%20%20%20%20%20%3Ccircle%20cx%3D%2212%22%20cy%3D%2212%22%20r%3D%221.2%22%20fill%3D%22%238B2020%22%20fill-opacity%3D%220.16%22%2F%3E%0A%20%20%20%20%3C%2Fpattern%3E%0A%20%20%3C%2Fdefs%3E%0A%20%20%3Crect%20width%3D%22640%22%20height%3D%22760%22%20fill%3D%22url(%23g)%22%2F%3E%0A%20%20%3Crect%20width%3D%22640%22%20height%3D%22760%22%20fill%3D%22url(%23weave)%22%2F%3E%0A%20%20%3Crect%20x%3D%2228%22%20y%3D%2228%22%20width%3D%22584%22%20height%3D%22704%22%20rx%3D%2228%22%20fill%3D%22none%22%20stroke%3D%22%238B2020%22%20stroke-opacity%3D%220.28%22%20stroke-width%3D%222%22%2F%3E%0A%20%20%3Ccircle%20cx%3D%22320%22%20cy%3D%22300%22%20r%3D%22128%22%20fill%3D%22%23ffffff%22%20fill-opacity%3D%220.55%22%20stroke%3D%22%238B2020%22%20stroke-opacity%3D%220.3%22%20stroke-width%3D%221.5%22%2F%3E%0A%20%20%3Cpath%20d%3D%22M260%20330%20Q320%20220%20380%20330%20Q320%20390%20260%20330%20Z%22%20fill%3D%22%238B2020%22%20fill-opacity%3D%220.18%22%20stroke%3D%22%238B2020%22%20stroke-width%3D%222%22%2F%3E%0A%20%20%3Ctext%20x%3D%22320%22%20y%3D%22308%22%20text-anchor%3D%22middle%22%20font-family%3D%22Georgia%2C%20serif%22%20font-size%3D%2238%22%20font-weight%3D%22700%22%20fill%3D%22%238B2020%22%3ETC%3C%2Ftext%3E%0A%20%20%3Ctext%20x%3D%22320%22%20y%3D%22510%22%20text-anchor%3D%22middle%22%20font-family%3D%22Georgia%2C%20serif%22%20font-size%3D%2228%22%20font-weight%3D%22600%22%20fill%3D%22%232C1E24%22%3EChanderi%20Suit%20Set%3C%2Ftext%3E%0A%20%20%3Ctext%20x%3D%22320%22%20y%3D%22552%22%20text-anchor%3D%22middle%22%20font-family%3D%22Arial%2C%20sans-serif%22%20font-size%3D%2216%22%20letter-spacing%3D%222%22%20fill%3D%22%235C4750%22%3EPASTEL%20ROSE%20%C2%B7%20HAND%20EMBROIDERED%3C%2Ftext%3E%0A%20%20%3Ctext%20x%3D%22320%22%20y%3D%22675%22%20text-anchor%3D%22middle%22%20font-family%3D%22Arial%2C%20sans-serif%22%20font-size%3D%2213%22%20letter-spacing%3D%223%22%20fill%3D%22%238B2020%22%3ETEENA%20COLLECTION%3C%2Ftext%3E%0A%3C%2Fsvg%3E",
+          "color": "Pastel Rose",
+          "alt": "Pastel Rose Chanderi Suit Set"
+        }
+      ],
+      "description": "Three-piece pastel rose Chanderi silk-blend suit set featuring delicate resham & gotta patti neckline embroidery with a scalloped organza dupatta.",
+      "highlights": [
+        "Pure Chanderi Silk-Cotton",
+        "Soft Mulmul Lining",
+        "Scalloped Organza Dupatta",
+        "Dry Clean Recommended"
+      ],
+      "variants": [
+        {
+          "id": "v-p1-m",
+          "size": "M",
+          "color": "Pastel Rose",
+          "colorHex": "#E8B4B8",
+          "sku": "TC-SUIT-101-M",
+          "barcode": "8904100101012",
+          "stock": 5
+        },
+        {
+          "id": "v-p1-l",
+          "size": "L",
+          "color": "Pastel Rose",
+          "colorHex": "#E8B4B8",
+          "sku": "TC-SUIT-101-L",
+          "barcode": "8904100101013",
+          "stock": 5
+        },
+        {
+          "id": "v-p1-xl",
+          "size": "XL",
+          "color": "Pastel Rose",
+          "colorHex": "#E8B4B8",
+          "sku": "TC-SUIT-101-XL",
+          "barcode": "8904100101014",
+          "stock": 4
+        }
+      ],
+      "sectionIds": [
+        "sec-new-arrivals",
+        "sec-designer-suits",
+        "sec-bestsellers"
+      ],
+      "relatedProductIds": [
+        "p6",
+        "p7"
+      ],
+      "createdAt": "2026-11-18T16:07:04.982Z",
+      "updatedAt": "2026-12-02T16:07:04.982Z"
+    },
+    {
+      "id": "p2",
+      "sku": "TC-SAR-204",
+      "barcode": "8904100204018",
+      "name": "Mint Organza Handloom Saree",
+      "slug": "mint-organza-handloom-saree",
+      "brand": "Teena Collection",
+      "categoryId": "handloom-sarees",
+      "category": "Handloom Sarees",
+      "collectionTag": "Signature Weave",
+      "price": 4899,
+      "mrp": 5999,
+      "costPrice": 2700,
+      "gstRate": 5,
+      "hsnCode": "5007",
+      "deliveryFee": 0,
+      "stock": 7,
+      "lowStockAt": 4,
+      "salesChannel": "ONLINE_AND_OFFLINE",
+      "isActive": true,
+      "isFeatured": true,
+      "image": "data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20640%20760%22%20width%3D%22640%22%20height%3D%22760%22%3E%0A%20%20%3Cdefs%3E%0A%20%20%20%20%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%23E6EFEA%22%2F%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23D3E4DA%22%2F%3E%0A%20%20%20%20%3C%2FlinearGradient%3E%0A%20%20%20%20%3Cpattern%20id%3D%22weave%22%20width%3D%2224%22%20height%3D%2224%22%20patternUnits%3D%22userSpaceOnUse%22%3E%0A%20%20%20%20%20%20%3Ccircle%20cx%3D%2212%22%20cy%3D%2212%22%20r%3D%221.2%22%20fill%3D%22%232E5A44%22%20fill-opacity%3D%220.16%22%2F%3E%0A%20%20%20%20%3C%2Fpattern%3E%0A%20%20%3C%2Fdefs%3E%0A%20%20%3Crect%20width%3D%22640%22%20height%3D%22760%22%20fill%3D%22url(%23g)%22%2F%3E%0A%20%20%3Crect%20width%3D%22640%22%20height%3D%22760%22%20fill%3D%22url(%23weave)%22%2F%3E%0A%20%20%3Crect%20x%3D%2228%22%20y%3D%2228%22%20width%3D%22584%22%20height%3D%22704%22%20rx%3D%2228%22%20fill%3D%22none%22%20stroke%3D%22%232E5A44%22%20stroke-opacity%3D%220.28%22%20stroke-width%3D%222%22%2F%3E%0A%20%20%3Ccircle%20cx%3D%22320%22%20cy%3D%22300%22%20r%3D%22128%22%20fill%3D%22%23ffffff%22%20fill-opacity%3D%220.55%22%20stroke%3D%22%232E5A44%22%20stroke-opacity%3D%220.3%22%20stroke-width%3D%221.5%22%2F%3E%0A%20%20%3Cpath%20d%3D%22M260%20330%20Q320%20220%20380%20330%20Q320%20390%20260%20330%20Z%22%20fill%3D%22%232E5A44%22%20fill-opacity%3D%220.18%22%20stroke%3D%22%232E5A44%22%20stroke-width%3D%222%22%2F%3E%0A%20%20%3Ctext%20x%3D%22320%22%20y%3D%22308%22%20text-anchor%3D%22middle%22%20font-family%3D%22Georgia%2C%20serif%22%20font-size%3D%2238%22%20font-weight%3D%22700%22%20fill%3D%22%232E5A44%22%3ETC%3C%2Ftext%3E%0A%20%20%3Ctext%20x%3D%22320%22%20y%3D%22510%22%20text-anchor%3D%22middle%22%20font-family%3D%22Georgia%2C%20serif%22%20font-size%3D%2228%22%20font-weight%3D%22600%22%20fill%3D%22%232C1E24%22%3EMint%20Organza%20Saree%3C%2Ftext%3E%0A%20%20%3Ctext%20x%3D%22320%22%20y%3D%22552%22%20text-anchor%3D%22middle%22%20font-family%3D%22Arial%2C%20sans-serif%22%20font-size%3D%2216%22%20letter-spacing%3D%222%22%20fill%3D%22%235C4750%22%3EPURE%20HANDLOOM%20%C2%B7%20ZARI%20BORDER%3C%2Ftext%3E%0A%20%20%3Ctext%20x%3D%22320%22%20y%3D%22675%22%20text-anchor%3D%22middle%22%20font-family%3D%22Arial%2C%20sans-serif%22%20font-size%3D%2213%22%20letter-spacing%3D%223%22%20fill%3D%22%232E5A44%22%3ETEENA%20COLLECTION%3C%2Ftext%3E%0A%3C%2Fsvg%3E",
+      "gallery": [
+        {
+          "url": "data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20640%20760%22%20width%3D%22640%22%20height%3D%22760%22%3E%0A%20%20%3Cdefs%3E%0A%20%20%20%20%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%23E6EFEA%22%2F%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23D3E4DA%22%2F%3E%0A%20%20%20%20%3C%2FlinearGradient%3E%0A%20%20%20%20%3Cpattern%20id%3D%22weave%22%20width%3D%2224%22%20height%3D%2224%22%20patternUnits%3D%22userSpaceOnUse%22%3E%0A%20%20%20%20%20%20%3Ccircle%20cx%3D%2212%22%20cy%3D%2212%22%20r%3D%221.2%22%20fill%3D%22%232E5A44%22%20fill-opacity%3D%220.16%22%2F%3E%0A%20%20%20%20%3C%2Fpattern%3E%0A%20%20%3C%2Fdefs%3E%0A%20%20%3Crect%20width%3D%22640%22%20height%3D%22760%22%20fill%3D%22url(%23g)%22%2F%3E%0A%20%20%3Crect%20width%3D%22640%22%20height%3D%22760%22%20fill%3D%22url(%23weave)%22%2F%3E%0A%20%20%3Crect%20x%3D%2228%22%20y%3D%2228%22%20width%3D%22584%22%20height%3D%22704%22%20rx%3D%2228%22%20fill%3D%22none%22%20stroke%3D%22%232E5A44%22%20stroke-opacity%3D%220.28%22%20stroke-width%3D%222%22%2F%3E%0A%20%20%3Ccircle%20cx%3D%22320%22%20cy%3D%22300%22%20r%3D%22128%22%20fill%3D%22%23ffffff%22%20fill-opacity%3D%220.55%22%20stroke%3D%22%232E5A44%22%20stroke-opacity%3D%220.3%22%20stroke-width%3D%221.5%22%2F%3E%0A%20%20%3Cpath%20d%3D%22M260%20330%20Q320%20220%20380%20330%20Q320%20390%20260%20330%20Z%22%20fill%3D%22%232E5A44%22%20fill-opacity%3D%220.18%22%20stroke%3D%22%232E5A44%22%20stroke-width%3D%222%22%2F%3E%0A%20%20%3Ctext%20x%3D%22320%22%20y%3D%22308%22%20text-anchor%3D%22middle%22%20font-family%3D%22Georgia%2C%20serif%22%20font-size%3D%2238%22%20font-weight%3D%22700%22%20fill%3D%22%232E5A44%22%3ETC%3C%2Ftext%3E%0A%20%20%3Ctext%20x%3D%22320%22%20y%3D%22510%22%20text-anchor%3D%22middle%22%20font-family%3D%22Georgia%2C%20serif%22%20font-size%3D%2228%22%20font-weight%3D%22600%22%20fill%3D%22%232C1E24%22%3EMint%20Organza%20Saree%3C%2Ftext%3E%0A%20%20%3Ctext%20x%3D%22320%22%20y%3D%22552%22%20text-anchor%3D%22middle%22%20font-family%3D%22Arial%2C%20sans-serif%22%20font-size%3D%2216%22%20letter-spacing%3D%222%22%20fill%3D%22%235C4750%22%3EPURE%20HANDLOOM%20%C2%B7%20ZARI%20BORDER%3C%2Ftext%3E%0A%20%20%3Ctext%20x%3D%22320%22%20y%3D%22675%22%20text-anchor%3D%22middle%22%20font-family%3D%22Arial%2C%20sans-serif%22%20font-size%3D%2213%22%20letter-spacing%3D%223%22%20fill%3D%22%232E5A44%22%3ETEENA%20COLLECTION%3C%2Ftext%3E%0A%3C%2Fsvg%3E",
+          "color": "Mint Green",
+          "alt": "Mint Organza Handloom Saree"
+        }
+      ],
+      "description": "Featherlight mint organza saree handwoven with delicate floral zari motifs and an unstitched silk brocade blouse piece.",
+      "highlights": [
+        "5.5m Saree + 0.9m Blouse",
+        "Handwoven Zari Pallu",
+        "Ultra-lightweight Drape",
+        "Artisan Certified"
+      ],
+      "variants": [
+        {
+          "id": "v-p2-fs",
+          "size": "Free Size",
+          "color": "Mint Green",
+          "colorHex": "#A8D5BA",
+          "sku": "TC-SAR-204-FS",
+          "barcode": "8904100204019",
+          "stock": 7
+        }
+      ],
+      "sectionIds": [
+        "sec-new-arrivals",
+        "sec-handloom-sarees",
+        "sec-bestsellers"
+      ],
+      "relatedProductIds": [
+        "p5",
+        "p7"
+      ],
+      "createdAt": "2026-11-19T16:07:04.982Z",
+      "updatedAt": "2026-12-01T16:07:04.982Z"
+    },
+    {
+      "id": "p3",
+      "sku": "TC-BRD-309",
+      "barcode": "8904100309015",
+      "name": "Lilac Zardozi Festive Lehenga Suit",
+      "slug": "lilac-zardozi-festive-lehenga-suit",
+      "brand": "Teena Collection",
+      "categoryId": "festive-bridal",
+      "category": "Festive & Bridal",
+      "collectionTag": "Bridal Couture",
+      "price": 8999,
+      "mrp": 11499,
+      "costPrice": 5100,
+      "gstRate": 12,
+      "hsnCode": "6204",
+      "deliveryFee": 0,
+      "stock": 3,
+      "lowStockAt": 5,
+      "salesChannel": "ONLINE_AND_OFFLINE",
+      "isActive": true,
+      "isFeatured": true,
+      "image": "data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20640%20760%22%20width%3D%22640%22%20height%3D%22760%22%3E%0A%20%20%3Cdefs%3E%0A%20%20%20%20%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%23F3EAF4%22%2F%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23E5D4E8%22%2F%3E%0A%20%20%20%20%3C%2FlinearGradient%3E%0A%20%20%20%20%3Cpattern%20id%3D%22weave%22%20width%3D%2224%22%20height%3D%2224%22%20patternUnits%3D%22userSpaceOnUse%22%3E%0A%20%20%20%20%20%20%3Ccircle%20cx%3D%2212%22%20cy%3D%2212%22%20r%3D%221.2%22%20fill%3D%22%236B3B73%22%20fill-opacity%3D%220.16%22%2F%3E%0A%20%20%20%20%3C%2Fpattern%3E%0A%20%20%3C%2Fdefs%3E%0A%20%20%3Crect%20width%3D%22640%22%20height%3D%22760%22%20fill%3D%22url(%23g)%22%2F%3E%0A%20%20%3Crect%20width%3D%22640%22%20height%3D%22760%22%20fill%3D%22url(%23weave)%22%2F%3E%0A%20%20%3Crect%20x%3D%2228%22%20y%3D%2228%22%20width%3D%22584%22%20height%3D%22704%22%20rx%3D%2228%22%20fill%3D%22none%22%20stroke%3D%22%236B3B73%22%20stroke-opacity%3D%220.28%22%20stroke-width%3D%222%22%2F%3E%0A%20%20%3Ccircle%20cx%3D%22320%22%20cy%3D%22300%22%20r%3D%22128%22%20fill%3D%22%23ffffff%22%20fill-opacity%3D%220.55%22%20stroke%3D%22%236B3B73%22%20stroke-opacity%3D%220.3%22%20stroke-width%3D%221.5%22%2F%3E%0A%20%20%3Cpath%20d%3D%22M260%20330%20Q320%20220%20380%20330%20Q320%20390%20260%20330%20Z%22%20fill%3D%22%236B3B73%22%20fill-opacity%3D%220.18%22%20stroke%3D%22%236B3B73%22%20stroke-width%3D%222%22%2F%3E%0A%20%20%3Ctext%20x%3D%22320%22%20y%3D%22308%22%20text-anchor%3D%22middle%22%20font-family%3D%22Georgia%2C%20serif%22%20font-size%3D%2238%22%20font-weight%3D%22700%22%20fill%3D%22%236B3B73%22%3ETC%3C%2Ftext%3E%0A%20%20%3Ctext%20x%3D%22320%22%20y%3D%22510%22%20text-anchor%3D%22middle%22%20font-family%3D%22Georgia%2C%20serif%22%20font-size%3D%2228%22%20font-weight%3D%22600%22%20fill%3D%22%232C1E24%22%3ELilac%20Zardozi%20Lehenga%3C%2Ftext%3E%0A%20%20%3Ctext%20x%3D%22320%22%20y%3D%22552%22%20text-anchor%3D%22middle%22%20font-family%3D%22Arial%2C%20sans-serif%22%20font-size%3D%2216%22%20letter-spacing%3D%222%22%20fill%3D%22%235C4750%22%3EFESTIVE%20%26amp%3B%20BRIDAL%20COUTURE%3C%2Ftext%3E%0A%20%20%3Ctext%20x%3D%22320%22%20y%3D%22675%22%20text-anchor%3D%22middle%22%20font-family%3D%22Arial%2C%20sans-serif%22%20font-size%3D%2213%22%20letter-spacing%3D%223%22%20fill%3D%22%236B3B73%22%3ETEENA%20COLLECTION%3C%2Ftext%3E%0A%3C%2Fsvg%3E",
+      "gallery": [
+        {
+          "url": "data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20640%20760%22%20width%3D%22640%22%20height%3D%22760%22%3E%0A%20%20%3Cdefs%3E%0A%20%20%20%20%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%23F3EAF4%22%2F%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23E5D4E8%22%2F%3E%0A%20%20%20%20%3C%2FlinearGradient%3E%0A%20%20%20%20%3Cpattern%20id%3D%22weave%22%20width%3D%2224%22%20height%3D%2224%22%20patternUnits%3D%22userSpaceOnUse%22%3E%0A%20%20%20%20%20%20%3Ccircle%20cx%3D%2212%22%20cy%3D%2212%22%20r%3D%221.2%22%20fill%3D%22%236B3B73%22%20fill-opacity%3D%220.16%22%2F%3E%0A%20%20%20%20%3C%2Fpattern%3E%0A%20%20%3C%2Fdefs%3E%0A%20%20%3Crect%20width%3D%22640%22%20height%3D%22760%22%20fill%3D%22url(%23g)%22%2F%3E%0A%20%20%3Crect%20width%3D%22640%22%20height%3D%22760%22%20fill%3D%22url(%23weave)%22%2F%3E%0A%20%20%3Crect%20x%3D%2228%22%20y%3D%2228%22%20width%3D%22584%22%20height%3D%22704%22%20rx%3D%2228%22%20fill%3D%22none%22%20stroke%3D%22%236B3B73%22%20stroke-opacity%3D%220.28%22%20stroke-width%3D%222%22%2F%3E%0A%20%20%3Ccircle%20cx%3D%22320%22%20cy%3D%22300%22%20r%3D%22128%22%20fill%3D%22%23ffffff%22%20fill-opacity%3D%220.55%22%20stroke%3D%22%236B3B73%22%20stroke-opacity%3D%220.3%22%20stroke-width%3D%221.5%22%2F%3E%0A%20%20%3Cpath%20d%3D%22M260%20330%20Q320%20220%20380%20330%20Q320%20390%20260%20330%20Z%22%20fill%3D%22%236B3B73%22%20fill-opacity%3D%220.18%22%20stroke%3D%22%236B3B73%22%20stroke-width%3D%222%22%2F%3E%0A%20%20%3Ctext%20x%3D%22320%22%20y%3D%22308%22%20text-anchor%3D%22middle%22%20font-family%3D%22Georgia%2C%20serif%22%20font-size%3D%2238%22%20font-weight%3D%22700%22%20fill%3D%22%236B3B73%22%3ETC%3C%2Ftext%3E%0A%20%20%3Ctext%20x%3D%22320%22%20y%3D%22510%22%20text-anchor%3D%22middle%22%20font-family%3D%22Georgia%2C%20serif%22%20font-size%3D%2228%22%20font-weight%3D%22600%22%20fill%3D%22%232C1E24%22%3ELilac%20Zardozi%20Lehenga%3C%2Ftext%3E%0A%20%20%3Ctext%20x%3D%22320%22%20y%3D%22552%22%20text-anchor%3D%22middle%22%20font-family%3D%22Arial%2C%20sans-serif%22%20font-size%3D%2216%22%20letter-spacing%3D%222%22%20fill%3D%22%235C4750%22%3EFESTIVE%20%26amp%3B%20BRIDAL%20COUTURE%3C%2Ftext%3E%0A%20%20%3Ctext%20x%3D%22320%22%20y%3D%22675%22%20text-anchor%3D%22middle%22%20font-family%3D%22Arial%2C%20sans-serif%22%20font-size%3D%2213%22%20letter-spacing%3D%223%22%20fill%3D%22%236B3B73%22%3ETEENA%20COLLECTION%3C%2Ftext%3E%0A%3C%2Fsvg%3E",
+          "color": "Lilac",
+          "alt": "Lilac Zardozi Festive Lehenga Suit"
+        }
+      ],
+      "description": "Statement lilac raw-silk lehenga suit hand-embellished with antique zardozi, sequins, and pearl work for sangeet and wedding nights.",
+      "highlights": [
+        "Hand-done Zardozi Work",
+        "Cancan Layered Flare",
+        "Pure Silk Dupatta",
+        "Custom Fit Available"
+      ],
+      "variants": [
+        {
+          "id": "v-p3-s",
+          "size": "S",
+          "color": "Lilac",
+          "colorHex": "#C5A3D1",
+          "sku": "TC-BRD-309-S",
+          "barcode": "8904100309016",
+          "stock": 1
+        },
+        {
+          "id": "v-p3-m",
+          "size": "M",
+          "color": "Lilac",
+          "colorHex": "#C5A3D1",
+          "sku": "TC-BRD-309-M",
+          "barcode": "8904100309017",
+          "stock": 1
+        },
+        {
+          "id": "v-p3-l",
+          "size": "L",
+          "color": "Lilac",
+          "colorHex": "#C5A3D1",
+          "sku": "TC-BRD-309-L",
+          "barcode": "8904100309018",
+          "stock": 1
+        }
+      ],
+      "sectionIds": [
+        "sec-new-arrivals",
+        "sec-festive-bridal"
+      ],
+      "relatedProductIds": [
+        "p8",
+        "p1"
+      ],
+      "createdAt": "2026-11-21T16:07:04.982Z",
+      "updatedAt": "2026-12-02T16:07:04.982Z"
+    },
+    {
+      "id": "p4",
+      "sku": "TC-ETH-412",
+      "barcode": "8904100412012",
+      "name": "Ivory Mulmul Block-Print Kurti",
+      "slug": "ivory-mulmul-block-print-kurti",
+      "brand": "Teena Collection",
+      "categoryId": "everyday-ethnic",
+      "category": "Everyday Ethnic",
+      "collectionTag": "Summer Cotton",
+      "price": 1499,
+      "mrp": 1999,
+      "costPrice": 720,
+      "gstRate": 12,
+      "hsnCode": "6204",
+      "deliveryFee": 65,
+      "stock": 28,
+      "lowStockAt": 6,
+      "salesChannel": "ONLINE_AND_OFFLINE",
+      "isActive": true,
+      "isFeatured": false,
+      "image": "data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20640%20760%22%20width%3D%22640%22%20height%3D%22760%22%3E%0A%20%20%3Cdefs%3E%0A%20%20%20%20%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%23FBF5E8%22%2F%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23F3E6CA%22%2F%3E%0A%20%20%20%20%3C%2FlinearGradient%3E%0A%20%20%20%20%3Cpattern%20id%3D%22weave%22%20width%3D%2224%22%20height%3D%2224%22%20patternUnits%3D%22userSpaceOnUse%22%3E%0A%20%20%20%20%20%20%3Ccircle%20cx%3D%2212%22%20cy%3D%2212%22%20r%3D%221.2%22%20fill%3D%22%23855E1A%22%20fill-opacity%3D%220.16%22%2F%3E%0A%20%20%20%20%3C%2Fpattern%3E%0A%20%20%3C%2Fdefs%3E%0A%20%20%3Crect%20width%3D%22640%22%20height%3D%22760%22%20fill%3D%22url(%23g)%22%2F%3E%0A%20%20%3Crect%20width%3D%22640%22%20height%3D%22760%22%20fill%3D%22url(%23weave)%22%2F%3E%0A%20%20%3Crect%20x%3D%2228%22%20y%3D%2228%22%20width%3D%22584%22%20height%3D%22704%22%20rx%3D%2228%22%20fill%3D%22none%22%20stroke%3D%22%23855E1A%22%20stroke-opacity%3D%220.28%22%20stroke-width%3D%222%22%2F%3E%0A%20%20%3Ccircle%20cx%3D%22320%22%20cy%3D%22300%22%20r%3D%22128%22%20fill%3D%22%23ffffff%22%20fill-opacity%3D%220.55%22%20stroke%3D%22%23855E1A%22%20stroke-opacity%3D%220.3%22%20stroke-width%3D%221.5%22%2F%3E%0A%20%20%3Cpath%20d%3D%22M260%20330%20Q320%20220%20380%20330%20Q320%20390%20260%20330%20Z%22%20fill%3D%22%23855E1A%22%20fill-opacity%3D%220.18%22%20stroke%3D%22%23855E1A%22%20stroke-width%3D%222%22%2F%3E%0A%20%20%3Ctext%20x%3D%22320%22%20y%3D%22308%22%20text-anchor%3D%22middle%22%20font-family%3D%22Georgia%2C%20serif%22%20font-size%3D%2238%22%20font-weight%3D%22700%22%20fill%3D%22%23855E1A%22%3ETC%3C%2Ftext%3E%0A%20%20%3Ctext%20x%3D%22320%22%20y%3D%22510%22%20text-anchor%3D%22middle%22%20font-family%3D%22Georgia%2C%20serif%22%20font-size%3D%2228%22%20font-weight%3D%22600%22%20fill%3D%22%232C1E24%22%3EMulmul%20Block-Print%3C%2Ftext%3E%0A%20%20%3Ctext%20x%3D%22320%22%20y%3D%22552%22%20text-anchor%3D%22middle%22%20font-family%3D%22Arial%2C%20sans-serif%22%20font-size%3D%2216%22%20letter-spacing%3D%222%22%20fill%3D%22%235C4750%22%3EIVORY%20COTTON%20%C2%B7%20DAILY%20ETHNIC%3C%2Ftext%3E%0A%20%20%3Ctext%20x%3D%22320%22%20y%3D%22675%22%20text-anchor%3D%22middle%22%20font-family%3D%22Arial%2C%20sans-serif%22%20font-size%3D%2213%22%20letter-spacing%3D%223%22%20fill%3D%22%23855E1A%22%3ETEENA%20COLLECTION%3C%2Ftext%3E%0A%3C%2Fsvg%3E",
+      "gallery": [
+        {
+          "url": "data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20640%20760%22%20width%3D%22640%22%20height%3D%22760%22%3E%0A%20%20%3Cdefs%3E%0A%20%20%20%20%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%23FBF5E8%22%2F%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23F3E6CA%22%2F%3E%0A%20%20%20%20%3C%2FlinearGradient%3E%0A%20%20%20%20%3Cpattern%20id%3D%22weave%22%20width%3D%2224%22%20height%3D%2224%22%20patternUnits%3D%22userSpaceOnUse%22%3E%0A%20%20%20%20%20%20%3Ccircle%20cx%3D%2212%22%20cy%3D%2212%22%20r%3D%221.2%22%20fill%3D%22%23855E1A%22%20fill-opacity%3D%220.16%22%2F%3E%0A%20%20%20%20%3C%2Fpattern%3E%0A%20%20%3C%2Fdefs%3E%0A%20%20%3Crect%20width%3D%22640%22%20height%3D%22760%22%20fill%3D%22url(%23g)%22%2F%3E%0A%20%20%3Crect%20width%3D%22640%22%20height%3D%22760%22%20fill%3D%22url(%23weave)%22%2F%3E%0A%20%20%3Crect%20x%3D%2228%22%20y%3D%2228%22%20width%3D%22584%22%20height%3D%22704%22%20rx%3D%2228%22%20fill%3D%22none%22%20stroke%3D%22%23855E1A%22%20stroke-opacity%3D%220.28%22%20stroke-width%3D%222%22%2F%3E%0A%20%20%3Ccircle%20cx%3D%22320%22%20cy%3D%22300%22%20r%3D%22128%22%20fill%3D%22%23ffffff%22%20fill-opacity%3D%220.55%22%20stroke%3D%22%23855E1A%22%20stroke-opacity%3D%220.3%22%20stroke-width%3D%221.5%22%2F%3E%0A%20%20%3Cpath%20d%3D%22M260%20330%20Q320%20220%20380%20330%20Q320%20390%20260%20330%20Z%22%20fill%3D%22%23855E1A%22%20fill-opacity%3D%220.18%22%20stroke%3D%22%23855E1A%22%20stroke-width%3D%222%22%2F%3E%0A%20%20%3Ctext%20x%3D%22320%22%20y%3D%22308%22%20text-anchor%3D%22middle%22%20font-family%3D%22Georgia%2C%20serif%22%20font-size%3D%2238%22%20font-weight%3D%22700%22%20fill%3D%22%23855E1A%22%3ETC%3C%2Ftext%3E%0A%20%20%3Ctext%20x%3D%22320%22%20y%3D%22510%22%20text-anchor%3D%22middle%22%20font-family%3D%22Georgia%2C%20serif%22%20font-size%3D%2228%22%20font-weight%3D%22600%22%20fill%3D%22%232C1E24%22%3EMulmul%20Block-Print%3C%2Ftext%3E%0A%20%20%3Ctext%20x%3D%22320%22%20y%3D%22552%22%20text-anchor%3D%22middle%22%20font-family%3D%22Arial%2C%20sans-serif%22%20font-size%3D%2216%22%20letter-spacing%3D%222%22%20fill%3D%22%235C4750%22%3EIVORY%20COTTON%20%C2%B7%20DAILY%20ETHNIC%3C%2Ftext%3E%0A%20%20%3Ctext%20x%3D%22320%22%20y%3D%22675%22%20text-anchor%3D%22middle%22%20font-family%3D%22Arial%2C%20sans-serif%22%20font-size%3D%2213%22%20letter-spacing%3D%223%22%20fill%3D%22%23855E1A%22%3ETEENA%20COLLECTION%3C%2Ftext%3E%0A%3C%2Fsvg%3E",
+          "color": "Ivory",
+          "alt": "Ivory Mulmul Block-Print Kurti"
+        }
+      ],
+      "description": "Breathable Sanganeri hand-block printed ivory mulmul kurti with pintuck yoke and delicate crochet lace trim.",
+      "highlights": [
+        "100% Combed Mulmul",
+        "Jaipur Hand-Block Print",
+        "Skin-friendly Natural Dyes",
+        "Machine Wash Gentle"
+      ],
+      "variants": [
+        {
+          "id": "v-p4-s",
+          "size": "S",
+          "color": "Ivory",
+          "colorHex": "#F5F0E1",
+          "sku": "TC-ETH-412-S",
+          "barcode": "8904100412013",
+          "stock": 6
+        },
+        {
+          "id": "v-p4-m",
+          "size": "M",
+          "color": "Ivory",
+          "colorHex": "#F5F0E1",
+          "sku": "TC-ETH-412-M",
+          "barcode": "8904100412014",
+          "stock": 8
+        },
+        {
+          "id": "v-p4-l",
+          "size": "L",
+          "color": "Ivory",
+          "colorHex": "#F5F0E1",
+          "sku": "TC-ETH-412-L",
+          "barcode": "8904100412015",
+          "stock": 8
+        },
+        {
+          "id": "v-p4-xl",
+          "size": "XL",
+          "color": "Ivory",
+          "colorHex": "#F5F0E1",
+          "sku": "TC-ETH-412-XL",
+          "barcode": "8904100412016",
+          "stock": 6
+        }
+      ],
+      "sectionIds": [
+        "sec-everyday-ethnic",
+        "sec-bestsellers"
+      ],
+      "relatedProductIds": [
+        "p1",
+        "p6"
+      ],
+      "createdAt": "2026-11-15T16:07:04.982Z",
+      "updatedAt": "2026-11-30T16:07:04.982Z"
+    },
+    {
+      "id": "p5",
+      "sku": "TC-SAR-215",
+      "barcode": "8904100215014",
+      "name": "Champagne Banarasi Silk Saree",
+      "slug": "champagne-banarasi-silk-saree",
+      "brand": "Teena Collection",
+      "categoryId": "handloom-sarees",
+      "category": "Handloom Sarees",
+      "collectionTag": "Heirloom",
+      "price": 6499,
+      "mrp": 8299,
+      "costPrice": 3800,
+      "gstRate": 5,
+      "hsnCode": "5007",
+      "deliveryFee": 0,
+      "stock": 2,
+      "lowStockAt": 4,
+      "salesChannel": "ONLINE_AND_OFFLINE",
+      "isActive": true,
+      "isFeatured": true,
+      "image": "data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20640%20760%22%20width%3D%22640%22%20height%3D%22760%22%3E%0A%20%20%3Cdefs%3E%0A%20%20%20%20%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%23FBF1DC%22%2F%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23F0DEC0%22%2F%3E%0A%20%20%20%20%3C%2FlinearGradient%3E%0A%20%20%20%20%3Cpattern%20id%3D%22weave%22%20width%3D%2224%22%20height%3D%2224%22%20patternUnits%3D%22userSpaceOnUse%22%3E%0A%20%20%20%20%20%20%3Ccircle%20cx%3D%2212%22%20cy%3D%2212%22%20r%3D%221.2%22%20fill%3D%22%238B5E1A%22%20fill-opacity%3D%220.16%22%2F%3E%0A%20%20%20%20%3C%2Fpattern%3E%0A%20%20%3C%2Fdefs%3E%0A%20%20%3Crect%20width%3D%22640%22%20height%3D%22760%22%20fill%3D%22url(%23g)%22%2F%3E%0A%20%20%3Crect%20width%3D%22640%22%20height%3D%22760%22%20fill%3D%22url(%23weave)%22%2F%3E%0A%20%20%3Crect%20x%3D%2228%22%20y%3D%2228%22%20width%3D%22584%22%20height%3D%22704%22%20rx%3D%2228%22%20fill%3D%22none%22%20stroke%3D%22%238B5E1A%22%20stroke-opacity%3D%220.28%22%20stroke-width%3D%222%22%2F%3E%0A%20%20%3Ccircle%20cx%3D%22320%22%20cy%3D%22300%22%20r%3D%22128%22%20fill%3D%22%23ffffff%22%20fill-opacity%3D%220.55%22%20stroke%3D%22%238B5E1A%22%20stroke-opacity%3D%220.3%22%20stroke-width%3D%221.5%22%2F%3E%0A%20%20%3Cpath%20d%3D%22M260%20330%20Q320%20220%20380%20330%20Q320%20390%20260%20330%20Z%22%20fill%3D%22%238B5E1A%22%20fill-opacity%3D%220.18%22%20stroke%3D%22%238B5E1A%22%20stroke-width%3D%222%22%2F%3E%0A%20%20%3Ctext%20x%3D%22320%22%20y%3D%22308%22%20text-anchor%3D%22middle%22%20font-family%3D%22Georgia%2C%20serif%22%20font-size%3D%2238%22%20font-weight%3D%22700%22%20fill%3D%22%238B5E1A%22%3ETC%3C%2Ftext%3E%0A%20%20%3Ctext%20x%3D%22320%22%20y%3D%22510%22%20text-anchor%3D%22middle%22%20font-family%3D%22Georgia%2C%20serif%22%20font-size%3D%2228%22%20font-weight%3D%22600%22%20fill%3D%22%232C1E24%22%3EBanarasi%20Silk%20Saree%3C%2Ftext%3E%0A%20%20%3Ctext%20x%3D%22320%22%20y%3D%22552%22%20text-anchor%3D%22middle%22%20font-family%3D%22Arial%2C%20sans-serif%22%20font-size%3D%2216%22%20letter-spacing%3D%222%22%20fill%3D%22%235C4750%22%3ECHAMPAGNE%20GOLD%20%C2%B7%20KATAN%20WEAVE%3C%2Ftext%3E%0A%20%20%3Ctext%20x%3D%22320%22%20y%3D%22675%22%20text-anchor%3D%22middle%22%20font-family%3D%22Arial%2C%20sans-serif%22%20font-size%3D%2213%22%20letter-spacing%3D%223%22%20fill%3D%22%238B5E1A%22%3ETEENA%20COLLECTION%3C%2Ftext%3E%0A%3C%2Fsvg%3E",
+      "gallery": [
+        {
+          "url": "data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20640%20760%22%20width%3D%22640%22%20height%3D%22760%22%3E%0A%20%20%3Cdefs%3E%0A%20%20%20%20%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%23FBF1DC%22%2F%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23F0DEC0%22%2F%3E%0A%20%20%20%20%3C%2FlinearGradient%3E%0A%20%20%20%20%3Cpattern%20id%3D%22weave%22%20width%3D%2224%22%20height%3D%2224%22%20patternUnits%3D%22userSpaceOnUse%22%3E%0A%20%20%20%20%20%20%3Ccircle%20cx%3D%2212%22%20cy%3D%2212%22%20r%3D%221.2%22%20fill%3D%22%238B5E1A%22%20fill-opacity%3D%220.16%22%2F%3E%0A%20%20%20%20%3C%2Fpattern%3E%0A%20%20%3C%2Fdefs%3E%0A%20%20%3Crect%20width%3D%22640%22%20height%3D%22760%22%20fill%3D%22url(%23g)%22%2F%3E%0A%20%20%3Crect%20width%3D%22640%22%20height%3D%22760%22%20fill%3D%22url(%23weave)%22%2F%3E%0A%20%20%3Crect%20x%3D%2228%22%20y%3D%2228%22%20width%3D%22584%22%20height%3D%22704%22%20rx%3D%2228%22%20fill%3D%22none%22%20stroke%3D%22%238B5E1A%22%20stroke-opacity%3D%220.28%22%20stroke-width%3D%222%22%2F%3E%0A%20%20%3Ccircle%20cx%3D%22320%22%20cy%3D%22300%22%20r%3D%22128%22%20fill%3D%22%23ffffff%22%20fill-opacity%3D%220.55%22%20stroke%3D%22%238B5E1A%22%20stroke-opacity%3D%220.3%22%20stroke-width%3D%221.5%22%2F%3E%0A%20%20%3Cpath%20d%3D%22M260%20330%20Q320%20220%20380%20330%20Q320%20390%20260%20330%20Z%22%20fill%3D%22%238B5E1A%22%20fill-opacity%3D%220.18%22%20stroke%3D%22%238B5E1A%22%20stroke-width%3D%222%22%2F%3E%0A%20%20%3Ctext%20x%3D%22320%22%20y%3D%22308%22%20text-anchor%3D%22middle%22%20font-family%3D%22Georgia%2C%20serif%22%20font-size%3D%2238%22%20font-weight%3D%22700%22%20fill%3D%22%238B5E1A%22%3ETC%3C%2Ftext%3E%0A%20%20%3Ctext%20x%3D%22320%22%20y%3D%22510%22%20text-anchor%3D%22middle%22%20font-family%3D%22Georgia%2C%20serif%22%20font-size%3D%2228%22%20font-weight%3D%22600%22%20fill%3D%22%232C1E24%22%3EBanarasi%20Silk%20Saree%3C%2Ftext%3E%0A%20%20%3Ctext%20x%3D%22320%22%20y%3D%22552%22%20text-anchor%3D%22middle%22%20font-family%3D%22Arial%2C%20sans-serif%22%20font-size%3D%2216%22%20letter-spacing%3D%222%22%20fill%3D%22%235C4750%22%3ECHAMPAGNE%20GOLD%20%C2%B7%20KATAN%20WEAVE%3C%2Ftext%3E%0A%20%20%3Ctext%20x%3D%22320%22%20y%3D%22675%22%20text-anchor%3D%22middle%22%20font-family%3D%22Arial%2C%20sans-serif%22%20font-size%3D%2213%22%20letter-spacing%3D%223%22%20fill%3D%22%238B5E1A%22%3ETEENA%20COLLECTION%3C%2Ftext%3E%0A%3C%2Fsvg%3E",
+          "color": "Champagne Gold",
+          "alt": "Champagne Banarasi Silk Saree"
+        }
+      ],
+      "description": "Luminous champagne katan silk Banarasi saree woven with kadhua floral bootis and rich antique gold zari border.",
+      "highlights": [
+        "Pure Katan Silk",
+        "Kadhua Handloom Weave",
+        "Silk Mark Quality",
+        "Includes Brocade Blouse"
+      ],
+      "variants": [
+        {
+          "id": "v-p5-fs",
+          "size": "Free Size",
+          "color": "Champagne Gold",
+          "colorHex": "#E8D5B5",
+          "sku": "TC-SAR-215-FS",
+          "barcode": "8904100215015",
+          "stock": 2
+        }
+      ],
+      "sectionIds": [
+        "sec-handloom-sarees",
+        "sec-bestsellers"
+      ],
+      "relatedProductIds": [
+        "p2",
+        "p8"
+      ],
+      "createdAt": "2026-11-23T16:07:04.982Z",
+      "updatedAt": "2026-12-02T16:07:04.983Z"
+    },
+    {
+      "id": "p6",
+      "sku": "TC-SUIT-118",
+      "barcode": "8904100118019",
+      "name": "Sage Muslin Gotta Patti Suit",
+      "slug": "sage-muslin-gotta-patti-suit",
+      "brand": "Teena Collection",
+      "categoryId": "designer-suits",
+      "category": "Designer Suits",
+      "collectionTag": "Boutique Pick",
+      "price": 2999,
+      "mrp": 3899,
+      "costPrice": 1580,
+      "gstRate": 12,
+      "hsnCode": "6204",
+      "deliveryFee": 0,
+      "stock": 11,
+      "lowStockAt": 5,
+      "salesChannel": "ONLINE_AND_OFFLINE",
+      "isActive": true,
+      "isFeatured": false,
+      "image": "data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20640%20760%22%20width%3D%22640%22%20height%3D%22760%22%3E%0A%20%20%3Cdefs%3E%0A%20%20%20%20%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%23E9F0EA%22%2F%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23D8E5DA%22%2F%3E%0A%20%20%20%20%3C%2FlinearGradient%3E%0A%20%20%20%20%3Cpattern%20id%3D%22weave%22%20width%3D%2224%22%20height%3D%2224%22%20patternUnits%3D%22userSpaceOnUse%22%3E%0A%20%20%20%20%20%20%3Ccircle%20cx%3D%2212%22%20cy%3D%2212%22%20r%3D%221.2%22%20fill%3D%22%23335C41%22%20fill-opacity%3D%220.16%22%2F%3E%0A%20%20%20%20%3C%2Fpattern%3E%0A%20%20%3C%2Fdefs%3E%0A%20%20%3Crect%20width%3D%22640%22%20height%3D%22760%22%20fill%3D%22url(%23g)%22%2F%3E%0A%20%20%3Crect%20width%3D%22640%22%20height%3D%22760%22%20fill%3D%22url(%23weave)%22%2F%3E%0A%20%20%3Crect%20x%3D%2228%22%20y%3D%2228%22%20width%3D%22584%22%20height%3D%22704%22%20rx%3D%2228%22%20fill%3D%22none%22%20stroke%3D%22%23335C41%22%20stroke-opacity%3D%220.28%22%20stroke-width%3D%222%22%2F%3E%0A%20%20%3Ccircle%20cx%3D%22320%22%20cy%3D%22300%22%20r%3D%22128%22%20fill%3D%22%23ffffff%22%20fill-opacity%3D%220.55%22%20stroke%3D%22%23335C41%22%20stroke-opacity%3D%220.3%22%20stroke-width%3D%221.5%22%2F%3E%0A%20%20%3Cpath%20d%3D%22M260%20330%20Q320%20220%20380%20330%20Q320%20390%20260%20330%20Z%22%20fill%3D%22%23335C41%22%20fill-opacity%3D%220.18%22%20stroke%3D%22%23335C41%22%20stroke-width%3D%222%22%2F%3E%0A%20%20%3Ctext%20x%3D%22320%22%20y%3D%22308%22%20text-anchor%3D%22middle%22%20font-family%3D%22Georgia%2C%20serif%22%20font-size%3D%2238%22%20font-weight%3D%22700%22%20fill%3D%22%23335C41%22%3ETC%3C%2Ftext%3E%0A%20%20%3Ctext%20x%3D%22320%22%20y%3D%22510%22%20text-anchor%3D%22middle%22%20font-family%3D%22Georgia%2C%20serif%22%20font-size%3D%2228%22%20font-weight%3D%22600%22%20fill%3D%22%232C1E24%22%3ESage%20Muslin%20Suit%3C%2Ftext%3E%0A%20%20%3Ctext%20x%3D%22320%22%20y%3D%22552%22%20text-anchor%3D%22middle%22%20font-family%3D%22Arial%2C%20sans-serif%22%20font-size%3D%2216%22%20letter-spacing%3D%222%22%20fill%3D%22%235C4750%22%3EGOTTA%20PATTI%20%C2%B7%20FESTIVE%20EDIT%3C%2Ftext%3E%0A%20%20%3Ctext%20x%3D%22320%22%20y%3D%22675%22%20text-anchor%3D%22middle%22%20font-family%3D%22Arial%2C%20sans-serif%22%20font-size%3D%2213%22%20letter-spacing%3D%223%22%20fill%3D%22%23335C41%22%3ETEENA%20COLLECTION%3C%2Ftext%3E%0A%3C%2Fsvg%3E",
+      "gallery": [
+        {
+          "url": "data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20640%20760%22%20width%3D%22640%22%20height%3D%22760%22%3E%0A%20%20%3Cdefs%3E%0A%20%20%20%20%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%23E9F0EA%22%2F%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23D8E5DA%22%2F%3E%0A%20%20%20%20%3C%2FlinearGradient%3E%0A%20%20%20%20%3Cpattern%20id%3D%22weave%22%20width%3D%2224%22%20height%3D%2224%22%20patternUnits%3D%22userSpaceOnUse%22%3E%0A%20%20%20%20%20%20%3Ccircle%20cx%3D%2212%22%20cy%3D%2212%22%20r%3D%221.2%22%20fill%3D%22%23335C41%22%20fill-opacity%3D%220.16%22%2F%3E%0A%20%20%20%20%3C%2Fpattern%3E%0A%20%20%3C%2Fdefs%3E%0A%20%20%3Crect%20width%3D%22640%22%20height%3D%22760%22%20fill%3D%22url(%23g)%22%2F%3E%0A%20%20%3Crect%20width%3D%22640%22%20height%3D%22760%22%20fill%3D%22url(%23weave)%22%2F%3E%0A%20%20%3Crect%20x%3D%2228%22%20y%3D%2228%22%20width%3D%22584%22%20height%3D%22704%22%20rx%3D%2228%22%20fill%3D%22none%22%20stroke%3D%22%23335C41%22%20stroke-opacity%3D%220.28%22%20stroke-width%3D%222%22%2F%3E%0A%20%20%3Ccircle%20cx%3D%22320%22%20cy%3D%22300%22%20r%3D%22128%22%20fill%3D%22%23ffffff%22%20fill-opacity%3D%220.55%22%20stroke%3D%22%23335C41%22%20stroke-opacity%3D%220.3%22%20stroke-width%3D%221.5%22%2F%3E%0A%20%20%3Cpath%20d%3D%22M260%20330%20Q320%20220%20380%20330%20Q320%20390%20260%20330%20Z%22%20fill%3D%22%23335C41%22%20fill-opacity%3D%220.18%22%20stroke%3D%22%23335C41%22%20stroke-width%3D%222%22%2F%3E%0A%20%20%3Ctext%20x%3D%22320%22%20y%3D%22308%22%20text-anchor%3D%22middle%22%20font-family%3D%22Georgia%2C%20serif%22%20font-size%3D%2238%22%20font-weight%3D%22700%22%20fill%3D%22%23335C41%22%3ETC%3C%2Ftext%3E%0A%20%20%3Ctext%20x%3D%22320%22%20y%3D%22510%22%20text-anchor%3D%22middle%22%20font-family%3D%22Georgia%2C%20serif%22%20font-size%3D%2228%22%20font-weight%3D%22600%22%20fill%3D%22%232C1E24%22%3ESage%20Muslin%20Suit%3C%2Ftext%3E%0A%20%20%3Ctext%20x%3D%22320%22%20y%3D%22552%22%20text-anchor%3D%22middle%22%20font-family%3D%22Arial%2C%20sans-serif%22%20font-size%3D%2216%22%20letter-spacing%3D%222%22%20fill%3D%22%235C4750%22%3EGOTTA%20PATTI%20%C2%B7%20FESTIVE%20EDIT%3C%2Ftext%3E%0A%20%20%3Ctext%20x%3D%22320%22%20y%3D%22675%22%20text-anchor%3D%22middle%22%20font-family%3D%22Arial%2C%20sans-serif%22%20font-size%3D%2213%22%20letter-spacing%3D%223%22%20fill%3D%22%23335C41%22%3ETEENA%20COLLECTION%3C%2Ftext%3E%0A%3C%2Fsvg%3E",
+          "color": "Sage Green",
+          "alt": "Sage Muslin Gotta Patti Suit"
+        }
+      ],
+      "description": "Soft sage muslin straight kurta with Rajasthani gotta patti detailing, matching cigarette pants, and lehriya chiffon dupatta.",
+      "highlights": [
+        "Pure Modal Muslin",
+        "Hand-applied Gotta Patti",
+        "Chiffon Dupatta",
+        "All-Season Comfort"
+      ],
+      "variants": [
+        {
+          "id": "v-p6-m",
+          "size": "M",
+          "color": "Sage Green",
+          "colorHex": "#B5C9B8",
+          "sku": "TC-SUIT-118-M",
+          "barcode": "8904100118020",
+          "stock": 6
+        },
+        {
+          "id": "v-p6-l",
+          "size": "L",
+          "color": "Sage Green",
+          "colorHex": "#B5C9B8",
+          "sku": "TC-SUIT-118-L",
+          "barcode": "8904100118021",
+          "stock": 5
+        }
+      ],
+      "sectionIds": [
+        "sec-new-arrivals",
+        "sec-designer-suits"
+      ],
+      "relatedProductIds": [
+        "p1",
+        "p4"
+      ],
+      "createdAt": "2026-11-24T16:07:04.983Z",
+      "updatedAt": "2026-12-01T16:07:04.983Z"
+    },
+    {
+      "id": "p7",
+      "sku": "TC-DUP-501",
+      "barcode": "8904100501015",
+      "name": "Emerald Chanderi Dupatta",
+      "slug": "emerald-chanderi-dupatta",
+      "brand": "Teena Collection",
+      "categoryId": "designer-suits",
+      "category": "Designer Suits",
+      "collectionTag": "Artisan Accent",
+      "price": 1299,
+      "mrp": 1699,
+      "costPrice": 620,
+      "gstRate": 5,
+      "hsnCode": "6214",
+      "deliveryFee": 65,
+      "stock": 16,
+      "lowStockAt": 5,
+      "salesChannel": "ONLINE_AND_OFFLINE",
+      "isActive": true,
+      "isFeatured": false,
+      "image": "data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20640%20760%22%20width%3D%22640%22%20height%3D%22760%22%3E%0A%20%20%3Cdefs%3E%0A%20%20%20%20%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%23E3EFEA%22%2F%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23C9E1D6%22%2F%3E%0A%20%20%20%20%3C%2FlinearGradient%3E%0A%20%20%20%20%3Cpattern%20id%3D%22weave%22%20width%3D%2224%22%20height%3D%2224%22%20patternUnits%3D%22userSpaceOnUse%22%3E%0A%20%20%20%20%20%20%3Ccircle%20cx%3D%2212%22%20cy%3D%2212%22%20r%3D%221.2%22%20fill%3D%22%231E5B45%22%20fill-opacity%3D%220.16%22%2F%3E%0A%20%20%20%20%3C%2Fpattern%3E%0A%20%20%3C%2Fdefs%3E%0A%20%20%3Crect%20width%3D%22640%22%20height%3D%22760%22%20fill%3D%22url(%23g)%22%2F%3E%0A%20%20%3Crect%20width%3D%22640%22%20height%3D%22760%22%20fill%3D%22url(%23weave)%22%2F%3E%0A%20%20%3Crect%20x%3D%2228%22%20y%3D%2228%22%20width%3D%22584%22%20height%3D%22704%22%20rx%3D%2228%22%20fill%3D%22none%22%20stroke%3D%22%231E5B45%22%20stroke-opacity%3D%220.28%22%20stroke-width%3D%222%22%2F%3E%0A%20%20%3Ccircle%20cx%3D%22320%22%20cy%3D%22300%22%20r%3D%22128%22%20fill%3D%22%23ffffff%22%20fill-opacity%3D%220.55%22%20stroke%3D%22%231E5B45%22%20stroke-opacity%3D%220.3%22%20stroke-width%3D%221.5%22%2F%3E%0A%20%20%3Cpath%20d%3D%22M260%20330%20Q320%20220%20380%20330%20Q320%20390%20260%20330%20Z%22%20fill%3D%22%231E5B45%22%20fill-opacity%3D%220.18%22%20stroke%3D%22%231E5B45%22%20stroke-width%3D%222%22%2F%3E%0A%20%20%3Ctext%20x%3D%22320%22%20y%3D%22308%22%20text-anchor%3D%22middle%22%20font-family%3D%22Georgia%2C%20serif%22%20font-size%3D%2238%22%20font-weight%3D%22700%22%20fill%3D%22%231E5B45%22%3ETC%3C%2Ftext%3E%0A%20%20%3Ctext%20x%3D%22320%22%20y%3D%22510%22%20text-anchor%3D%22middle%22%20font-family%3D%22Georgia%2C%20serif%22%20font-size%3D%2228%22%20font-weight%3D%22600%22%20fill%3D%22%232C1E24%22%3EChanderi%20Silk%20Dupatta%3C%2Ftext%3E%0A%20%20%3Ctext%20x%3D%22320%22%20y%3D%22552%22%20text-anchor%3D%22middle%22%20font-family%3D%22Arial%2C%20sans-serif%22%20font-size%3D%2216%22%20letter-spacing%3D%222%22%20fill%3D%22%235C4750%22%3EEMERALD%20%C2%B7%20SCALLOPED%20EDGE%3C%2Ftext%3E%0A%20%20%3Ctext%20x%3D%22320%22%20y%3D%22675%22%20text-anchor%3D%22middle%22%20font-family%3D%22Arial%2C%20sans-serif%22%20font-size%3D%2213%22%20letter-spacing%3D%223%22%20fill%3D%22%231E5B45%22%3ETEENA%20COLLECTION%3C%2Ftext%3E%0A%3C%2Fsvg%3E",
+      "gallery": [
+        {
+          "url": "data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20640%20760%22%20width%3D%22640%22%20height%3D%22760%22%3E%0A%20%20%3Cdefs%3E%0A%20%20%20%20%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%23E3EFEA%22%2F%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23C9E1D6%22%2F%3E%0A%20%20%20%20%3C%2FlinearGradient%3E%0A%20%20%20%20%3Cpattern%20id%3D%22weave%22%20width%3D%2224%22%20height%3D%2224%22%20patternUnits%3D%22userSpaceOnUse%22%3E%0A%20%20%20%20%20%20%3Ccircle%20cx%3D%2212%22%20cy%3D%2212%22%20r%3D%221.2%22%20fill%3D%22%231E5B45%22%20fill-opacity%3D%220.16%22%2F%3E%0A%20%20%20%20%3C%2Fpattern%3E%0A%20%20%3C%2Fdefs%3E%0A%20%20%3Crect%20width%3D%22640%22%20height%3D%22760%22%20fill%3D%22url(%23g)%22%2F%3E%0A%20%20%3Crect%20width%3D%22640%22%20height%3D%22760%22%20fill%3D%22url(%23weave)%22%2F%3E%0A%20%20%3Crect%20x%3D%2228%22%20y%3D%2228%22%20width%3D%22584%22%20height%3D%22704%22%20rx%3D%2228%22%20fill%3D%22none%22%20stroke%3D%22%231E5B45%22%20stroke-opacity%3D%220.28%22%20stroke-width%3D%222%22%2F%3E%0A%20%20%3Ccircle%20cx%3D%22320%22%20cy%3D%22300%22%20r%3D%22128%22%20fill%3D%22%23ffffff%22%20fill-opacity%3D%220.55%22%20stroke%3D%22%231E5B45%22%20stroke-opacity%3D%220.3%22%20stroke-width%3D%221.5%22%2F%3E%0A%20%20%3Cpath%20d%3D%22M260%20330%20Q320%20220%20380%20330%20Q320%20390%20260%20330%20Z%22%20fill%3D%22%231E5B45%22%20fill-opacity%3D%220.18%22%20stroke%3D%22%231E5B45%22%20stroke-width%3D%222%22%2F%3E%0A%20%20%3Ctext%20x%3D%22320%22%20y%3D%22308%22%20text-anchor%3D%22middle%22%20font-family%3D%22Georgia%2C%20serif%22%20font-size%3D%2238%22%20font-weight%3D%22700%22%20fill%3D%22%231E5B45%22%3ETC%3C%2Ftext%3E%0A%20%20%3Ctext%20x%3D%22320%22%20y%3D%22510%22%20text-anchor%3D%22middle%22%20font-family%3D%22Georgia%2C%20serif%22%20font-size%3D%2228%22%20font-weight%3D%22600%22%20fill%3D%22%232C1E24%22%3EChanderi%20Silk%20Dupatta%3C%2Ftext%3E%0A%20%20%3Ctext%20x%3D%22320%22%20y%3D%22552%22%20text-anchor%3D%22middle%22%20font-family%3D%22Arial%2C%20sans-serif%22%20font-size%3D%2216%22%20letter-spacing%3D%222%22%20fill%3D%22%235C4750%22%3EEMERALD%20%C2%B7%20SCALLOPED%20EDGE%3C%2Ftext%3E%0A%20%20%3Ctext%20x%3D%22320%22%20y%3D%22675%22%20text-anchor%3D%22middle%22%20font-family%3D%22Arial%2C%20sans-serif%22%20font-size%3D%2213%22%20letter-spacing%3D%223%22%20fill%3D%22%231E5B45%22%3ETEENA%20COLLECTION%3C%2Ftext%3E%0A%3C%2Fsvg%3E",
+          "color": "Emerald",
+          "alt": "Emerald Chanderi Dupatta"
+        }
+      ],
+      "description": "Handwoven emerald green Chanderi silk dupatta edged with zari scallops and hand-knotted tassels.",
+      "highlights": [
+        "2.4m Full Length",
+        "Pure Chanderi Silk",
+        "Hand-knotted Tassels"
+      ],
+      "variants": [
+        {
+          "id": "v-p7-fs",
+          "size": "Free Size",
+          "color": "Emerald",
+          "colorHex": "#246A4D",
+          "sku": "TC-DUP-501-FS",
+          "barcode": "8904100501016",
+          "stock": 16
+        }
+      ],
+      "sectionIds": [
+        "sec-designer-suits"
+      ],
+      "relatedProductIds": [
+        "p1",
+        "p4"
+      ],
+      "createdAt": "2026-11-26T16:07:04.983Z",
+      "updatedAt": "2026-12-02T16:07:04.983Z"
+    },
+    {
+      "id": "p8",
+      "sku": "TC-ACC-601",
+      "barcode": "8904100601012",
+      "name": "Zardozi Velvet Potli",
+      "slug": "zardozi-velvet-potli",
+      "brand": "Teena Collection",
+      "categoryId": "festive-bridal",
+      "category": "Festive & Bridal",
+      "collectionTag": "Trousseau",
+      "price": 1899,
+      "mrp": 2499,
+      "costPrice": 890,
+      "gstRate": 3,
+      "hsnCode": "7117",
+      "deliveryFee": 0,
+      "stock": 9,
+      "lowStockAt": 4,
+      "salesChannel": "ONLINE_AND_OFFLINE",
+      "isActive": true,
+      "isFeatured": true,
+      "image": "data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20640%20760%22%20width%3D%22640%22%20height%3D%22760%22%3E%0A%20%20%3Cdefs%3E%0A%20%20%20%20%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%23F6E4E8%22%2F%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23E8C8CF%22%2F%3E%0A%20%20%20%20%3C%2FlinearGradient%3E%0A%20%20%20%20%3Cpattern%20id%3D%22weave%22%20width%3D%2224%22%20height%3D%2224%22%20patternUnits%3D%22userSpaceOnUse%22%3E%0A%20%20%20%20%20%20%3Ccircle%20cx%3D%2212%22%20cy%3D%2212%22%20r%3D%221.2%22%20fill%3D%22%238B2020%22%20fill-opacity%3D%220.16%22%2F%3E%0A%20%20%20%20%3C%2Fpattern%3E%0A%20%20%3C%2Fdefs%3E%0A%20%20%3Crect%20width%3D%22640%22%20height%3D%22760%22%20fill%3D%22url(%23g)%22%2F%3E%0A%20%20%3Crect%20width%3D%22640%22%20height%3D%22760%22%20fill%3D%22url(%23weave)%22%2F%3E%0A%20%20%3Crect%20x%3D%2228%22%20y%3D%2228%22%20width%3D%22584%22%20height%3D%22704%22%20rx%3D%2228%22%20fill%3D%22none%22%20stroke%3D%22%238B2020%22%20stroke-opacity%3D%220.28%22%20stroke-width%3D%222%22%2F%3E%0A%20%20%3Ccircle%20cx%3D%22320%22%20cy%3D%22300%22%20r%3D%22128%22%20fill%3D%22%23ffffff%22%20fill-opacity%3D%220.55%22%20stroke%3D%22%238B2020%22%20stroke-opacity%3D%220.3%22%20stroke-width%3D%221.5%22%2F%3E%0A%20%20%3Cpath%20d%3D%22M260%20330%20Q320%20220%20380%20330%20Q320%20390%20260%20330%20Z%22%20fill%3D%22%238B2020%22%20fill-opacity%3D%220.18%22%20stroke%3D%22%238B2020%22%20stroke-width%3D%222%22%2F%3E%0A%20%20%3Ctext%20x%3D%22320%22%20y%3D%22308%22%20text-anchor%3D%22middle%22%20font-family%3D%22Georgia%2C%20serif%22%20font-size%3D%2238%22%20font-weight%3D%22700%22%20fill%3D%22%238B2020%22%3ETC%3C%2Ftext%3E%0A%20%20%3Ctext%20x%3D%22320%22%20y%3D%22510%22%20text-anchor%3D%22middle%22%20font-family%3D%22Georgia%2C%20serif%22%20font-size%3D%2228%22%20font-weight%3D%22600%22%20fill%3D%22%232C1E24%22%3EZardozi%20Velvet%20Potli%3C%2Ftext%3E%0A%20%20%3Ctext%20x%3D%22320%22%20y%3D%22552%22%20text-anchor%3D%22middle%22%20font-family%3D%22Arial%2C%20sans-serif%22%20font-size%3D%2216%22%20letter-spacing%3D%222%22%20fill%3D%22%235C4750%22%3EBRIDAL%20ACCESSORY%20%C2%B7%20HANDWORK%3C%2Ftext%3E%0A%20%20%3Ctext%20x%3D%22320%22%20y%3D%22675%22%20text-anchor%3D%22middle%22%20font-family%3D%22Arial%2C%20sans-serif%22%20font-size%3D%2213%22%20letter-spacing%3D%223%22%20fill%3D%22%238B2020%22%3ETEENA%20COLLECTION%3C%2Ftext%3E%0A%3C%2Fsvg%3E",
+      "gallery": [
+        {
+          "url": "data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20640%20760%22%20width%3D%22640%22%20height%3D%22760%22%3E%0A%20%20%3Cdefs%3E%0A%20%20%20%20%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%23F6E4E8%22%2F%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23E8C8CF%22%2F%3E%0A%20%20%20%20%3C%2FlinearGradient%3E%0A%20%20%20%20%3Cpattern%20id%3D%22weave%22%20width%3D%2224%22%20height%3D%2224%22%20patternUnits%3D%22userSpaceOnUse%22%3E%0A%20%20%20%20%20%20%3Ccircle%20cx%3D%2212%22%20cy%3D%2212%22%20r%3D%221.2%22%20fill%3D%22%238B2020%22%20fill-opacity%3D%220.16%22%2F%3E%0A%20%20%20%20%3C%2Fpattern%3E%0A%20%20%3C%2Fdefs%3E%0A%20%20%3Crect%20width%3D%22640%22%20height%3D%22760%22%20fill%3D%22url(%23g)%22%2F%3E%0A%20%20%3Crect%20width%3D%22640%22%20height%3D%22760%22%20fill%3D%22url(%23weave)%22%2F%3E%0A%20%20%3Crect%20x%3D%2228%22%20y%3D%2228%22%20width%3D%22584%22%20height%3D%22704%22%20rx%3D%2228%22%20fill%3D%22none%22%20stroke%3D%22%238B2020%22%20stroke-opacity%3D%220.28%22%20stroke-width%3D%222%22%2F%3E%0A%20%20%3Ccircle%20cx%3D%22320%22%20cy%3D%22300%22%20r%3D%22128%22%20fill%3D%22%23ffffff%22%20fill-opacity%3D%220.55%22%20stroke%3D%22%238B2020%22%20stroke-opacity%3D%220.3%22%20stroke-width%3D%221.5%22%2F%3E%0A%20%20%3Cpath%20d%3D%22M260%20330%20Q320%20220%20380%20330%20Q320%20390%20260%20330%20Z%22%20fill%3D%22%238B2020%22%20fill-opacity%3D%220.18%22%20stroke%3D%22%238B2020%22%20stroke-width%3D%222%22%2F%3E%0A%20%20%3Ctext%20x%3D%22320%22%20y%3D%22308%22%20text-anchor%3D%22middle%22%20font-family%3D%22Georgia%2C%20serif%22%20font-size%3D%2238%22%20font-weight%3D%22700%22%20fill%3D%22%238B2020%22%3ETC%3C%2Ftext%3E%0A%20%20%3Ctext%20x%3D%22320%22%20y%3D%22510%22%20text-anchor%3D%22middle%22%20font-family%3D%22Georgia%2C%20serif%22%20font-size%3D%2228%22%20font-weight%3D%22600%22%20fill%3D%22%232C1E24%22%3EZardozi%20Velvet%20Potli%3C%2Ftext%3E%0A%20%20%3Ctext%20x%3D%22320%22%20y%3D%22552%22%20text-anchor%3D%22middle%22%20font-family%3D%22Arial%2C%20sans-serif%22%20font-size%3D%2216%22%20letter-spacing%3D%222%22%20fill%3D%22%235C4750%22%3EBRIDAL%20ACCESSORY%20%C2%B7%20HANDWORK%3C%2Ftext%3E%0A%20%20%3Ctext%20x%3D%22320%22%20y%3D%22675%22%20text-anchor%3D%22middle%22%20font-family%3D%22Arial%2C%20sans-serif%22%20font-size%3D%2213%22%20letter-spacing%3D%223%22%20fill%3D%22%238B2020%22%3ETEENA%20COLLECTION%3C%2Ftext%3E%0A%3C%2Fsvg%3E",
+          "color": "Wine Maroon",
+          "alt": "Zardozi Velvet Potli"
+        }
+      ],
+      "description": "Plush wine-velvet bridal potli bag featuring dabka zardozi motifs, pearl handle, and satin inner lining.",
+      "highlights": [
+        "Handcrafted Dabka Zardozi",
+        "Braided Pearl Handle",
+        "Fits Large Smartphone"
+      ],
+      "variants": [
+        {
+          "id": "v-p8-fs",
+          "size": "Free Size",
+          "color": "Wine Maroon",
+          "colorHex": "#7A1F2B",
+          "sku": "TC-ACC-601-FS",
+          "barcode": "8904100601013",
+          "stock": 9
+        }
+      ],
+      "sectionIds": [
+        "sec-festive-bridal"
+      ],
+      "relatedProductIds": [
+        "p3",
+        "p5"
+      ],
+      "createdAt": "2026-11-28T16:07:04.983Z",
+      "updatedAt": "2026-12-02T16:07:04.983Z"
+    }
+  ],
+  "categories": [
+    {
+      "id": "designer-suits",
+      "name": "Designer Suits",
+      "slug": "designer-suits",
+      "tagline": "Hand-embroidered anarkalis, chanderi & palazzo sets",
+      "image": "data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20640%20760%22%20width%3D%22640%22%20height%3D%22760%22%3E%0A%20%20%3Cdefs%3E%0A%20%20%20%20%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%23F7E8E4%22%2F%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23F2D7D0%22%2F%3E%0A%20%20%20%20%3C%2FlinearGradient%3E%0A%20%20%20%20%3Cpattern%20id%3D%22weave%22%20width%3D%2224%22%20height%3D%2224%22%20patternUnits%3D%22userSpaceOnUse%22%3E%0A%20%20%20%20%20%20%3Ccircle%20cx%3D%2212%22%20cy%3D%2212%22%20r%3D%221.2%22%20fill%3D%22%238B2020%22%20fill-opacity%3D%220.16%22%2F%3E%0A%20%20%20%20%3C%2Fpattern%3E%0A%20%20%3C%2Fdefs%3E%0A%20%20%3Crect%20width%3D%22640%22%20height%3D%22760%22%20fill%3D%22url(%23g)%22%2F%3E%0A%20%20%3Crect%20width%3D%22640%22%20height%3D%22760%22%20fill%3D%22url(%23weave)%22%2F%3E%0A%20%20%3Crect%20x%3D%2228%22%20y%3D%2228%22%20width%3D%22584%22%20height%3D%22704%22%20rx%3D%2228%22%20fill%3D%22none%22%20stroke%3D%22%238B2020%22%20stroke-opacity%3D%220.28%22%20stroke-width%3D%222%22%2F%3E%0A%20%20%3Ccircle%20cx%3D%22320%22%20cy%3D%22300%22%20r%3D%22128%22%20fill%3D%22%23ffffff%22%20fill-opacity%3D%220.55%22%20stroke%3D%22%238B2020%22%20stroke-opacity%3D%220.3%22%20stroke-width%3D%221.5%22%2F%3E%0A%20%20%3Cpath%20d%3D%22M260%20330%20Q320%20220%20380%20330%20Q320%20390%20260%20330%20Z%22%20fill%3D%22%238B2020%22%20fill-opacity%3D%220.18%22%20stroke%3D%22%238B2020%22%20stroke-width%3D%222%22%2F%3E%0A%20%20%3Ctext%20x%3D%22320%22%20y%3D%22308%22%20text-anchor%3D%22middle%22%20font-family%3D%22Georgia%2C%20serif%22%20font-size%3D%2238%22%20font-weight%3D%22700%22%20fill%3D%22%238B2020%22%3ETC%3C%2Ftext%3E%0A%20%20%3Ctext%20x%3D%22320%22%20y%3D%22510%22%20text-anchor%3D%22middle%22%20font-family%3D%22Georgia%2C%20serif%22%20font-size%3D%2228%22%20font-weight%3D%22600%22%20fill%3D%22%232C1E24%22%3EChanderi%20Suit%20Set%3C%2Ftext%3E%0A%20%20%3Ctext%20x%3D%22320%22%20y%3D%22552%22%20text-anchor%3D%22middle%22%20font-family%3D%22Arial%2C%20sans-serif%22%20font-size%3D%2216%22%20letter-spacing%3D%222%22%20fill%3D%22%235C4750%22%3EPASTEL%20ROSE%20%C2%B7%20HAND%20EMBROIDERED%3C%2Ftext%3E%0A%20%20%3Ctext%20x%3D%22320%22%20y%3D%22675%22%20text-anchor%3D%22middle%22%20font-family%3D%22Arial%2C%20sans-serif%22%20font-size%3D%2213%22%20letter-spacing%3D%223%22%20fill%3D%22%238B2020%22%3ETEENA%20COLLECTION%3C%2Ftext%3E%0A%3C%2Fsvg%3E",
+      "sortOrder": 1
+    },
+    {
+      "id": "handloom-sarees",
+      "name": "Handloom Sarees",
+      "slug": "handloom-sarees",
+      "tagline": "Pure Banarasi silk, organza & katan weaves",
+      "image": "data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20640%20760%22%20width%3D%22640%22%20height%3D%22760%22%3E%0A%20%20%3Cdefs%3E%0A%20%20%20%20%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%23E6EFEA%22%2F%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23D3E4DA%22%2F%3E%0A%20%20%20%20%3C%2FlinearGradient%3E%0A%20%20%20%20%3Cpattern%20id%3D%22weave%22%20width%3D%2224%22%20height%3D%2224%22%20patternUnits%3D%22userSpaceOnUse%22%3E%0A%20%20%20%20%20%20%3Ccircle%20cx%3D%2212%22%20cy%3D%2212%22%20r%3D%221.2%22%20fill%3D%22%232E5A44%22%20fill-opacity%3D%220.16%22%2F%3E%0A%20%20%20%20%3C%2Fpattern%3E%0A%20%20%3C%2Fdefs%3E%0A%20%20%3Crect%20width%3D%22640%22%20height%3D%22760%22%20fill%3D%22url(%23g)%22%2F%3E%0A%20%20%3Crect%20width%3D%22640%22%20height%3D%22760%22%20fill%3D%22url(%23weave)%22%2F%3E%0A%20%20%3Crect%20x%3D%2228%22%20y%3D%2228%22%20width%3D%22584%22%20height%3D%22704%22%20rx%3D%2228%22%20fill%3D%22none%22%20stroke%3D%22%232E5A44%22%20stroke-opacity%3D%220.28%22%20stroke-width%3D%222%22%2F%3E%0A%20%20%3Ccircle%20cx%3D%22320%22%20cy%3D%22300%22%20r%3D%22128%22%20fill%3D%22%23ffffff%22%20fill-opacity%3D%220.55%22%20stroke%3D%22%232E5A44%22%20stroke-opacity%3D%220.3%22%20stroke-width%3D%221.5%22%2F%3E%0A%20%20%3Cpath%20d%3D%22M260%20330%20Q320%20220%20380%20330%20Q320%20390%20260%20330%20Z%22%20fill%3D%22%232E5A44%22%20fill-opacity%3D%220.18%22%20stroke%3D%22%232E5A44%22%20stroke-width%3D%222%22%2F%3E%0A%20%20%3Ctext%20x%3D%22320%22%20y%3D%22308%22%20text-anchor%3D%22middle%22%20font-family%3D%22Georgia%2C%20serif%22%20font-size%3D%2238%22%20font-weight%3D%22700%22%20fill%3D%22%232E5A44%22%3ETC%3C%2Ftext%3E%0A%20%20%3Ctext%20x%3D%22320%22%20y%3D%22510%22%20text-anchor%3D%22middle%22%20font-family%3D%22Georgia%2C%20serif%22%20font-size%3D%2228%22%20font-weight%3D%22600%22%20fill%3D%22%232C1E24%22%3EMint%20Organza%20Saree%3C%2Ftext%3E%0A%20%20%3Ctext%20x%3D%22320%22%20y%3D%22552%22%20text-anchor%3D%22middle%22%20font-family%3D%22Arial%2C%20sans-serif%22%20font-size%3D%2216%22%20letter-spacing%3D%222%22%20fill%3D%22%235C4750%22%3EPURE%20HANDLOOM%20%C2%B7%20ZARI%20BORDER%3C%2Ftext%3E%0A%20%20%3Ctext%20x%3D%22320%22%20y%3D%22675%22%20text-anchor%3D%22middle%22%20font-family%3D%22Arial%2C%20sans-serif%22%20font-size%3D%2213%22%20letter-spacing%3D%223%22%20fill%3D%22%232E5A44%22%3ETEENA%20COLLECTION%3C%2Ftext%3E%0A%3C%2Fsvg%3E",
+      "sortOrder": 2
+    },
+    {
+      "id": "festive-bridal",
+      "name": "Festive & Bridal",
+      "slug": "festive-bridal",
+      "tagline": "Velvet lehengas, zardozi ensembles & trousseau wear",
+      "image": "data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20640%20760%22%20width%3D%22640%22%20height%3D%22760%22%3E%0A%20%20%3Cdefs%3E%0A%20%20%20%20%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%23F3EAF4%22%2F%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23E5D4E8%22%2F%3E%0A%20%20%20%20%3C%2FlinearGradient%3E%0A%20%20%20%20%3Cpattern%20id%3D%22weave%22%20width%3D%2224%22%20height%3D%2224%22%20patternUnits%3D%22userSpaceOnUse%22%3E%0A%20%20%20%20%20%20%3Ccircle%20cx%3D%2212%22%20cy%3D%2212%22%20r%3D%221.2%22%20fill%3D%22%236B3B73%22%20fill-opacity%3D%220.16%22%2F%3E%0A%20%20%20%20%3C%2Fpattern%3E%0A%20%20%3C%2Fdefs%3E%0A%20%20%3Crect%20width%3D%22640%22%20height%3D%22760%22%20fill%3D%22url(%23g)%22%2F%3E%0A%20%20%3Crect%20width%3D%22640%22%20height%3D%22760%22%20fill%3D%22url(%23weave)%22%2F%3E%0A%20%20%3Crect%20x%3D%2228%22%20y%3D%2228%22%20width%3D%22584%22%20height%3D%22704%22%20rx%3D%2228%22%20fill%3D%22none%22%20stroke%3D%22%236B3B73%22%20stroke-opacity%3D%220.28%22%20stroke-width%3D%222%22%2F%3E%0A%20%20%3Ccircle%20cx%3D%22320%22%20cy%3D%22300%22%20r%3D%22128%22%20fill%3D%22%23ffffff%22%20fill-opacity%3D%220.55%22%20stroke%3D%22%236B3B73%22%20stroke-opacity%3D%220.3%22%20stroke-width%3D%221.5%22%2F%3E%0A%20%20%3Cpath%20d%3D%22M260%20330%20Q320%20220%20380%20330%20Q320%20390%20260%20330%20Z%22%20fill%3D%22%236B3B73%22%20fill-opacity%3D%220.18%22%20stroke%3D%22%236B3B73%22%20stroke-width%3D%222%22%2F%3E%0A%20%20%3Ctext%20x%3D%22320%22%20y%3D%22308%22%20text-anchor%3D%22middle%22%20font-family%3D%22Georgia%2C%20serif%22%20font-size%3D%2238%22%20font-weight%3D%22700%22%20fill%3D%22%236B3B73%22%3ETC%3C%2Ftext%3E%0A%20%20%3Ctext%20x%3D%22320%22%20y%3D%22510%22%20text-anchor%3D%22middle%22%20font-family%3D%22Georgia%2C%20serif%22%20font-size%3D%2228%22%20font-weight%3D%22600%22%20fill%3D%22%232C1E24%22%3ELilac%20Zardozi%20Lehenga%3C%2Ftext%3E%0A%20%20%3Ctext%20x%3D%22320%22%20y%3D%22552%22%20text-anchor%3D%22middle%22%20font-family%3D%22Arial%2C%20sans-serif%22%20font-size%3D%2216%22%20letter-spacing%3D%222%22%20fill%3D%22%235C4750%22%3EFESTIVE%20%26amp%3B%20BRIDAL%20COUTURE%3C%2Ftext%3E%0A%20%20%3Ctext%20x%3D%22320%22%20y%3D%22675%22%20text-anchor%3D%22middle%22%20font-family%3D%22Arial%2C%20sans-serif%22%20font-size%3D%2213%22%20letter-spacing%3D%223%22%20fill%3D%22%236B3B73%22%3ETEENA%20COLLECTION%3C%2Ftext%3E%0A%3C%2Fsvg%3E",
+      "sortOrder": 3
+    },
+    {
+      "id": "everyday-ethnic",
+      "name": "Everyday Ethnic",
+      "slug": "everyday-ethnic",
+      "tagline": "Breathable mulmul, cotton kurtis & block prints",
+      "image": "data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20640%20760%22%20width%3D%22640%22%20height%3D%22760%22%3E%0A%20%20%3Cdefs%3E%0A%20%20%20%20%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%23FBF5E8%22%2F%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23F3E6CA%22%2F%3E%0A%20%20%20%20%3C%2FlinearGradient%3E%0A%20%20%20%20%3Cpattern%20id%3D%22weave%22%20width%3D%2224%22%20height%3D%2224%22%20patternUnits%3D%22userSpaceOnUse%22%3E%0A%20%20%20%20%20%20%3Ccircle%20cx%3D%2212%22%20cy%3D%2212%22%20r%3D%221.2%22%20fill%3D%22%23855E1A%22%20fill-opacity%3D%220.16%22%2F%3E%0A%20%20%20%20%3C%2Fpattern%3E%0A%20%20%3C%2Fdefs%3E%0A%20%20%3Crect%20width%3D%22640%22%20height%3D%22760%22%20fill%3D%22url(%23g)%22%2F%3E%0A%20%20%3Crect%20width%3D%22640%22%20height%3D%22760%22%20fill%3D%22url(%23weave)%22%2F%3E%0A%20%20%3Crect%20x%3D%2228%22%20y%3D%2228%22%20width%3D%22584%22%20height%3D%22704%22%20rx%3D%2228%22%20fill%3D%22none%22%20stroke%3D%22%23855E1A%22%20stroke-opacity%3D%220.28%22%20stroke-width%3D%222%22%2F%3E%0A%20%20%3Ccircle%20cx%3D%22320%22%20cy%3D%22300%22%20r%3D%22128%22%20fill%3D%22%23ffffff%22%20fill-opacity%3D%220.55%22%20stroke%3D%22%23855E1A%22%20stroke-opacity%3D%220.3%22%20stroke-width%3D%221.5%22%2F%3E%0A%20%20%3Cpath%20d%3D%22M260%20330%20Q320%20220%20380%20330%20Q320%20390%20260%20330%20Z%22%20fill%3D%22%23855E1A%22%20fill-opacity%3D%220.18%22%20stroke%3D%22%23855E1A%22%20stroke-width%3D%222%22%2F%3E%0A%20%20%3Ctext%20x%3D%22320%22%20y%3D%22308%22%20text-anchor%3D%22middle%22%20font-family%3D%22Georgia%2C%20serif%22%20font-size%3D%2238%22%20font-weight%3D%22700%22%20fill%3D%22%23855E1A%22%3ETC%3C%2Ftext%3E%0A%20%20%3Ctext%20x%3D%22320%22%20y%3D%22510%22%20text-anchor%3D%22middle%22%20font-family%3D%22Georgia%2C%20serif%22%20font-size%3D%2228%22%20font-weight%3D%22600%22%20fill%3D%22%232C1E24%22%3EMulmul%20Block-Print%3C%2Ftext%3E%0A%20%20%3Ctext%20x%3D%22320%22%20y%3D%22552%22%20text-anchor%3D%22middle%22%20font-family%3D%22Arial%2C%20sans-serif%22%20font-size%3D%2216%22%20letter-spacing%3D%222%22%20fill%3D%22%235C4750%22%3EIVORY%20COTTON%20%C2%B7%20DAILY%20ETHNIC%3C%2Ftext%3E%0A%20%20%3Ctext%20x%3D%22320%22%20y%3D%22675%22%20text-anchor%3D%22middle%22%20font-family%3D%22Arial%2C%20sans-serif%22%20font-size%3D%2213%22%20letter-spacing%3D%223%22%20fill%3D%22%23855E1A%22%3ETEENA%20COLLECTION%3C%2Ftext%3E%0A%3C%2Fsvg%3E",
+      "sortOrder": 4
+    }
+  ],
+  "orders": [
+    {
+      "id": "ord-1042",
+      "orderNumber": "ORD-1042",
+      "channel": "Online",
+      "customerId": "c1",
+      "customerName": "Ananya Sharma",
+      "customerPhone": "+91 98112 34091",
+      "customerEmail": "ananya.sharma@example.com",
+      "shippingAddress": "C-42 Malviya Nagar, Jaipur 302017",
+      "items": [
+        {
+          "productId": "p1",
+          "variantId": "v-p1-m",
+          "name": "Pastel Rose Chanderi Suit Set",
+          "sku": "TC-SUIT-101-M",
+          "barcode": "8904100101012",
+          "size": "M",
+          "color": "Pastel Rose",
+          "quantity": 1,
+          "unitPrice": 3499,
+          "unitCost": 1850,
+          "gstRate": 12,
+          "hsnCode": "6204",
+          "image": "data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20640%20760%22%20width%3D%22640%22%20height%3D%22760%22%3E%0A%20%20%3Cdefs%3E%0A%20%20%20%20%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%23F7E8E4%22%2F%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23F2D7D0%22%2F%3E%0A%20%20%20%20%3C%2FlinearGradient%3E%0A%20%20%20%20%3Cpattern%20id%3D%22weave%22%20width%3D%2224%22%20height%3D%2224%22%20patternUnits%3D%22userSpaceOnUse%22%3E%0A%20%20%20%20%20%20%3Ccircle%20cx%3D%2212%22%20cy%3D%2212%22%20r%3D%221.2%22%20fill%3D%22%238B2020%22%20fill-opacity%3D%220.16%22%2F%3E%0A%20%20%20%20%3C%2Fpattern%3E%0A%20%20%3C%2Fdefs%3E%0A%20%20%3Crect%20width%3D%22640%22%20height%3D%22760%22%20fill%3D%22url(%23g)%22%2F%3E%0A%20%20%3Crect%20width%3D%22640%22%20height%3D%22760%22%20fill%3D%22url(%23weave)%22%2F%3E%0A%20%20%3Crect%20x%3D%2228%22%20y%3D%2228%22%20width%3D%22584%22%20height%3D%22704%22%20rx%3D%2228%22%20fill%3D%22none%22%20stroke%3D%22%238B2020%22%20stroke-opacity%3D%220.28%22%20stroke-width%3D%222%22%2F%3E%0A%20%20%3Ccircle%20cx%3D%22320%22%20cy%3D%22300%22%20r%3D%22128%22%20fill%3D%22%23ffffff%22%20fill-opacity%3D%220.55%22%20stroke%3D%22%238B2020%22%20stroke-opacity%3D%220.3%22%20stroke-width%3D%221.5%22%2F%3E%0A%20%20%3Cpath%20d%3D%22M260%20330%20Q320%20220%20380%20330%20Q320%20390%20260%20330%20Z%22%20fill%3D%22%238B2020%22%20fill-opacity%3D%220.18%22%20stroke%3D%22%238B2020%22%20stroke-width%3D%222%22%2F%3E%0A%20%20%3Ctext%20x%3D%22320%22%20y%3D%22308%22%20text-anchor%3D%22middle%22%20font-family%3D%22Georgia%2C%20serif%22%20font-size%3D%2238%22%20font-weight%3D%22700%22%20fill%3D%22%238B2020%22%3ETC%3C%2Ftext%3E%0A%20%20%3Ctext%20x%3D%22320%22%20y%3D%22510%22%20text-anchor%3D%22middle%22%20font-family%3D%22Georgia%2C%20serif%22%20font-size%3D%2228%22%20font-weight%3D%22600%22%20fill%3D%22%232C1E24%22%3EChanderi%20Suit%20Set%3C%2Ftext%3E%0A%20%20%3Ctext%20x%3D%22320%22%20y%3D%22552%22%20text-anchor%3D%22middle%22%20font-family%3D%22Arial%2C%20sans-serif%22%20font-size%3D%2216%22%20letter-spacing%3D%222%22%20fill%3D%22%235C4750%22%3EPASTEL%20ROSE%20%C2%B7%20HAND%20EMBROIDERED%3C%2Ftext%3E%0A%20%20%3Ctext%20x%3D%22320%22%20y%3D%22675%22%20text-anchor%3D%22middle%22%20font-family%3D%22Arial%2C%20sans-serif%22%20font-size%3D%2213%22%20letter-spacing%3D%223%22%20fill%3D%22%238B2020%22%3ETEENA%20COLLECTION%3C%2Ftext%3E%0A%3C%2Fsvg%3E"
+        },
+        {
+          "productId": "p2",
+          "variantId": "v-p2-fs",
+          "name": "Mint Organza Handloom Saree",
+          "sku": "TC-SAR-204-FS",
+          "barcode": "8904100204019",
+          "size": "Free Size",
+          "color": "Mint Green",
+          "quantity": 1,
+          "unitPrice": 4899,
+          "unitCost": 2700,
+          "gstRate": 5,
+          "hsnCode": "5007",
+          "image": "data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20640%20760%22%20width%3D%22640%22%20height%3D%22760%22%3E%0A%20%20%3Cdefs%3E%0A%20%20%20%20%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%23E6EFEA%22%2F%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23D3E4DA%22%2F%3E%0A%20%20%20%20%3C%2FlinearGradient%3E%0A%20%20%20%20%3Cpattern%20id%3D%22weave%22%20width%3D%2224%22%20height%3D%2224%22%20patternUnits%3D%22userSpaceOnUse%22%3E%0A%20%20%20%20%20%20%3Ccircle%20cx%3D%2212%22%20cy%3D%2212%22%20r%3D%221.2%22%20fill%3D%22%232E5A44%22%20fill-opacity%3D%220.16%22%2F%3E%0A%20%20%20%20%3C%2Fpattern%3E%0A%20%20%3C%2Fdefs%3E%0A%20%20%3Crect%20width%3D%22640%22%20height%3D%22760%22%20fill%3D%22url(%23g)%22%2F%3E%0A%20%20%3Crect%20width%3D%22640%22%20height%3D%22760%22%20fill%3D%22url(%23weave)%22%2F%3E%0A%20%20%3Crect%20x%3D%2228%22%20y%3D%2228%22%20width%3D%22584%22%20height%3D%22704%22%20rx%3D%2228%22%20fill%3D%22none%22%20stroke%3D%22%232E5A44%22%20stroke-opacity%3D%220.28%22%20stroke-width%3D%222%22%2F%3E%0A%20%20%3Ccircle%20cx%3D%22320%22%20cy%3D%22300%22%20r%3D%22128%22%20fill%3D%22%23ffffff%22%20fill-opacity%3D%220.55%22%20stroke%3D%22%232E5A44%22%20stroke-opacity%3D%220.3%22%20stroke-width%3D%221.5%22%2F%3E%0A%20%20%3Cpath%20d%3D%22M260%20330%20Q320%20220%20380%20330%20Q320%20390%20260%20330%20Z%22%20fill%3D%22%232E5A44%22%20fill-opacity%3D%220.18%22%20stroke%3D%22%232E5A44%22%20stroke-width%3D%222%22%2F%3E%0A%20%20%3Ctext%20x%3D%22320%22%20y%3D%22308%22%20text-anchor%3D%22middle%22%20font-family%3D%22Georgia%2C%20serif%22%20font-size%3D%2238%22%20font-weight%3D%22700%22%20fill%3D%22%232E5A44%22%3ETC%3C%2Ftext%3E%0A%20%20%3Ctext%20x%3D%22320%22%20y%3D%22510%22%20text-anchor%3D%22middle%22%20font-family%3D%22Georgia%2C%20serif%22%20font-size%3D%2228%22%20font-weight%3D%22600%22%20fill%3D%22%232C1E24%22%3EMint%20Organza%20Saree%3C%2Ftext%3E%0A%20%20%3Ctext%20x%3D%22320%22%20y%3D%22552%22%20text-anchor%3D%22middle%22%20font-family%3D%22Arial%2C%20sans-serif%22%20font-size%3D%2216%22%20letter-spacing%3D%222%22%20fill%3D%22%235C4750%22%3EPURE%20HANDLOOM%20%C2%B7%20ZARI%20BORDER%3C%2Ftext%3E%0A%20%20%3Ctext%20x%3D%22320%22%20y%3D%22675%22%20text-anchor%3D%22middle%22%20font-family%3D%22Arial%2C%20sans-serif%22%20font-size%3D%2213%22%20letter-spacing%3D%223%22%20fill%3D%22%232E5A44%22%3ETEENA%20COLLECTION%3C%2Ftext%3E%0A%3C%2Fsvg%3E"
+        }
+      ],
+      "subtotal": 8398,
+      "discountAmount": 0,
+      "shippingFee": 0,
+      "codFee": 0,
+      "gstTotal": 608.13,
+      "total": 8398,
+      "paymentMethod": "Razorpay",
+      "paymentStatus": "paid",
+      "status": "confirmed",
+      "shiprocket": {
+        "pushed": true,
+        "shipmentId": "SR-TC-55101",
+        "awb": "AWB77812041",
+        "courier": "BlueDart Express",
+        "trackingStatus": "AWB_GENERATED"
+      },
+      "createdAt": "2026-12-03T17:07:04.983Z",
+      "updatedAt": "2026-12-03T18:07:04.983Z"
+    },
+    {
+      "id": "ord-1041",
+      "orderNumber": "ORD-1041",
+      "channel": "WhatsApp",
+      "customerId": "c2",
+      "customerName": "Priya Verma",
+      "customerPhone": "+91 98201 77412",
+      "customerEmail": "priya.verma@example.com",
+      "shippingAddress": "18B Bandra West, Mumbai 400050",
+      "items": [
+        {
+          "productId": "p2",
+          "variantId": "v-p2-fs",
+          "name": "Mint Organza Handloom Saree",
+          "sku": "TC-SAR-204-FS",
+          "barcode": "8904100204019",
+          "size": "Free Size",
+          "color": "Mint Green",
+          "quantity": 1,
+          "unitPrice": 4899,
+          "unitCost": 2700,
+          "gstRate": 5,
+          "hsnCode": "5007",
+          "image": "data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20640%20760%22%20width%3D%22640%22%20height%3D%22760%22%3E%0A%20%20%3Cdefs%3E%0A%20%20%20%20%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%23E6EFEA%22%2F%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23D3E4DA%22%2F%3E%0A%20%20%20%20%3C%2FlinearGradient%3E%0A%20%20%20%20%3Cpattern%20id%3D%22weave%22%20width%3D%2224%22%20height%3D%2224%22%20patternUnits%3D%22userSpaceOnUse%22%3E%0A%20%20%20%20%20%20%3Ccircle%20cx%3D%2212%22%20cy%3D%2212%22%20r%3D%221.2%22%20fill%3D%22%232E5A44%22%20fill-opacity%3D%220.16%22%2F%3E%0A%20%20%20%20%3C%2Fpattern%3E%0A%20%20%3C%2Fdefs%3E%0A%20%20%3Crect%20width%3D%22640%22%20height%3D%22760%22%20fill%3D%22url(%23g)%22%2F%3E%0A%20%20%3Crect%20width%3D%22640%22%20height%3D%22760%22%20fill%3D%22url(%23weave)%22%2F%3E%0A%20%20%3Crect%20x%3D%2228%22%20y%3D%2228%22%20width%3D%22584%22%20height%3D%22704%22%20rx%3D%2228%22%20fill%3D%22none%22%20stroke%3D%22%232E5A44%22%20stroke-opacity%3D%220.28%22%20stroke-width%3D%222%22%2F%3E%0A%20%20%3Ccircle%20cx%3D%22320%22%20cy%3D%22300%22%20r%3D%22128%22%20fill%3D%22%23ffffff%22%20fill-opacity%3D%220.55%22%20stroke%3D%22%232E5A44%22%20stroke-opacity%3D%220.3%22%20stroke-width%3D%221.5%22%2F%3E%0A%20%20%3Cpath%20d%3D%22M260%20330%20Q320%20220%20380%20330%20Q320%20390%20260%20330%20Z%22%20fill%3D%22%232E5A44%22%20fill-opacity%3D%220.18%22%20stroke%3D%22%232E5A44%22%20stroke-width%3D%222%22%2F%3E%0A%20%20%3Ctext%20x%3D%22320%22%20y%3D%22308%22%20text-anchor%3D%22middle%22%20font-family%3D%22Georgia%2C%20serif%22%20font-size%3D%2238%22%20font-weight%3D%22700%22%20fill%3D%22%232E5A44%22%3ETC%3C%2Ftext%3E%0A%20%20%3Ctext%20x%3D%22320%22%20y%3D%22510%22%20text-anchor%3D%22middle%22%20font-family%3D%22Georgia%2C%20serif%22%20font-size%3D%2228%22%20font-weight%3D%22600%22%20fill%3D%22%232C1E24%22%3EMint%20Organza%20Saree%3C%2Ftext%3E%0A%20%20%3Ctext%20x%3D%22320%22%20y%3D%22552%22%20text-anchor%3D%22middle%22%20font-family%3D%22Arial%2C%20sans-serif%22%20font-size%3D%2216%22%20letter-spacing%3D%222%22%20fill%3D%22%235C4750%22%3EPURE%20HANDLOOM%20%C2%B7%20ZARI%20BORDER%3C%2Ftext%3E%0A%20%20%3Ctext%20x%3D%22320%22%20y%3D%22675%22%20text-anchor%3D%22middle%22%20font-family%3D%22Arial%2C%20sans-serif%22%20font-size%3D%2213%22%20letter-spacing%3D%223%22%20fill%3D%22%232E5A44%22%3ETEENA%20COLLECTION%3C%2Ftext%3E%0A%3C%2Fsvg%3E"
+        }
+      ],
+      "subtotal": 4899,
+      "discountAmount": 0,
+      "shippingFee": 0,
+      "codFee": 0,
+      "gstTotal": 233.29,
+      "total": 4899,
+      "paymentMethod": "UPI",
+      "paymentStatus": "paid",
+      "status": "packed",
+      "createdAt": "2026-12-03T13:07:04.983Z",
+      "updatedAt": "2026-12-03T15:07:04.983Z"
+    },
+    {
+      "id": "ord-1040",
+      "orderNumber": "ORD-1040",
+      "channel": "Online",
+      "customerId": "c3",
+      "customerName": "Meera Nair",
+      "customerPhone": "+91 97110 88234",
+      "customerEmail": "meera.nair@example.com",
+      "shippingAddress": "404 Indiranagar 100ft Rd, Bengaluru 560038",
+      "items": [
+        {
+          "productId": "p3",
+          "variantId": "v-p3-m",
+          "name": "Lilac Zardozi Festive Lehenga Suit",
+          "sku": "TC-BRD-309-M",
+          "barcode": "8904100309017",
+          "size": "M",
+          "color": "Lilac",
+          "quantity": 1,
+          "unitPrice": 8999,
+          "unitCost": 5100,
+          "gstRate": 12,
+          "hsnCode": "6204",
+          "image": "data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20640%20760%22%20width%3D%22640%22%20height%3D%22760%22%3E%0A%20%20%3Cdefs%3E%0A%20%20%20%20%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%23F3EAF4%22%2F%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23E5D4E8%22%2F%3E%0A%20%20%20%20%3C%2FlinearGradient%3E%0A%20%20%20%20%3Cpattern%20id%3D%22weave%22%20width%3D%2224%22%20height%3D%2224%22%20patternUnits%3D%22userSpaceOnUse%22%3E%0A%20%20%20%20%20%20%3Ccircle%20cx%3D%2212%22%20cy%3D%2212%22%20r%3D%221.2%22%20fill%3D%22%236B3B73%22%20fill-opacity%3D%220.16%22%2F%3E%0A%20%20%20%20%3C%2Fpattern%3E%0A%20%20%3C%2Fdefs%3E%0A%20%20%3Crect%20width%3D%22640%22%20height%3D%22760%22%20fill%3D%22url(%23g)%22%2F%3E%0A%20%20%3Crect%20width%3D%22640%22%20height%3D%22760%22%20fill%3D%22url(%23weave)%22%2F%3E%0A%20%20%3Crect%20x%3D%2228%22%20y%3D%2228%22%20width%3D%22584%22%20height%3D%22704%22%20rx%3D%2228%22%20fill%3D%22none%22%20stroke%3D%22%236B3B73%22%20stroke-opacity%3D%220.28%22%20stroke-width%3D%222%22%2F%3E%0A%20%20%3Ccircle%20cx%3D%22320%22%20cy%3D%22300%22%20r%3D%22128%22%20fill%3D%22%23ffffff%22%20fill-opacity%3D%220.55%22%20stroke%3D%22%236B3B73%22%20stroke-opacity%3D%220.3%22%20stroke-width%3D%221.5%22%2F%3E%0A%20%20%3Cpath%20d%3D%22M260%20330%20Q320%20220%20380%20330%20Q320%20390%20260%20330%20Z%22%20fill%3D%22%236B3B73%22%20fill-opacity%3D%220.18%22%20stroke%3D%22%236B3B73%22%20stroke-width%3D%222%22%2F%3E%0A%20%20%3Ctext%20x%3D%22320%22%20y%3D%22308%22%20text-anchor%3D%22middle%22%20font-family%3D%22Georgia%2C%20serif%22%20font-size%3D%2238%22%20font-weight%3D%22700%22%20fill%3D%22%236B3B73%22%3ETC%3C%2Ftext%3E%0A%20%20%3Ctext%20x%3D%22320%22%20y%3D%22510%22%20text-anchor%3D%22middle%22%20font-family%3D%22Georgia%2C%20serif%22%20font-size%3D%2228%22%20font-weight%3D%22600%22%20fill%3D%22%232C1E24%22%3ELilac%20Zardozi%20Lehenga%3C%2Ftext%3E%0A%20%20%3Ctext%20x%3D%22320%22%20y%3D%22552%22%20text-anchor%3D%22middle%22%20font-family%3D%22Arial%2C%20sans-serif%22%20font-size%3D%2216%22%20letter-spacing%3D%222%22%20fill%3D%22%235C4750%22%3EFESTIVE%20%26amp%3B%20BRIDAL%20COUTURE%3C%2Ftext%3E%0A%20%20%3Ctext%20x%3D%22320%22%20y%3D%22675%22%20text-anchor%3D%22middle%22%20font-family%3D%22Arial%2C%20sans-serif%22%20font-size%3D%2213%22%20letter-spacing%3D%223%22%20fill%3D%22%236B3B73%22%3ETEENA%20COLLECTION%3C%2Ftext%3E%0A%3C%2Fsvg%3E"
+        },
+        {
+          "productId": "p6",
+          "variantId": "v-p6-m",
+          "name": "Sage Muslin Gotta Patti Suit",
+          "sku": "TC-SUIT-118-M",
+          "barcode": "8904100118020",
+          "size": "M",
+          "color": "Sage Green",
+          "quantity": 1,
+          "unitPrice": 2999,
+          "unitCost": 1580,
+          "gstRate": 12,
+          "hsnCode": "6204",
+          "image": "data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20640%20760%22%20width%3D%22640%22%20height%3D%22760%22%3E%0A%20%20%3Cdefs%3E%0A%20%20%20%20%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%23E9F0EA%22%2F%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23D8E5DA%22%2F%3E%0A%20%20%20%20%3C%2FlinearGradient%3E%0A%20%20%20%20%3Cpattern%20id%3D%22weave%22%20width%3D%2224%22%20height%3D%2224%22%20patternUnits%3D%22userSpaceOnUse%22%3E%0A%20%20%20%20%20%20%3Ccircle%20cx%3D%2212%22%20cy%3D%2212%22%20r%3D%221.2%22%20fill%3D%22%23335C41%22%20fill-opacity%3D%220.16%22%2F%3E%0A%20%20%20%20%3C%2Fpattern%3E%0A%20%20%3C%2Fdefs%3E%0A%20%20%3Crect%20width%3D%22640%22%20height%3D%22760%22%20fill%3D%22url(%23g)%22%2F%3E%0A%20%20%3Crect%20width%3D%22640%22%20height%3D%22760%22%20fill%3D%22url(%23weave)%22%2F%3E%0A%20%20%3Crect%20x%3D%2228%22%20y%3D%2228%22%20width%3D%22584%22%20height%3D%22704%22%20rx%3D%2228%22%20fill%3D%22none%22%20stroke%3D%22%23335C41%22%20stroke-opacity%3D%220.28%22%20stroke-width%3D%222%22%2F%3E%0A%20%20%3Ccircle%20cx%3D%22320%22%20cy%3D%22300%22%20r%3D%22128%22%20fill%3D%22%23ffffff%22%20fill-opacity%3D%220.55%22%20stroke%3D%22%23335C41%22%20stroke-opacity%3D%220.3%22%20stroke-width%3D%221.5%22%2F%3E%0A%20%20%3Cpath%20d%3D%22M260%20330%20Q320%20220%20380%20330%20Q320%20390%20260%20330%20Z%22%20fill%3D%22%23335C41%22%20fill-opacity%3D%220.18%22%20stroke%3D%22%23335C41%22%20stroke-width%3D%222%22%2F%3E%0A%20%20%3Ctext%20x%3D%22320%22%20y%3D%22308%22%20text-anchor%3D%22middle%22%20font-family%3D%22Georgia%2C%20serif%22%20font-size%3D%2238%22%20font-weight%3D%22700%22%20fill%3D%22%23335C41%22%3ETC%3C%2Ftext%3E%0A%20%20%3Ctext%20x%3D%22320%22%20y%3D%22510%22%20text-anchor%3D%22middle%22%20font-family%3D%22Georgia%2C%20serif%22%20font-size%3D%2228%22%20font-weight%3D%22600%22%20fill%3D%22%232C1E24%22%3ESage%20Muslin%20Suit%3C%2Ftext%3E%0A%20%20%3Ctext%20x%3D%22320%22%20y%3D%22552%22%20text-anchor%3D%22middle%22%20font-family%3D%22Arial%2C%20sans-serif%22%20font-size%3D%2216%22%20letter-spacing%3D%222%22%20fill%3D%22%235C4750%22%3EGOTTA%20PATTI%20%C2%B7%20FESTIVE%20EDIT%3C%2Ftext%3E%0A%20%20%3Ctext%20x%3D%22320%22%20y%3D%22675%22%20text-anchor%3D%22middle%22%20font-family%3D%22Arial%2C%20sans-serif%22%20font-size%3D%2213%22%20letter-spacing%3D%223%22%20fill%3D%22%23335C41%22%3ETEENA%20COLLECTION%3C%2Ftext%3E%0A%3C%2Fsvg%3E"
+        }
+      ],
+      "subtotal": 11998,
+      "discountAmount": 1200,
+      "couponCode": "TEENA10",
+      "shippingFee": 0,
+      "codFee": 49,
+      "gstTotal": 1285.5,
+      "total": 10847,
+      "paymentMethod": "COD",
+      "paymentStatus": "unpaid",
+      "status": "placed",
+      "createdAt": "2026-12-02T17:07:04.983Z",
+      "updatedAt": "2026-12-02T17:07:04.983Z"
+    },
+    {
+      "id": "ord-1039",
+      "orderNumber": "ORD-1039",
+      "channel": "Online",
+      "customerId": "c4",
+      "customerName": "Kavita Joshi",
+      "customerPhone": "+91 99104 55120",
+      "customerEmail": "kavita.joshi@example.com",
+      "shippingAddress": "12 Civil Lines, Udaipur 313001",
+      "items": [
+        {
+          "productId": "p4",
+          "variantId": "v-p4-l",
+          "name": "Ivory Mulmul Block-Print Kurti",
+          "sku": "TC-ETH-412-L",
+          "barcode": "8904100412015",
+          "size": "L",
+          "color": "Ivory",
+          "quantity": 1,
+          "unitPrice": 1499,
+          "unitCost": 720,
+          "gstRate": 12,
+          "hsnCode": "6204",
+          "image": "data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20640%20760%22%20width%3D%22640%22%20height%3D%22760%22%3E%0A%20%20%3Cdefs%3E%0A%20%20%20%20%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%23FBF5E8%22%2F%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23F3E6CA%22%2F%3E%0A%20%20%20%20%3C%2FlinearGradient%3E%0A%20%20%20%20%3Cpattern%20id%3D%22weave%22%20width%3D%2224%22%20height%3D%2224%22%20patternUnits%3D%22userSpaceOnUse%22%3E%0A%20%20%20%20%20%20%3Ccircle%20cx%3D%2212%22%20cy%3D%2212%22%20r%3D%221.2%22%20fill%3D%22%23855E1A%22%20fill-opacity%3D%220.16%22%2F%3E%0A%20%20%20%20%3C%2Fpattern%3E%0A%20%20%3C%2Fdefs%3E%0A%20%20%3Crect%20width%3D%22640%22%20height%3D%22760%22%20fill%3D%22url(%23g)%22%2F%3E%0A%20%20%3Crect%20width%3D%22640%22%20height%3D%22760%22%20fill%3D%22url(%23weave)%22%2F%3E%0A%20%20%3Crect%20x%3D%2228%22%20y%3D%2228%22%20width%3D%22584%22%20height%3D%22704%22%20rx%3D%2228%22%20fill%3D%22none%22%20stroke%3D%22%23855E1A%22%20stroke-opacity%3D%220.28%22%20stroke-width%3D%222%22%2F%3E%0A%20%20%3Ccircle%20cx%3D%22320%22%20cy%3D%22300%22%20r%3D%22128%22%20fill%3D%22%23ffffff%22%20fill-opacity%3D%220.55%22%20stroke%3D%22%23855E1A%22%20stroke-opacity%3D%220.3%22%20stroke-width%3D%221.5%22%2F%3E%0A%20%20%3Cpath%20d%3D%22M260%20330%20Q320%20220%20380%20330%20Q320%20390%20260%20330%20Z%22%20fill%3D%22%23855E1A%22%20fill-opacity%3D%220.18%22%20stroke%3D%22%23855E1A%22%20stroke-width%3D%222%22%2F%3E%0A%20%20%3Ctext%20x%3D%22320%22%20y%3D%22308%22%20text-anchor%3D%22middle%22%20font-family%3D%22Georgia%2C%20serif%22%20font-size%3D%2238%22%20font-weight%3D%22700%22%20fill%3D%22%23855E1A%22%3ETC%3C%2Ftext%3E%0A%20%20%3Ctext%20x%3D%22320%22%20y%3D%22510%22%20text-anchor%3D%22middle%22%20font-family%3D%22Georgia%2C%20serif%22%20font-size%3D%2228%22%20font-weight%3D%22600%22%20fill%3D%22%232C1E24%22%3EMulmul%20Block-Print%3C%2Ftext%3E%0A%20%20%3Ctext%20x%3D%22320%22%20y%3D%22552%22%20text-anchor%3D%22middle%22%20font-family%3D%22Arial%2C%20sans-serif%22%20font-size%3D%2216%22%20letter-spacing%3D%222%22%20fill%3D%22%235C4750%22%3EIVORY%20COTTON%20%C2%B7%20DAILY%20ETHNIC%3C%2Ftext%3E%0A%20%20%3Ctext%20x%3D%22320%22%20y%3D%22675%22%20text-anchor%3D%22middle%22%20font-family%3D%22Arial%2C%20sans-serif%22%20font-size%3D%2213%22%20letter-spacing%3D%223%22%20fill%3D%22%23855E1A%22%3ETEENA%20COLLECTION%3C%2Ftext%3E%0A%3C%2Fsvg%3E"
+        }
+      ],
+      "subtotal": 1499,
+      "discountAmount": 0,
+      "shippingFee": 99,
+      "codFee": 49,
+      "gstTotal": 160.61,
+      "total": 1647,
+      "paymentMethod": "COD",
+      "paymentStatus": "unpaid",
+      "status": "shipped",
+      "shiprocket": {
+        "pushed": true,
+        "shipmentId": "SR-TC-54998",
+        "awb": "AWB77811920",
+        "courier": "Delhivery Surface",
+        "trackingStatus": "IN_TRANSIT"
+      },
+      "createdAt": "2026-12-01T15:07:04.983Z",
+      "updatedAt": "2026-12-02T13:07:04.983Z"
+    },
+    {
+      "id": "ord-1038",
+      "orderNumber": "ORD-1038",
+      "channel": "Online",
+      "customerId": "c5",
+      "customerName": "Sunita Rathore",
+      "customerPhone": "+91 98290 61122",
+      "customerEmail": "sunita.rathore@example.com",
+      "shippingAddress": "78 Vaishali Nagar, Jaipur 302021",
+      "items": [
+        {
+          "productId": "p5",
+          "variantId": "v-p5-fs",
+          "name": "Champagne Banarasi Silk Saree",
+          "sku": "TC-SAR-215-FS",
+          "barcode": "8904100215015",
+          "size": "Free Size",
+          "color": "Champagne Gold",
+          "quantity": 1,
+          "unitPrice": 6499,
+          "unitCost": 3800,
+          "gstRate": 5,
+          "hsnCode": "5007",
+          "image": "data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20640%20760%22%20width%3D%22640%22%20height%3D%22760%22%3E%0A%20%20%3Cdefs%3E%0A%20%20%20%20%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%23FBF1DC%22%2F%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23F0DEC0%22%2F%3E%0A%20%20%20%20%3C%2FlinearGradient%3E%0A%20%20%20%20%3Cpattern%20id%3D%22weave%22%20width%3D%2224%22%20height%3D%2224%22%20patternUnits%3D%22userSpaceOnUse%22%3E%0A%20%20%20%20%20%20%3Ccircle%20cx%3D%2212%22%20cy%3D%2212%22%20r%3D%221.2%22%20fill%3D%22%238B5E1A%22%20fill-opacity%3D%220.16%22%2F%3E%0A%20%20%20%20%3C%2Fpattern%3E%0A%20%20%3C%2Fdefs%3E%0A%20%20%3Crect%20width%3D%22640%22%20height%3D%22760%22%20fill%3D%22url(%23g)%22%2F%3E%0A%20%20%3Crect%20width%3D%22640%22%20height%3D%22760%22%20fill%3D%22url(%23weave)%22%2F%3E%0A%20%20%3Crect%20x%3D%2228%22%20y%3D%2228%22%20width%3D%22584%22%20height%3D%22704%22%20rx%3D%2228%22%20fill%3D%22none%22%20stroke%3D%22%238B5E1A%22%20stroke-opacity%3D%220.28%22%20stroke-width%3D%222%22%2F%3E%0A%20%20%3Ccircle%20cx%3D%22320%22%20cy%3D%22300%22%20r%3D%22128%22%20fill%3D%22%23ffffff%22%20fill-opacity%3D%220.55%22%20stroke%3D%22%238B5E1A%22%20stroke-opacity%3D%220.3%22%20stroke-width%3D%221.5%22%2F%3E%0A%20%20%3Cpath%20d%3D%22M260%20330%20Q320%20220%20380%20330%20Q320%20390%20260%20330%20Z%22%20fill%3D%22%238B5E1A%22%20fill-opacity%3D%220.18%22%20stroke%3D%22%238B5E1A%22%20stroke-width%3D%222%22%2F%3E%0A%20%20%3Ctext%20x%3D%22320%22%20y%3D%22308%22%20text-anchor%3D%22middle%22%20font-family%3D%22Georgia%2C%20serif%22%20font-size%3D%2238%22%20font-weight%3D%22700%22%20fill%3D%22%238B5E1A%22%3ETC%3C%2Ftext%3E%0A%20%20%3Ctext%20x%3D%22320%22%20y%3D%22510%22%20text-anchor%3D%22middle%22%20font-family%3D%22Georgia%2C%20serif%22%20font-size%3D%2228%22%20font-weight%3D%22600%22%20fill%3D%22%232C1E24%22%3EBanarasi%20Silk%20Saree%3C%2Ftext%3E%0A%20%20%3Ctext%20x%3D%22320%22%20y%3D%22552%22%20text-anchor%3D%22middle%22%20font-family%3D%22Arial%2C%20sans-serif%22%20font-size%3D%2216%22%20letter-spacing%3D%222%22%20fill%3D%22%235C4750%22%3ECHAMPAGNE%20GOLD%20%C2%B7%20KATAN%20WEAVE%3C%2Ftext%3E%0A%20%20%3Ctext%20x%3D%22320%22%20y%3D%22675%22%20text-anchor%3D%22middle%22%20font-family%3D%22Arial%2C%20sans-serif%22%20font-size%3D%2213%22%20letter-spacing%3D%223%22%20fill%3D%22%238B5E1A%22%3ETEENA%20COLLECTION%3C%2Ftext%3E%0A%3C%2Fsvg%3E"
+        },
+        {
+          "productId": "p8",
+          "variantId": "v-p8-fs",
+          "name": "Zardozi Velvet Potli",
+          "sku": "TC-ACC-601-FS",
+          "barcode": "8904100601013",
+          "size": "Free Size",
+          "color": "Wine Maroon",
+          "quantity": 1,
+          "unitPrice": 1899,
+          "unitCost": 890,
+          "gstRate": 3,
+          "hsnCode": "7117",
+          "image": "data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20640%20760%22%20width%3D%22640%22%20height%3D%22760%22%3E%0A%20%20%3Cdefs%3E%0A%20%20%20%20%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%23F6E4E8%22%2F%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23E8C8CF%22%2F%3E%0A%20%20%20%20%3C%2FlinearGradient%3E%0A%20%20%20%20%3Cpattern%20id%3D%22weave%22%20width%3D%2224%22%20height%3D%2224%22%20patternUnits%3D%22userSpaceOnUse%22%3E%0A%20%20%20%20%20%20%3Ccircle%20cx%3D%2212%22%20cy%3D%2212%22%20r%3D%221.2%22%20fill%3D%22%238B2020%22%20fill-opacity%3D%220.16%22%2F%3E%0A%20%20%20%20%3C%2Fpattern%3E%0A%20%20%3C%2Fdefs%3E%0A%20%20%3Crect%20width%3D%22640%22%20height%3D%22760%22%20fill%3D%22url(%23g)%22%2F%3E%0A%20%20%3Crect%20width%3D%22640%22%20height%3D%22760%22%20fill%3D%22url(%23weave)%22%2F%3E%0A%20%20%3Crect%20x%3D%2228%22%20y%3D%2228%22%20width%3D%22584%22%20height%3D%22704%22%20rx%3D%2228%22%20fill%3D%22none%22%20stroke%3D%22%238B2020%22%20stroke-opacity%3D%220.28%22%20stroke-width%3D%222%22%2F%3E%0A%20%20%3Ccircle%20cx%3D%22320%22%20cy%3D%22300%22%20r%3D%22128%22%20fill%3D%22%23ffffff%22%20fill-opacity%3D%220.55%22%20stroke%3D%22%238B2020%22%20stroke-opacity%3D%220.3%22%20stroke-width%3D%221.5%22%2F%3E%0A%20%20%3Cpath%20d%3D%22M260%20330%20Q320%20220%20380%20330%20Q320%20390%20260%20330%20Z%22%20fill%3D%22%238B2020%22%20fill-opacity%3D%220.18%22%20stroke%3D%22%238B2020%22%20stroke-width%3D%222%22%2F%3E%0A%20%20%3Ctext%20x%3D%22320%22%20y%3D%22308%22%20text-anchor%3D%22middle%22%20font-family%3D%22Georgia%2C%20serif%22%20font-size%3D%2238%22%20font-weight%3D%22700%22%20fill%3D%22%238B2020%22%3ETC%3C%2Ftext%3E%0A%20%20%3Ctext%20x%3D%22320%22%20y%3D%22510%22%20text-anchor%3D%22middle%22%20font-family%3D%22Georgia%2C%20serif%22%20font-size%3D%2228%22%20font-weight%3D%22600%22%20fill%3D%22%232C1E24%22%3EZardozi%20Velvet%20Potli%3C%2Ftext%3E%0A%20%20%3Ctext%20x%3D%22320%22%20y%3D%22552%22%20text-anchor%3D%22middle%22%20font-family%3D%22Arial%2C%20sans-serif%22%20font-size%3D%2216%22%20letter-spacing%3D%222%22%20fill%3D%22%235C4750%22%3EBRIDAL%20ACCESSORY%20%C2%B7%20HANDWORK%3C%2Ftext%3E%0A%20%20%3Ctext%20x%3D%22320%22%20y%3D%22675%22%20text-anchor%3D%22middle%22%20font-family%3D%22Arial%2C%20sans-serif%22%20font-size%3D%2213%22%20letter-spacing%3D%223%22%20fill%3D%22%238B2020%22%3ETEENA%20COLLECTION%3C%2Ftext%3E%0A%3C%2Fsvg%3E"
+        }
+      ],
+      "subtotal": 8398,
+      "discountAmount": 0,
+      "shippingFee": 0,
+      "codFee": 0,
+      "gstTotal": 364.79,
+      "total": 8398,
+      "paymentMethod": "Razorpay",
+      "paymentStatus": "paid",
+      "status": "delivered",
+      "shiprocket": {
+        "pushed": true,
+        "shipmentId": "SR-TC-54800",
+        "awb": "AWB77810044",
+        "courier": "BlueDart Express",
+        "trackingStatus": "DELIVERED"
+      },
+      "createdAt": "2026-11-29T16:07:04.983Z",
+      "updatedAt": "2026-12-01T18:07:04.983Z"
+    },
+    {
+      "id": "ord-1037",
+      "orderNumber": "ORD-1037",
+      "channel": "Online",
+      "customerId": "c2",
+      "customerName": "Priya Verma",
+      "customerPhone": "+91 98201 77412",
+      "customerEmail": "priya.verma@example.com",
+      "shippingAddress": "18B Bandra West, Mumbai 400050",
+      "items": [
+        {
+          "productId": "p7",
+          "variantId": "v-p7-fs",
+          "name": "Emerald Chanderi Dupatta",
+          "sku": "TC-DUP-501-FS",
+          "barcode": "8904100501016",
+          "size": "Free Size",
+          "color": "Emerald",
+          "quantity": 1,
+          "unitPrice": 1299,
+          "unitCost": 620,
+          "gstRate": 5,
+          "hsnCode": "6214",
+          "image": "data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20640%20760%22%20width%3D%22640%22%20height%3D%22760%22%3E%0A%20%20%3Cdefs%3E%0A%20%20%20%20%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%23E3EFEA%22%2F%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23C9E1D6%22%2F%3E%0A%20%20%20%20%3C%2FlinearGradient%3E%0A%20%20%20%20%3Cpattern%20id%3D%22weave%22%20width%3D%2224%22%20height%3D%2224%22%20patternUnits%3D%22userSpaceOnUse%22%3E%0A%20%20%20%20%20%20%3Ccircle%20cx%3D%2212%22%20cy%3D%2212%22%20r%3D%221.2%22%20fill%3D%22%231E5B45%22%20fill-opacity%3D%220.16%22%2F%3E%0A%20%20%20%20%3C%2Fpattern%3E%0A%20%20%3C%2Fdefs%3E%0A%20%20%3Crect%20width%3D%22640%22%20height%3D%22760%22%20fill%3D%22url(%23g)%22%2F%3E%0A%20%20%3Crect%20width%3D%22640%22%20height%3D%22760%22%20fill%3D%22url(%23weave)%22%2F%3E%0A%20%20%3Crect%20x%3D%2228%22%20y%3D%2228%22%20width%3D%22584%22%20height%3D%22704%22%20rx%3D%2228%22%20fill%3D%22none%22%20stroke%3D%22%231E5B45%22%20stroke-opacity%3D%220.28%22%20stroke-width%3D%222%22%2F%3E%0A%20%20%3Ccircle%20cx%3D%22320%22%20cy%3D%22300%22%20r%3D%22128%22%20fill%3D%22%23ffffff%22%20fill-opacity%3D%220.55%22%20stroke%3D%22%231E5B45%22%20stroke-opacity%3D%220.3%22%20stroke-width%3D%221.5%22%2F%3E%0A%20%20%3Cpath%20d%3D%22M260%20330%20Q320%20220%20380%20330%20Q320%20390%20260%20330%20Z%22%20fill%3D%22%231E5B45%22%20fill-opacity%3D%220.18%22%20stroke%3D%22%231E5B45%22%20stroke-width%3D%222%22%2F%3E%0A%20%20%3Ctext%20x%3D%22320%22%20y%3D%22308%22%20text-anchor%3D%22middle%22%20font-family%3D%22Georgia%2C%20serif%22%20font-size%3D%2238%22%20font-weight%3D%22700%22%20fill%3D%22%231E5B45%22%3ETC%3C%2Ftext%3E%0A%20%20%3Ctext%20x%3D%22320%22%20y%3D%22510%22%20text-anchor%3D%22middle%22%20font-family%3D%22Georgia%2C%20serif%22%20font-size%3D%2228%22%20font-weight%3D%22600%22%20fill%3D%22%232C1E24%22%3EChanderi%20Silk%20Dupatta%3C%2Ftext%3E%0A%20%20%3Ctext%20x%3D%22320%22%20y%3D%22552%22%20text-anchor%3D%22middle%22%20font-family%3D%22Arial%2C%20sans-serif%22%20font-size%3D%2216%22%20letter-spacing%3D%222%22%20fill%3D%22%235C4750%22%3EEMERALD%20%C2%B7%20SCALLOPED%20EDGE%3C%2Ftext%3E%0A%20%20%3Ctext%20x%3D%22320%22%20y%3D%22675%22%20text-anchor%3D%22middle%22%20font-family%3D%22Arial%2C%20sans-serif%22%20font-size%3D%2213%22%20letter-spacing%3D%223%22%20fill%3D%22%231E5B45%22%3ETEENA%20COLLECTION%3C%2Ftext%3E%0A%3C%2Fsvg%3E"
+        }
+      ],
+      "subtotal": 1299,
+      "discountAmount": 0,
+      "shippingFee": 99,
+      "codFee": 0,
+      "gstTotal": 61.86,
+      "total": 1398,
+      "paymentMethod": "Razorpay",
+      "paymentStatus": "refunded",
+      "status": "cancelled",
+      "stockRestored": true,
+      "notes": "Customer requested shade change before dispatch",
+      "createdAt": "2026-11-28T17:07:04.983Z",
+      "updatedAt": "2026-11-29T11:07:04.983Z"
+    }
+  ],
+  "posSales": [
+    {
+      "id": "pos-1",
+      "invoiceNumber": "POS-2026-001",
+      "tokenNumber": 1,
+      "tabName": "Counter 1",
+      "customerId": "c1",
+      "customerName": "Ananya Sharma",
+      "customerPhone": "+91 98112 34091",
+      "items": [
+        {
+          "productId": "p1",
+          "variantId": "v-p1-l",
+          "name": "Pastel Rose Chanderi Suit Set",
+          "sku": "TC-SUIT-101-L",
+          "barcode": "8904100101013",
+          "size": "L",
+          "color": "Pastel Rose",
+          "quantity": 1,
+          "unitPrice": 3499,
+          "unitCost": 1850,
+          "gstRate": 12,
+          "hsnCode": "6204",
+          "image": "data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20640%20760%22%20width%3D%22640%22%20height%3D%22760%22%3E%0A%20%20%3Cdefs%3E%0A%20%20%20%20%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%23F7E8E4%22%2F%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23F2D7D0%22%2F%3E%0A%20%20%20%20%3C%2FlinearGradient%3E%0A%20%20%20%20%3Cpattern%20id%3D%22weave%22%20width%3D%2224%22%20height%3D%2224%22%20patternUnits%3D%22userSpaceOnUse%22%3E%0A%20%20%20%20%20%20%3Ccircle%20cx%3D%2212%22%20cy%3D%2212%22%20r%3D%221.2%22%20fill%3D%22%238B2020%22%20fill-opacity%3D%220.16%22%2F%3E%0A%20%20%20%20%3C%2Fpattern%3E%0A%20%20%3C%2Fdefs%3E%0A%20%20%3Crect%20width%3D%22640%22%20height%3D%22760%22%20fill%3D%22url(%23g)%22%2F%3E%0A%20%20%3Crect%20width%3D%22640%22%20height%3D%22760%22%20fill%3D%22url(%23weave)%22%2F%3E%0A%20%20%3Crect%20x%3D%2228%22%20y%3D%2228%22%20width%3D%22584%22%20height%3D%22704%22%20rx%3D%2228%22%20fill%3D%22none%22%20stroke%3D%22%238B2020%22%20stroke-opacity%3D%220.28%22%20stroke-width%3D%222%22%2F%3E%0A%20%20%3Ccircle%20cx%3D%22320%22%20cy%3D%22300%22%20r%3D%22128%22%20fill%3D%22%23ffffff%22%20fill-opacity%3D%220.55%22%20stroke%3D%22%238B2020%22%20stroke-opacity%3D%220.3%22%20stroke-width%3D%221.5%22%2F%3E%0A%20%20%3Cpath%20d%3D%22M260%20330%20Q320%20220%20380%20330%20Q320%20390%20260%20330%20Z%22%20fill%3D%22%238B2020%22%20fill-opacity%3D%220.18%22%20stroke%3D%22%238B2020%22%20stroke-width%3D%222%22%2F%3E%0A%20%20%3Ctext%20x%3D%22320%22%20y%3D%22308%22%20text-anchor%3D%22middle%22%20font-family%3D%22Georgia%2C%20serif%22%20font-size%3D%2238%22%20font-weight%3D%22700%22%20fill%3D%22%238B2020%22%3ETC%3C%2Ftext%3E%0A%20%20%3Ctext%20x%3D%22320%22%20y%3D%22510%22%20text-anchor%3D%22middle%22%20font-family%3D%22Georgia%2C%20serif%22%20font-size%3D%2228%22%20font-weight%3D%22600%22%20fill%3D%22%232C1E24%22%3EChanderi%20Suit%20Set%3C%2Ftext%3E%0A%20%20%3Ctext%20x%3D%22320%22%20y%3D%22552%22%20text-anchor%3D%22middle%22%20font-family%3D%22Arial%2C%20sans-serif%22%20font-size%3D%2216%22%20letter-spacing%3D%222%22%20fill%3D%22%235C4750%22%3EPASTEL%20ROSE%20%C2%B7%20HAND%20EMBROIDERED%3C%2Ftext%3E%0A%20%20%3Ctext%20x%3D%22320%22%20y%3D%22675%22%20text-anchor%3D%22middle%22%20font-family%3D%22Arial%2C%20sans-serif%22%20font-size%3D%2213%22%20letter-spacing%3D%223%22%20fill%3D%22%238B2020%22%3ETEENA%20COLLECTION%3C%2Ftext%3E%0A%3C%2Fsvg%3E",
+          "returnedQty": 0
+        }
+      ],
+      "subtotal": 3499,
+      "discountType": "none",
+      "discountValue": 0,
+      "discountAmount": 0,
+      "creditApplied": 0,
+      "gstTotal": 374.89,
+      "total": 3499,
+      "moneyCollected": 3499,
+      "paymentMethod": "UPI",
+      "status": "completed",
+      "printerTarget": "thermal",
+      "createdAt": "2026-12-03T16:07:04.983Z"
+    },
+    {
+      "id": "pos-2",
+      "invoiceNumber": "POS-2026-002",
+      "tokenNumber": 2,
+      "tabName": "Counter 1",
+      "customerId": "c4",
+      "customerName": "Kavita Joshi",
+      "customerPhone": "+91 99104 55120",
+      "items": [
+        {
+          "productId": "p4",
+          "variantId": "v-p4-m",
+          "name": "Ivory Mulmul Block-Print Kurti",
+          "sku": "TC-ETH-412-M",
+          "barcode": "8904100412014",
+          "size": "M",
+          "color": "Ivory",
+          "quantity": 2,
+          "unitPrice": 1499,
+          "unitCost": 720,
+          "gstRate": 12,
+          "hsnCode": "6204",
+          "image": "data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20640%20760%22%20width%3D%22640%22%20height%3D%22760%22%3E%0A%20%20%3Cdefs%3E%0A%20%20%20%20%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%23FBF5E8%22%2F%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23F3E6CA%22%2F%3E%0A%20%20%20%20%3C%2FlinearGradient%3E%0A%20%20%20%20%3Cpattern%20id%3D%22weave%22%20width%3D%2224%22%20height%3D%2224%22%20patternUnits%3D%22userSpaceOnUse%22%3E%0A%20%20%20%20%20%20%3Ccircle%20cx%3D%2212%22%20cy%3D%2212%22%20r%3D%221.2%22%20fill%3D%22%23855E1A%22%20fill-opacity%3D%220.16%22%2F%3E%0A%20%20%20%20%3C%2Fpattern%3E%0A%20%20%3C%2Fdefs%3E%0A%20%20%3Crect%20width%3D%22640%22%20height%3D%22760%22%20fill%3D%22url(%23g)%22%2F%3E%0A%20%20%3Crect%20width%3D%22640%22%20height%3D%22760%22%20fill%3D%22url(%23weave)%22%2F%3E%0A%20%20%3Crect%20x%3D%2228%22%20y%3D%2228%22%20width%3D%22584%22%20height%3D%22704%22%20rx%3D%2228%22%20fill%3D%22none%22%20stroke%3D%22%23855E1A%22%20stroke-opacity%3D%220.28%22%20stroke-width%3D%222%22%2F%3E%0A%20%20%3Ccircle%20cx%3D%22320%22%20cy%3D%22300%22%20r%3D%22128%22%20fill%3D%22%23ffffff%22%20fill-opacity%3D%220.55%22%20stroke%3D%22%23855E1A%22%20stroke-opacity%3D%220.3%22%20stroke-width%3D%221.5%22%2F%3E%0A%20%20%3Cpath%20d%3D%22M260%20330%20Q320%20220%20380%20330%20Q320%20390%20260%20330%20Z%22%20fill%3D%22%23855E1A%22%20fill-opacity%3D%220.18%22%20stroke%3D%22%23855E1A%22%20stroke-width%3D%222%22%2F%3E%0A%20%20%3Ctext%20x%3D%22320%22%20y%3D%22308%22%20text-anchor%3D%22middle%22%20font-family%3D%22Georgia%2C%20serif%22%20font-size%3D%2238%22%20font-weight%3D%22700%22%20fill%3D%22%23855E1A%22%3ETC%3C%2Ftext%3E%0A%20%20%3Ctext%20x%3D%22320%22%20y%3D%22510%22%20text-anchor%3D%22middle%22%20font-family%3D%22Georgia%2C%20serif%22%20font-size%3D%2228%22%20font-weight%3D%22600%22%20fill%3D%22%232C1E24%22%3EMulmul%20Block-Print%3C%2Ftext%3E%0A%20%20%3Ctext%20x%3D%22320%22%20y%3D%22552%22%20text-anchor%3D%22middle%22%20font-family%3D%22Arial%2C%20sans-serif%22%20font-size%3D%2216%22%20letter-spacing%3D%222%22%20fill%3D%22%235C4750%22%3EIVORY%20COTTON%20%C2%B7%20DAILY%20ETHNIC%3C%2Ftext%3E%0A%20%20%3Ctext%20x%3D%22320%22%20y%3D%22675%22%20text-anchor%3D%22middle%22%20font-family%3D%22Arial%2C%20sans-serif%22%20font-size%3D%2213%22%20letter-spacing%3D%223%22%20fill%3D%22%23855E1A%22%3ETEENA%20COLLECTION%3C%2Ftext%3E%0A%3C%2Fsvg%3E",
+          "returnedQty": 0
+        }
+      ],
+      "subtotal": 2998,
+      "discountType": "fixed",
+      "discountValue": 198,
+      "discountAmount": 198,
+      "creditApplied": 0,
+      "gstTotal": 300,
+      "total": 2800,
+      "moneyCollected": 2800,
+      "paymentMethod": "Cash",
+      "cashTendered": 3000,
+      "changeDue": 200,
+      "status": "completed",
+      "printerTarget": "thermal",
+      "createdAt": "2026-12-02T16:07:04.983Z"
+    },
+    {
+      "id": "pos-3",
+      "invoiceNumber": "POS-2026-003",
+      "tokenNumber": 3,
+      "tabName": "Bridal Desk",
+      "customerId": "c3",
+      "customerName": "Meera Nair",
+      "customerPhone": "+91 97110 88234",
+      "items": [
+        {
+          "productId": "p6",
+          "variantId": "v-p6-l",
+          "name": "Sage Muslin Gotta Patti Suit",
+          "sku": "TC-SUIT-118-L",
+          "barcode": "8904100118021",
+          "size": "L",
+          "color": "Sage Green",
+          "quantity": 1,
+          "unitPrice": 2999,
+          "unitCost": 1580,
+          "gstRate": 12,
+          "hsnCode": "6204",
+          "image": "data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20640%20760%22%20width%3D%22640%22%20height%3D%22760%22%3E%0A%20%20%3Cdefs%3E%0A%20%20%20%20%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%23E9F0EA%22%2F%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23D8E5DA%22%2F%3E%0A%20%20%20%20%3C%2FlinearGradient%3E%0A%20%20%20%20%3Cpattern%20id%3D%22weave%22%20width%3D%2224%22%20height%3D%2224%22%20patternUnits%3D%22userSpaceOnUse%22%3E%0A%20%20%20%20%20%20%3Ccircle%20cx%3D%2212%22%20cy%3D%2212%22%20r%3D%221.2%22%20fill%3D%22%23335C41%22%20fill-opacity%3D%220.16%22%2F%3E%0A%20%20%20%20%3C%2Fpattern%3E%0A%20%20%3C%2Fdefs%3E%0A%20%20%3Crect%20width%3D%22640%22%20height%3D%22760%22%20fill%3D%22url(%23g)%22%2F%3E%0A%20%20%3Crect%20width%3D%22640%22%20height%3D%22760%22%20fill%3D%22url(%23weave)%22%2F%3E%0A%20%20%3Crect%20x%3D%2228%22%20y%3D%2228%22%20width%3D%22584%22%20height%3D%22704%22%20rx%3D%2228%22%20fill%3D%22none%22%20stroke%3D%22%23335C41%22%20stroke-opacity%3D%220.28%22%20stroke-width%3D%222%22%2F%3E%0A%20%20%3Ccircle%20cx%3D%22320%22%20cy%3D%22300%22%20r%3D%22128%22%20fill%3D%22%23ffffff%22%20fill-opacity%3D%220.55%22%20stroke%3D%22%23335C41%22%20stroke-opacity%3D%220.3%22%20stroke-width%3D%221.5%22%2F%3E%0A%20%20%3Cpath%20d%3D%22M260%20330%20Q320%20220%20380%20330%20Q320%20390%20260%20330%20Z%22%20fill%3D%22%23335C41%22%20fill-opacity%3D%220.18%22%20stroke%3D%22%23335C41%22%20stroke-width%3D%222%22%2F%3E%0A%20%20%3Ctext%20x%3D%22320%22%20y%3D%22308%22%20text-anchor%3D%22middle%22%20font-family%3D%22Georgia%2C%20serif%22%20font-size%3D%2238%22%20font-weight%3D%22700%22%20fill%3D%22%23335C41%22%3ETC%3C%2Ftext%3E%0A%20%20%3Ctext%20x%3D%22320%22%20y%3D%22510%22%20text-anchor%3D%22middle%22%20font-family%3D%22Georgia%2C%20serif%22%20font-size%3D%2228%22%20font-weight%3D%22600%22%20fill%3D%22%232C1E24%22%3ESage%20Muslin%20Suit%3C%2Ftext%3E%0A%20%20%3Ctext%20x%3D%22320%22%20y%3D%22552%22%20text-anchor%3D%22middle%22%20font-family%3D%22Arial%2C%20sans-serif%22%20font-size%3D%2216%22%20letter-spacing%3D%222%22%20fill%3D%22%235C4750%22%3EGOTTA%20PATTI%20%C2%B7%20FESTIVE%20EDIT%3C%2Ftext%3E%0A%20%20%3Ctext%20x%3D%22320%22%20y%3D%22675%22%20text-anchor%3D%22middle%22%20font-family%3D%22Arial%2C%20sans-serif%22%20font-size%3D%2213%22%20letter-spacing%3D%223%22%20fill%3D%22%23335C41%22%3ETEENA%20COLLECTION%3C%2Ftext%3E%0A%3C%2Fsvg%3E",
+          "returnedQty": 1
+        },
+        {
+          "productId": "p7",
+          "variantId": "v-p7-fs",
+          "name": "Emerald Chanderi Dupatta",
+          "sku": "TC-DUP-501-FS",
+          "barcode": "8904100501016",
+          "size": "Free Size",
+          "color": "Emerald",
+          "quantity": 1,
+          "unitPrice": 1299,
+          "unitCost": 620,
+          "gstRate": 5,
+          "hsnCode": "6214",
+          "image": "data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20640%20760%22%20width%3D%22640%22%20height%3D%22760%22%3E%0A%20%20%3Cdefs%3E%0A%20%20%20%20%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%23E3EFEA%22%2F%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23C9E1D6%22%2F%3E%0A%20%20%20%20%3C%2FlinearGradient%3E%0A%20%20%20%20%3Cpattern%20id%3D%22weave%22%20width%3D%2224%22%20height%3D%2224%22%20patternUnits%3D%22userSpaceOnUse%22%3E%0A%20%20%20%20%20%20%3Ccircle%20cx%3D%2212%22%20cy%3D%2212%22%20r%3D%221.2%22%20fill%3D%22%231E5B45%22%20fill-opacity%3D%220.16%22%2F%3E%0A%20%20%20%20%3C%2Fpattern%3E%0A%20%20%3C%2Fdefs%3E%0A%20%20%3Crect%20width%3D%22640%22%20height%3D%22760%22%20fill%3D%22url(%23g)%22%2F%3E%0A%20%20%3Crect%20width%3D%22640%22%20height%3D%22760%22%20fill%3D%22url(%23weave)%22%2F%3E%0A%20%20%3Crect%20x%3D%2228%22%20y%3D%2228%22%20width%3D%22584%22%20height%3D%22704%22%20rx%3D%2228%22%20fill%3D%22none%22%20stroke%3D%22%231E5B45%22%20stroke-opacity%3D%220.28%22%20stroke-width%3D%222%22%2F%3E%0A%20%20%3Ccircle%20cx%3D%22320%22%20cy%3D%22300%22%20r%3D%22128%22%20fill%3D%22%23ffffff%22%20fill-opacity%3D%220.55%22%20stroke%3D%22%231E5B45%22%20stroke-opacity%3D%220.3%22%20stroke-width%3D%221.5%22%2F%3E%0A%20%20%3Cpath%20d%3D%22M260%20330%20Q320%20220%20380%20330%20Q320%20390%20260%20330%20Z%22%20fill%3D%22%231E5B45%22%20fill-opacity%3D%220.18%22%20stroke%3D%22%231E5B45%22%20stroke-width%3D%222%22%2F%3E%0A%20%20%3Ctext%20x%3D%22320%22%20y%3D%22308%22%20text-anchor%3D%22middle%22%20font-family%3D%22Georgia%2C%20serif%22%20font-size%3D%2238%22%20font-weight%3D%22700%22%20fill%3D%22%231E5B45%22%3ETC%3C%2Ftext%3E%0A%20%20%3Ctext%20x%3D%22320%22%20y%3D%22510%22%20text-anchor%3D%22middle%22%20font-family%3D%22Georgia%2C%20serif%22%20font-size%3D%2228%22%20font-weight%3D%22600%22%20fill%3D%22%232C1E24%22%3EChanderi%20Silk%20Dupatta%3C%2Ftext%3E%0A%20%20%3Ctext%20x%3D%22320%22%20y%3D%22552%22%20text-anchor%3D%22middle%22%20font-family%3D%22Arial%2C%20sans-serif%22%20font-size%3D%2216%22%20letter-spacing%3D%222%22%20fill%3D%22%235C4750%22%3EEMERALD%20%C2%B7%20SCALLOPED%20EDGE%3C%2Ftext%3E%0A%20%20%3Ctext%20x%3D%22320%22%20y%3D%22675%22%20text-anchor%3D%22middle%22%20font-family%3D%22Arial%2C%20sans-serif%22%20font-size%3D%2213%22%20letter-spacing%3D%223%22%20fill%3D%22%231E5B45%22%3ETEENA%20COLLECTION%3C%2Ftext%3E%0A%3C%2Fsvg%3E",
+          "returnedQty": 0
+        }
+      ],
+      "subtotal": 4298,
+      "discountType": "percentage",
+      "discountValue": 10,
+      "discountAmount": 429.8,
+      "creditApplied": 0,
+      "gstTotal": 383.18,
+      "total": 3868.2,
+      "moneyCollected": 3868.2,
+      "paymentMethod": "Card",
+      "status": "completed",
+      "printerTarget": "a4",
+      "createdAt": "2026-12-01T14:07:04.983Z"
+    },
+    {
+      "id": "pos-4",
+      "invoiceNumber": "POS-2026-004",
+      "tokenNumber": 4,
+      "tabName": "Counter 2",
+      "customerId": "c1",
+      "customerName": "Ananya Sharma",
+      "customerPhone": "+91 98112 34091",
+      "items": [
+        {
+          "productId": "p2",
+          "variantId": "v-p2-fs",
+          "name": "Mint Organza Handloom Saree",
+          "sku": "TC-SAR-204-FS",
+          "barcode": "8904100204019",
+          "size": "Free Size",
+          "color": "Mint Green",
+          "quantity": 1,
+          "unitPrice": 4899,
+          "unitCost": 2700,
+          "gstRate": 5,
+          "hsnCode": "5007",
+          "image": "data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20640%20760%22%20width%3D%22640%22%20height%3D%22760%22%3E%0A%20%20%3Cdefs%3E%0A%20%20%20%20%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%23E6EFEA%22%2F%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23D3E4DA%22%2F%3E%0A%20%20%20%20%3C%2FlinearGradient%3E%0A%20%20%20%20%3Cpattern%20id%3D%22weave%22%20width%3D%2224%22%20height%3D%2224%22%20patternUnits%3D%22userSpaceOnUse%22%3E%0A%20%20%20%20%20%20%3Ccircle%20cx%3D%2212%22%20cy%3D%2212%22%20r%3D%221.2%22%20fill%3D%22%232E5A44%22%20fill-opacity%3D%220.16%22%2F%3E%0A%20%20%20%20%3C%2Fpattern%3E%0A%20%20%3C%2Fdefs%3E%0A%20%20%3Crect%20width%3D%22640%22%20height%3D%22760%22%20fill%3D%22url(%23g)%22%2F%3E%0A%20%20%3Crect%20width%3D%22640%22%20height%3D%22760%22%20fill%3D%22url(%23weave)%22%2F%3E%0A%20%20%3Crect%20x%3D%2228%22%20y%3D%2228%22%20width%3D%22584%22%20height%3D%22704%22%20rx%3D%2228%22%20fill%3D%22none%22%20stroke%3D%22%232E5A44%22%20stroke-opacity%3D%220.28%22%20stroke-width%3D%222%22%2F%3E%0A%20%20%3Ccircle%20cx%3D%22320%22%20cy%3D%22300%22%20r%3D%22128%22%20fill%3D%22%23ffffff%22%20fill-opacity%3D%220.55%22%20stroke%3D%22%232E5A44%22%20stroke-opacity%3D%220.3%22%20stroke-width%3D%221.5%22%2F%3E%0A%20%20%3Cpath%20d%3D%22M260%20330%20Q320%20220%20380%20330%20Q320%20390%20260%20330%20Z%22%20fill%3D%22%232E5A44%22%20fill-opacity%3D%220.18%22%20stroke%3D%22%232E5A44%22%20stroke-width%3D%222%22%2F%3E%0A%20%20%3Ctext%20x%3D%22320%22%20y%3D%22308%22%20text-anchor%3D%22middle%22%20font-family%3D%22Georgia%2C%20serif%22%20font-size%3D%2238%22%20font-weight%3D%22700%22%20fill%3D%22%232E5A44%22%3ETC%3C%2Ftext%3E%0A%20%20%3Ctext%20x%3D%22320%22%20y%3D%22510%22%20text-anchor%3D%22middle%22%20font-family%3D%22Georgia%2C%20serif%22%20font-size%3D%2228%22%20font-weight%3D%22600%22%20fill%3D%22%232C1E24%22%3EMint%20Organza%20Saree%3C%2Ftext%3E%0A%20%20%3Ctext%20x%3D%22320%22%20y%3D%22552%22%20text-anchor%3D%22middle%22%20font-family%3D%22Arial%2C%20sans-serif%22%20font-size%3D%2216%22%20letter-spacing%3D%222%22%20fill%3D%22%235C4750%22%3EPURE%20HANDLOOM%20%C2%B7%20ZARI%20BORDER%3C%2Ftext%3E%0A%20%20%3Ctext%20x%3D%22320%22%20y%3D%22675%22%20text-anchor%3D%22middle%22%20font-family%3D%22Arial%2C%20sans-serif%22%20font-size%3D%2213%22%20letter-spacing%3D%223%22%20fill%3D%22%232E5A44%22%3ETEENA%20COLLECTION%3C%2Ftext%3E%0A%3C%2Fsvg%3E",
+          "returnedQty": 0
+        },
+        {
+          "productId": "p8",
+          "variantId": "v-p8-fs",
+          "name": "Zardozi Velvet Potli",
+          "sku": "TC-ACC-601-FS",
+          "barcode": "8904100601013",
+          "size": "Free Size",
+          "color": "Wine Maroon",
+          "quantity": 1,
+          "unitPrice": 1899,
+          "unitCost": 890,
+          "gstRate": 3,
+          "hsnCode": "7117",
+          "image": "data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20640%20760%22%20width%3D%22640%22%20height%3D%22760%22%3E%0A%20%20%3Cdefs%3E%0A%20%20%20%20%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%23F6E4E8%22%2F%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23E8C8CF%22%2F%3E%0A%20%20%20%20%3C%2FlinearGradient%3E%0A%20%20%20%20%3Cpattern%20id%3D%22weave%22%20width%3D%2224%22%20height%3D%2224%22%20patternUnits%3D%22userSpaceOnUse%22%3E%0A%20%20%20%20%20%20%3Ccircle%20cx%3D%2212%22%20cy%3D%2212%22%20r%3D%221.2%22%20fill%3D%22%238B2020%22%20fill-opacity%3D%220.16%22%2F%3E%0A%20%20%20%20%3C%2Fpattern%3E%0A%20%20%3C%2Fdefs%3E%0A%20%20%3Crect%20width%3D%22640%22%20height%3D%22760%22%20fill%3D%22url(%23g)%22%2F%3E%0A%20%20%3Crect%20width%3D%22640%22%20height%3D%22760%22%20fill%3D%22url(%23weave)%22%2F%3E%0A%20%20%3Crect%20x%3D%2228%22%20y%3D%2228%22%20width%3D%22584%22%20height%3D%22704%22%20rx%3D%2228%22%20fill%3D%22none%22%20stroke%3D%22%238B2020%22%20stroke-opacity%3D%220.28%22%20stroke-width%3D%222%22%2F%3E%0A%20%20%3Ccircle%20cx%3D%22320%22%20cy%3D%22300%22%20r%3D%22128%22%20fill%3D%22%23ffffff%22%20fill-opacity%3D%220.55%22%20stroke%3D%22%238B2020%22%20stroke-opacity%3D%220.3%22%20stroke-width%3D%221.5%22%2F%3E%0A%20%20%3Cpath%20d%3D%22M260%20330%20Q320%20220%20380%20330%20Q320%20390%20260%20330%20Z%22%20fill%3D%22%238B2020%22%20fill-opacity%3D%220.18%22%20stroke%3D%22%238B2020%22%20stroke-width%3D%222%22%2F%3E%0A%20%20%3Ctext%20x%3D%22320%22%20y%3D%22308%22%20text-anchor%3D%22middle%22%20font-family%3D%22Georgia%2C%20serif%22%20font-size%3D%2238%22%20font-weight%3D%22700%22%20fill%3D%22%238B2020%22%3ETC%3C%2Ftext%3E%0A%20%20%3Ctext%20x%3D%22320%22%20y%3D%22510%22%20text-anchor%3D%22middle%22%20font-family%3D%22Georgia%2C%20serif%22%20font-size%3D%2228%22%20font-weight%3D%22600%22%20fill%3D%22%232C1E24%22%3EZardozi%20Velvet%20Potli%3C%2Ftext%3E%0A%20%20%3Ctext%20x%3D%22320%22%20y%3D%22552%22%20text-anchor%3D%22middle%22%20font-family%3D%22Arial%2C%20sans-serif%22%20font-size%3D%2216%22%20letter-spacing%3D%222%22%20fill%3D%22%235C4750%22%3EBRIDAL%20ACCESSORY%20%C2%B7%20HANDWORK%3C%2Ftext%3E%0A%20%20%3Ctext%20x%3D%22320%22%20y%3D%22675%22%20text-anchor%3D%22middle%22%20font-family%3D%22Arial%2C%20sans-serif%22%20font-size%3D%2213%22%20letter-spacing%3D%223%22%20fill%3D%22%238B2020%22%3ETEENA%20COLLECTION%3C%2Ftext%3E%0A%3C%2Fsvg%3E",
+          "returnedQty": 0
+        }
+      ],
+      "subtotal": 6798,
+      "discountType": "none",
+      "discountValue": 0,
+      "discountAmount": 0,
+      "creditVoucherCode": "TC-CR-7410",
+      "creditApplied": 500,
+      "gstTotal": 288.6,
+      "total": 6798,
+      "moneyCollected": 6298,
+      "paymentMethod": "Split",
+      "splitBreakdown": {
+        "cash": 3000,
+        "upi": 3298,
+        "card": 0
+      },
+      "status": "completed",
+      "printerTarget": "thermal",
+      "createdAt": "2026-11-30T17:07:04.983Z"
+    }
+  ],
+  "posReturns": [
+    {
+      "id": "posret-1",
+      "returnNumber": "RET-POS-101",
+      "posSaleId": "pos-3",
+      "invoiceNumber": "POS-2026-003",
+      "customerId": "c3",
+      "customerName": "Meera Nair",
+      "customerPhone": "+91 97110 88234",
+      "items": [
+        {
+          "productId": "p6",
+          "variantId": "v-p6-l",
+          "name": "Sage Muslin Gotta Patti Suit",
+          "sku": "TC-SUIT-118-L",
+          "size": "L",
+          "color": "Sage Green",
+          "quantity": 1,
+          "unitPaidPrice": 1200,
+          "lineRefund": 1200
+        }
+      ],
+      "totalRefund": 1200,
+      "reason": "Size Issue",
+      "notes": "Customer requested store credit for next bridal fitting",
+      "refundMethod": "StoreCredit",
+      "voucherCode": "TC-CR-8841",
+      "restockItems": true,
+      "createdAt": "2026-12-02T14:07:04.983Z"
+    }
+  ],
+  "returnVouchers": [
+    {
+      "id": "vouch-1",
+      "code": "TC-CR-8841",
+      "customerId": "c3",
+      "customerName": "Meera Nair",
+      "customerPhone": "+91 97110 88234",
+      "sourceInvoiceNumber": "POS-2026-003",
+      "originalAmount": 1200,
+      "remainingBalance": 1200,
+      "status": "active",
+      "ledger": [
+        {
+          "id": "led-1",
+          "type": "CREDIT_ISSUED",
+          "amount": 1200,
+          "reference": "RET-POS-101",
+          "note": "Issued on size exchange return",
+          "createdAt": "2026-12-02T14:07:04.983Z"
+        }
+      ],
+      "createdAt": "2026-12-02T14:07:04.983Z",
+      "updatedAt": "2026-12-02T14:07:04.983Z"
+    },
+    {
+      "id": "vouch-2",
+      "code": "TC-CR-7410",
+      "customerId": "c1",
+      "customerName": "Ananya Sharma",
+      "customerPhone": "+91 98112 34091",
+      "sourceInvoiceNumber": "POS-2026-000",
+      "originalAmount": 500,
+      "remainingBalance": 0,
+      "status": "consumed",
+      "ledger": [
+        {
+          "id": "led-2",
+          "type": "CREDIT_ISSUED",
+          "amount": 500,
+          "reference": "RET-POS-100",
+          "note": "Initial store credit",
+          "createdAt": "2026-11-27T16:07:04.983Z"
+        },
+        {
+          "id": "led-3",
+          "type": "CREDIT_USED",
+          "amount": 500,
+          "reference": "POS-2026-004",
+          "note": "Redeemed at POS Counter 2",
+          "createdAt": "2026-11-30T17:07:04.983Z"
+        }
+      ],
+      "createdAt": "2026-11-27T16:07:04.983Z",
+      "updatedAt": "2026-11-30T17:07:04.983Z"
+    }
+  ],
+  "onlineReturns": [
+    {
+      "id": "onlret-1",
+      "returnNumber": "RET-ONL-201",
+      "orderId": "ord-1038",
+      "orderNumber": "ORD-1038",
+      "customerName": "Sunita Rathore",
+      "customerPhone": "+91 98290 61122",
+      "customerEmail": "sunita.rathore@example.com",
+      "pickupAddress": "78 Vaishali Nagar, Jaipur 302021",
+      "reason": "Color Mismatch",
+      "customerComment": "Looking for a deeper maroon potli to match lehenga.",
+      "status": "requested",
+      "items": [
+        {
+          "productId": "p8",
+          "variantId": "v-p8-fs",
+          "name": "Zardozi Velvet Potli",
+          "sku": "TC-ACC-601-FS",
+          "quantity": 1,
+          "unitPrice": 1899,
+          "qcStatus": "pending"
+        }
+      ],
+      "restockOnPass": true,
+      "refundAmount": 1899,
+      "createdAt": "2026-12-03T11:07:04.983Z",
+      "updatedAt": "2026-12-03T11:07:04.983Z"
+    },
+    {
+      "id": "onlret-2",
+      "returnNumber": "RET-ONL-202",
+      "orderId": "ord-1039",
+      "orderNumber": "ORD-1039",
+      "customerName": "Kavita Joshi",
+      "customerPhone": "+91 99104 55120",
+      "customerEmail": "kavita.joshi@example.com",
+      "pickupAddress": "12 Civil Lines, Udaipur 313001",
+      "reason": "Size Issue",
+      "customerComment": "Exchange L for XL kurti.",
+      "status": "received",
+      "items": [
+        {
+          "productId": "p4",
+          "variantId": "v-p4-l",
+          "name": "Ivory Mulmul Block-Print Kurti",
+          "sku": "TC-ETH-412-L",
+          "quantity": 1,
+          "unitPrice": 1499,
+          "qcStatus": "pending"
+        }
+      ],
+      "restockOnPass": true,
+      "refundAmount": 1499,
+      "reversePickupAwb": "REV-AWB-99210",
+      "reverseCourier": "Delhivery Reverse",
+      "createdAt": "2026-12-02T15:07:04.983Z",
+      "updatedAt": "2026-12-03T14:07:04.983Z"
+    }
+  ],
+  "customers": [
+    {
+      "id": "c1",
+      "name": "Ananya Sharma",
+      "phone": "+91 98112 34091",
+      "email": "ananya.sharma@example.com",
+      "address": "C-42 Malviya Nagar",
+      "city": "Jaipur",
+      "channel": "Both",
+      "totalOrders": 6,
+      "totalSpent": 28450,
+      "lastOrderAt": "2026-12-03T16:07:04.983Z",
+      "createdAt": "2026-10-19T16:07:04.983Z"
+    },
+    {
+      "id": "c2",
+      "name": "Priya Verma",
+      "phone": "+91 98201 77412",
+      "email": "priya.verma@example.com",
+      "address": "18B Bandra West",
+      "city": "Mumbai",
+      "channel": "Online",
+      "totalOrders": 3,
+      "totalSpent": 14200,
+      "lastOrderAt": "2026-12-03T13:07:04.983Z",
+      "createdAt": "2026-11-03T16:07:04.983Z"
+    },
+    {
+      "id": "c3",
+      "name": "Meera Nair",
+      "phone": "+91 97110 88234",
+      "email": "meera.nair@example.com",
+      "address": "404 Indiranagar 100ft Rd",
+      "city": "Bengaluru",
+      "channel": "Both",
+      "totalOrders": 4,
+      "totalSpent": 21900,
+      "lastOrderAt": "2026-12-02T17:07:04.983Z",
+      "createdAt": "2026-11-05T16:07:04.983Z"
+    },
+    {
+      "id": "c4",
+      "name": "Kavita Joshi",
+      "phone": "+91 99104 55120",
+      "email": "kavita.joshi@example.com",
+      "address": "12 Civil Lines",
+      "city": "Udaipur",
+      "channel": "POS",
+      "totalOrders": 2,
+      "totalSpent": 4998,
+      "lastOrderAt": "2026-12-01T15:07:04.983Z",
+      "createdAt": "2026-11-13T16:07:04.983Z"
+    },
+    {
+      "id": "c5",
+      "name": "Sunita Rathore",
+      "phone": "+91 98290 61122",
+      "email": "sunita.rathore@example.com",
+      "address": "78 Vaishali Nagar",
+      "city": "Jaipur",
+      "channel": "Online",
+      "totalOrders": 2,
+      "totalSpent": 11398,
+      "lastOrderAt": "2026-11-30T14:07:04.983Z",
+      "createdAt": "2026-11-19T16:07:04.983Z"
+    }
+  ],
+  "coupons": [
+    {
+      "id": "cpn-1",
+      "code": "TEENA10",
+      "discountType": "percentage",
+      "discountValue": 10,
+      "minimumOrderValue": 2500,
+      "isPublic": true,
+      "isActive": true,
+      "channel": "all",
+      "usageCount": 14,
+      "totalRevenue": 68400,
+      "totalSavings": 6840,
+      "createdAt": "2026-11-03T16:07:04.984Z"
+    },
+    {
+      "id": "cpn-2",
+      "code": "BRIDAL15",
+      "discountType": "percentage",
+      "discountValue": 15,
+      "minimumOrderValue": 7500,
+      "isPublic": true,
+      "isActive": true,
+      "channel": "online",
+      "usageCount": 5,
+      "totalRevenue": 44995,
+      "totalSavings": 6749,
+      "createdAt": "2026-11-08T16:07:04.984Z"
+    },
+    {
+      "id": "cpn-3",
+      "code": "FIRST500",
+      "discountType": "fixed",
+      "discountValue": 500,
+      "minimumOrderValue": 3000,
+      "isPublic": true,
+      "isActive": true,
+      "channel": "online",
+      "usageCount": 9,
+      "totalRevenue": 38200,
+      "totalSavings": 4500,
+      "createdAt": "2026-11-13T16:07:04.984Z"
+    },
+    {
+      "id": "cpn-4",
+      "code": "BOUTIQUEVIP",
+      "discountType": "fixed",
+      "discountValue": 750,
+      "minimumOrderValue": 5000,
+      "isPublic": false,
+      "isActive": true,
+      "channel": "pos",
+      "usageCount": 4,
+      "totalRevenue": 24500,
+      "totalSavings": 3000,
+      "createdAt": "2026-11-18T16:07:04.984Z"
+    }
+  ],
+  "reviews": [
+    {
+      "id": "rev-1",
+      "productId": "p1",
+      "productName": "Pastel Rose Chanderi Suit Set",
+      "customerName": "Ananya Sharma",
+      "customerPhone": "+91 98112 34091",
+      "rating": 5,
+      "title": "Graceful drape & soft lining",
+      "comment": "The pastel rose shade looks even richer in person. Gotta patti finishing is super neat and comfortable all day.",
+      "images": [],
+      "verifiedPurchase": true,
+      "status": "approved",
+      "createdAt": "2026-11-29T16:07:04.984Z"
+    },
+    {
+      "id": "rev-2",
+      "productId": "p2",
+      "productName": "Mint Organza Handloom Saree",
+      "customerName": "Priya Verma",
+      "customerPhone": "+91 98201 77412",
+      "rating": 5,
+      "title": "Featherlight & festive!",
+      "comment": "Wore this for a daytime mehendi function. Received so many compliments!",
+      "images": [],
+      "verifiedPurchase": true,
+      "status": "approved",
+      "createdAt": "2026-11-30T16:07:04.984Z"
+    },
+    {
+      "id": "rev-3",
+      "productId": "p5",
+      "productName": "Champagne Banarasi Silk Saree",
+      "customerName": "Sunita Rathore",
+      "customerPhone": "+91 98290 61122",
+      "rating": 5,
+      "title": "Authentic katan weave",
+      "comment": "Heirloom quality Banarasi silk. Boutique packaging was lovely too.",
+      "images": [],
+      "verifiedPurchase": true,
+      "status": "approved",
+      "createdAt": "2026-12-01T16:07:04.984Z"
+    },
+    {
+      "id": "rev-4",
+      "productId": "p4",
+      "productName": "Ivory Mulmul Block-Print Kurti",
+      "customerName": "Ritika Gupta",
+      "rating": 4,
+      "title": "Great daily cotton kurti",
+      "comment": "Super breathable fabric. True to size chart.",
+      "images": [],
+      "verifiedPurchase": true,
+      "status": "pending",
+      "createdAt": "2026-12-03T07:07:04.984Z"
+    },
+    {
+      "id": "rev-5",
+      "productId": "p3",
+      "productName": "Lilac Zardozi Festive Lehenga Suit",
+      "customerName": "Neha Kulkarni",
+      "rating": 5,
+      "title": "Stunning sangeet outfit",
+      "comment": "Intricate zardozi handwork and quick video-call sizing help.",
+      "images": [],
+      "verifiedPurchase": false,
+      "status": "pending",
+      "createdAt": "2026-12-03T14:07:04.984Z"
+    }
+  ],
+  "queries": [
+    {
+      "id": "qry-1",
+      "ticketId": "TKT-1001",
+      "name": "Aditi Singhania",
+      "email": "aditi.s@example.com",
+      "phone": "+91 98180 44210",
+      "orderRef": "ORD-1042",
+      "subject": "Blouse custom tailoring measurement",
+      "message": "Can Teena Collection stitch the blouse for Mint Organza Saree to bust size 36 before dispatch?",
+      "status": "new",
+      "priority": "high",
+      "internalNotes": "",
+      "createdAt": "2026-12-03T15:07:04.984Z",
+      "updatedAt": "2026-12-03T15:07:04.984Z"
+    },
+    {
+      "id": "qry-2",
+      "ticketId": "TKT-1002",
+      "name": "Meera Nair",
+      "email": "meera.nair@example.com",
+      "phone": "+91 97110 88234",
+      "orderRef": "ORD-1040",
+      "subject": "Express shipping upgrade for Bengaluru",
+      "message": "Needed for a wedding this Saturday — please confirm air dispatch timeline.",
+      "status": "in_progress",
+      "priority": "urgent",
+      "internalNotes": "Checking BlueDart air slot from Jaipur hub.",
+      "createdAt": "2026-12-03T05:07:04.984Z",
+      "updatedAt": "2026-12-03T13:07:04.984Z"
+    },
+    {
+      "id": "qry-3",
+      "ticketId": "TKT-1003",
+      "name": "Shruti Desai",
+      "email": "shruti.d@example.com",
+      "phone": "+91 98250 11902",
+      "subject": "Bridal trousseau appointment",
+      "message": "Would like to book a Sunday 4 PM boutique visit with my family.",
+      "status": "resolved",
+      "priority": "normal",
+      "internalNotes": "Confirmed Sunday 4 PM slot with Senior Stylist.",
+      "createdAt": "2026-12-01T16:07:04.984Z",
+      "updatedAt": "2026-12-02T16:07:04.984Z"
+    },
+    {
+      "id": "qry-4",
+      "ticketId": "TKT-1004",
+      "name": "Pooja Malhotra",
+      "email": "pooja.m@example.com",
+      "phone": "+91 98109 33112",
+      "subject": "Wholesale inquiry for festive gifting",
+      "message": "Looking for 15 Chanderi dupattas in emerald & rose for sangeet favors.",
+      "status": "new",
+      "priority": "normal",
+      "internalNotes": "",
+      "createdAt": "2026-12-02T16:07:04.984Z",
+      "updatedAt": "2026-12-02T16:07:04.984Z"
+    }
+  ],
+  "smsLogs": [
+    {
+      "id": "sms-1",
+      "eventType": "online_sale",
+      "templateId": "DLT-TC-ORD-01",
+      "recipientPhone": "+91 98112 34091",
+      "recipientName": "Ananya Sharma",
+      "message": "Teena Collection: Thank you! Your order ORD-1042 of ₹8,398 is confirmed. Track updates via WhatsApp.",
+      "referenceNumber": "ORD-1042",
+      "status": "SENT",
+      "providerResponse": "MSG91-OK-99812",
+      "createdAt": "2026-12-03T17:07:04.984Z"
+    },
+    {
+      "id": "sms-2",
+      "eventType": "offline_pos_sale",
+      "templateId": "DLT-TC-POS-01",
+      "recipientPhone": "+91 98112 34091",
+      "recipientName": "Ananya Sharma",
+      "message": "Teena Collection Boutique: Invoice POS-2026-001 (₹3,499) via UPI. Thank you for visiting!",
+      "referenceNumber": "POS-2026-001",
+      "status": "SENT",
+      "providerResponse": "MSG91-OK-99805",
+      "createdAt": "2026-12-03T16:07:04.984Z"
+    },
+    {
+      "id": "sms-3",
+      "eventType": "online_sale",
+      "templateId": "DLT-TC-ORD-01",
+      "recipientPhone": "+91 97110 88234",
+      "recipientName": "Meera Nair",
+      "message": "Teena Collection: Order ORD-1040 (₹10,847 COD) received and queued for packing.",
+      "referenceNumber": "ORD-1040",
+      "status": "FAILED",
+      "providerResponse": "GATEWAY_TIMEOUT_RETRY",
+      "createdAt": "2026-12-02T17:07:04.984Z"
+    },
+    {
+      "id": "sms-4",
+      "eventType": "pos_return",
+      "templateId": "DLT-TC-RET-01",
+      "recipientPhone": "+91 97110 88234",
+      "recipientName": "Meera Nair",
+      "message": "Teena Collection: Store Credit Voucher TC-CR-8841 worth ₹1,200 issued against POS-2026-003.",
+      "referenceNumber": "RET-POS-101",
+      "status": "SENT",
+      "providerResponse": "MSG91-OK-99741",
+      "createdAt": "2026-12-02T14:07:04.984Z"
+    },
+    {
+      "id": "sms-5",
+      "eventType": "offline_pos_sale",
+      "templateId": "DLT-TC-POS-01",
+      "recipientPhone": "+91 99104 55120",
+      "recipientName": "Kavita Joshi",
+      "message": "Teena Collection Boutique: Invoice POS-2026-002 (₹2,800) via Cash. Thank you!",
+      "referenceNumber": "POS-2026-002",
+      "status": "SENT",
+      "providerResponse": "MSG91-OK-99710",
+      "createdAt": "2026-12-02T16:07:04.984Z"
+    },
+    {
+      "id": "sms-6",
+      "eventType": "order_cancelled",
+      "templateId": "DLT-TC-CAN-01",
+      "recipientPhone": "+91 98201 77412",
+      "recipientName": "Priya Verma",
+      "message": "Teena Collection: Order ORD-1037 has been cancelled & refund of ₹1,398 initiated.",
+      "referenceNumber": "ORD-1037",
+      "status": "SENT",
+      "providerResponse": "MSG91-OK-99612",
+      "createdAt": "2026-11-29T11:07:04.984Z"
+    }
+  ],
+  "heroSlides": [
+    {
+      "id": "hero-1",
+      "type": "image",
+      "url": "data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20640%20760%22%20width%3D%22640%22%20height%3D%22760%22%3E%0A%20%20%3Cdefs%3E%0A%20%20%20%20%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%23F7E8E4%22%2F%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23F3EAF4%22%2F%3E%0A%20%20%20%20%3C%2FlinearGradient%3E%0A%20%20%20%20%3Cpattern%20id%3D%22weave%22%20width%3D%2224%22%20height%3D%2224%22%20patternUnits%3D%22userSpaceOnUse%22%3E%0A%20%20%20%20%20%20%3Ccircle%20cx%3D%2212%22%20cy%3D%2212%22%20r%3D%221.2%22%20fill%3D%22%238B2020%22%20fill-opacity%3D%220.16%22%2F%3E%0A%20%20%20%20%3C%2Fpattern%3E%0A%20%20%3C%2Fdefs%3E%0A%20%20%3Crect%20width%3D%22640%22%20height%3D%22760%22%20fill%3D%22url(%23g)%22%2F%3E%0A%20%20%3Crect%20width%3D%22640%22%20height%3D%22760%22%20fill%3D%22url(%23weave)%22%2F%3E%0A%20%20%3Crect%20x%3D%2228%22%20y%3D%2228%22%20width%3D%22584%22%20height%3D%22704%22%20rx%3D%2228%22%20fill%3D%22none%22%20stroke%3D%22%238B2020%22%20stroke-opacity%3D%220.28%22%20stroke-width%3D%222%22%2F%3E%0A%20%20%3Ccircle%20cx%3D%22320%22%20cy%3D%22300%22%20r%3D%22128%22%20fill%3D%22%23ffffff%22%20fill-opacity%3D%220.55%22%20stroke%3D%22%238B2020%22%20stroke-opacity%3D%220.3%22%20stroke-width%3D%221.5%22%2F%3E%0A%20%20%3Cpath%20d%3D%22M260%20330%20Q320%20220%20380%20330%20Q320%20390%20260%20330%20Z%22%20fill%3D%22%238B2020%22%20fill-opacity%3D%220.18%22%20stroke%3D%22%238B2020%22%20stroke-width%3D%222%22%2F%3E%0A%20%20%3Ctext%20x%3D%22320%22%20y%3D%22308%22%20text-anchor%3D%22middle%22%20font-family%3D%22Georgia%2C%20serif%22%20font-size%3D%2238%22%20font-weight%3D%22700%22%20fill%3D%22%238B2020%22%3ETC%3C%2Ftext%3E%0A%20%20%3Ctext%20x%3D%22320%22%20y%3D%22510%22%20text-anchor%3D%22middle%22%20font-family%3D%22Georgia%2C%20serif%22%20font-size%3D%2228%22%20font-weight%3D%22600%22%20fill%3D%22%232C1E24%22%3EFestive%20Weaves%20'26%3C%2Ftext%3E%0A%20%20%3Ctext%20x%3D%22320%22%20y%3D%22552%22%20text-anchor%3D%22middle%22%20font-family%3D%22Arial%2C%20sans-serif%22%20font-size%3D%2216%22%20letter-spacing%3D%222%22%20fill%3D%22%235C4750%22%3EDESIGNER%20SUITS%20%26amp%3B%20HANDLOOM%20SAREES%3C%2Ftext%3E%0A%20%20%3Ctext%20x%3D%22320%22%20y%3D%22675%22%20text-anchor%3D%22middle%22%20font-family%3D%22Arial%2C%20sans-serif%22%20font-size%3D%2213%22%20letter-spacing%3D%223%22%20fill%3D%22%238B2020%22%3ETEENA%20COLLECTION%3C%2Ftext%3E%0A%3C%2Fsvg%3E",
+      "alt": "Teena Collection Festive Suits & Handloom Sarees",
+      "headline": "Modern Elegance in Every Weave & Drape",
+      "subheadline": "Handpicked Chanderi suits, Banarasi weaves & bridal trousseaus.",
+      "ctaLabel": "Explore Collections",
+      "ctaHref": "#collections",
+      "sortOrder": 1
+    },
+    {
+      "id": "hero-2",
+      "type": "image",
+      "url": "data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20640%20760%22%20width%3D%22640%22%20height%3D%22760%22%3E%0A%20%20%3Cdefs%3E%0A%20%20%20%20%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%23FBF1DC%22%2F%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23F7E8E4%22%2F%3E%0A%20%20%20%20%3C%2FlinearGradient%3E%0A%20%20%20%20%3Cpattern%20id%3D%22weave%22%20width%3D%2224%22%20height%3D%2224%22%20patternUnits%3D%22userSpaceOnUse%22%3E%0A%20%20%20%20%20%20%3Ccircle%20cx%3D%2212%22%20cy%3D%2212%22%20r%3D%221.2%22%20fill%3D%22%239D4E4E%22%20fill-opacity%3D%220.16%22%2F%3E%0A%20%20%20%20%3C%2Fpattern%3E%0A%20%20%3C%2Fdefs%3E%0A%20%20%3Crect%20width%3D%22640%22%20height%3D%22760%22%20fill%3D%22url(%23g)%22%2F%3E%0A%20%20%3Crect%20width%3D%22640%22%20height%3D%22760%22%20fill%3D%22url(%23weave)%22%2F%3E%0A%20%20%3Crect%20x%3D%2228%22%20y%3D%2228%22%20width%3D%22584%22%20height%3D%22704%22%20rx%3D%2228%22%20fill%3D%22none%22%20stroke%3D%22%239D4E4E%22%20stroke-opacity%3D%220.28%22%20stroke-width%3D%222%22%2F%3E%0A%20%20%3Ccircle%20cx%3D%22320%22%20cy%3D%22300%22%20r%3D%22128%22%20fill%3D%22%23ffffff%22%20fill-opacity%3D%220.55%22%20stroke%3D%22%239D4E4E%22%20stroke-opacity%3D%220.3%22%20stroke-width%3D%221.5%22%2F%3E%0A%20%20%3Cpath%20d%3D%22M260%20330%20Q320%20220%20380%20330%20Q320%20390%20260%20330%20Z%22%20fill%3D%22%239D4E4E%22%20fill-opacity%3D%220.18%22%20stroke%3D%22%239D4E4E%22%20stroke-width%3D%222%22%2F%3E%0A%20%20%3Ctext%20x%3D%22320%22%20y%3D%22308%22%20text-anchor%3D%22middle%22%20font-family%3D%22Georgia%2C%20serif%22%20font-size%3D%2238%22%20font-weight%3D%22700%22%20fill%3D%22%239D4E4E%22%3ETC%3C%2Ftext%3E%0A%20%20%3Ctext%20x%3D%22320%22%20y%3D%22510%22%20text-anchor%3D%22middle%22%20font-family%3D%22Georgia%2C%20serif%22%20font-size%3D%2228%22%20font-weight%3D%22600%22%20fill%3D%22%232C1E24%22%3EBridal%20Trousseau%3C%2Ftext%3E%0A%20%20%3Ctext%20x%3D%22320%22%20y%3D%22552%22%20text-anchor%3D%22middle%22%20font-family%3D%22Arial%2C%20sans-serif%22%20font-size%3D%2216%22%20letter-spacing%3D%222%22%20fill%3D%22%235C4750%22%3EZARDOZI%20%C2%B7%20BANARASI%20%C2%B7%20CHANDERI%3C%2Ftext%3E%0A%20%20%3Ctext%20x%3D%22320%22%20y%3D%22675%22%20text-anchor%3D%22middle%22%20font-family%3D%22Arial%2C%20sans-serif%22%20font-size%3D%2213%22%20letter-spacing%3D%223%22%20fill%3D%22%239D4E4E%22%3ETEENA%20COLLECTION%3C%2Ftext%3E%0A%3C%2Fsvg%3E",
+      "alt": "Bridal Trousseau & Zardozi Collection",
+      "headline": "Curated Bridal & Festive Edit '26",
+      "subheadline": "Book a complimentary boutique trial or WhatsApp video-call styling.",
+      "ctaLabel": "Shop Festive Wear",
+      "ctaHref": "#sec-festive-bridal",
+      "sortOrder": 2
+    }
+  ],
+  "mediaAssets": [
+    {
+      "id": "med-1",
+      "name": "Pastel Rose Chanderi Suit",
+      "url": "data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20640%20760%22%20width%3D%22640%22%20height%3D%22760%22%3E%0A%20%20%3Cdefs%3E%0A%20%20%20%20%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%23F7E8E4%22%2F%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23F2D7D0%22%2F%3E%0A%20%20%20%20%3C%2FlinearGradient%3E%0A%20%20%20%20%3Cpattern%20id%3D%22weave%22%20width%3D%2224%22%20height%3D%2224%22%20patternUnits%3D%22userSpaceOnUse%22%3E%0A%20%20%20%20%20%20%3Ccircle%20cx%3D%2212%22%20cy%3D%2212%22%20r%3D%221.2%22%20fill%3D%22%238B2020%22%20fill-opacity%3D%220.16%22%2F%3E%0A%20%20%20%20%3C%2Fpattern%3E%0A%20%20%3C%2Fdefs%3E%0A%20%20%3Crect%20width%3D%22640%22%20height%3D%22760%22%20fill%3D%22url(%23g)%22%2F%3E%0A%20%20%3Crect%20width%3D%22640%22%20height%3D%22760%22%20fill%3D%22url(%23weave)%22%2F%3E%0A%20%20%3Crect%20x%3D%2228%22%20y%3D%2228%22%20width%3D%22584%22%20height%3D%22704%22%20rx%3D%2228%22%20fill%3D%22none%22%20stroke%3D%22%238B2020%22%20stroke-opacity%3D%220.28%22%20stroke-width%3D%222%22%2F%3E%0A%20%20%3Ccircle%20cx%3D%22320%22%20cy%3D%22300%22%20r%3D%22128%22%20fill%3D%22%23ffffff%22%20fill-opacity%3D%220.55%22%20stroke%3D%22%238B2020%22%20stroke-opacity%3D%220.3%22%20stroke-width%3D%221.5%22%2F%3E%0A%20%20%3Cpath%20d%3D%22M260%20330%20Q320%20220%20380%20330%20Q320%20390%20260%20330%20Z%22%20fill%3D%22%238B2020%22%20fill-opacity%3D%220.18%22%20stroke%3D%22%238B2020%22%20stroke-width%3D%222%22%2F%3E%0A%20%20%3Ctext%20x%3D%22320%22%20y%3D%22308%22%20text-anchor%3D%22middle%22%20font-family%3D%22Georgia%2C%20serif%22%20font-size%3D%2238%22%20font-weight%3D%22700%22%20fill%3D%22%238B2020%22%3ETC%3C%2Ftext%3E%0A%20%20%3Ctext%20x%3D%22320%22%20y%3D%22510%22%20text-anchor%3D%22middle%22%20font-family%3D%22Georgia%2C%20serif%22%20font-size%3D%2228%22%20font-weight%3D%22600%22%20fill%3D%22%232C1E24%22%3EChanderi%20Suit%20Set%3C%2Ftext%3E%0A%20%20%3Ctext%20x%3D%22320%22%20y%3D%22552%22%20text-anchor%3D%22middle%22%20font-family%3D%22Arial%2C%20sans-serif%22%20font-size%3D%2216%22%20letter-spacing%3D%222%22%20fill%3D%22%235C4750%22%3EPASTEL%20ROSE%20%C2%B7%20HAND%20EMBROIDERED%3C%2Ftext%3E%0A%20%20%3Ctext%20x%3D%22320%22%20y%3D%22675%22%20text-anchor%3D%22middle%22%20font-family%3D%22Arial%2C%20sans-serif%22%20font-size%3D%2213%22%20letter-spacing%3D%223%22%20fill%3D%22%238B2020%22%3ETEENA%20COLLECTION%3C%2Ftext%3E%0A%3C%2Fsvg%3E",
+      "type": "image",
+      "tags": [
+        "suits",
+        "chanderi",
+        "pastel"
+      ],
+      "createdAt": "2026-11-18T16:07:04.984Z"
+    },
+    {
+      "id": "med-2",
+      "name": "Mint Organza Saree",
+      "url": "data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20640%20760%22%20width%3D%22640%22%20height%3D%22760%22%3E%0A%20%20%3Cdefs%3E%0A%20%20%20%20%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%23E6EFEA%22%2F%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23D3E4DA%22%2F%3E%0A%20%20%20%20%3C%2FlinearGradient%3E%0A%20%20%20%20%3Cpattern%20id%3D%22weave%22%20width%3D%2224%22%20height%3D%2224%22%20patternUnits%3D%22userSpaceOnUse%22%3E%0A%20%20%20%20%20%20%3Ccircle%20cx%3D%2212%22%20cy%3D%2212%22%20r%3D%221.2%22%20fill%3D%22%232E5A44%22%20fill-opacity%3D%220.16%22%2F%3E%0A%20%20%20%20%3C%2Fpattern%3E%0A%20%20%3C%2Fdefs%3E%0A%20%20%3Crect%20width%3D%22640%22%20height%3D%22760%22%20fill%3D%22url(%23g)%22%2F%3E%0A%20%20%3Crect%20width%3D%22640%22%20height%3D%22760%22%20fill%3D%22url(%23weave)%22%2F%3E%0A%20%20%3Crect%20x%3D%2228%22%20y%3D%2228%22%20width%3D%22584%22%20height%3D%22704%22%20rx%3D%2228%22%20fill%3D%22none%22%20stroke%3D%22%232E5A44%22%20stroke-opacity%3D%220.28%22%20stroke-width%3D%222%22%2F%3E%0A%20%20%3Ccircle%20cx%3D%22320%22%20cy%3D%22300%22%20r%3D%22128%22%20fill%3D%22%23ffffff%22%20fill-opacity%3D%220.55%22%20stroke%3D%22%232E5A44%22%20stroke-opacity%3D%220.3%22%20stroke-width%3D%221.5%22%2F%3E%0A%20%20%3Cpath%20d%3D%22M260%20330%20Q320%20220%20380%20330%20Q320%20390%20260%20330%20Z%22%20fill%3D%22%232E5A44%22%20fill-opacity%3D%220.18%22%20stroke%3D%22%232E5A44%22%20stroke-width%3D%222%22%2F%3E%0A%20%20%3Ctext%20x%3D%22320%22%20y%3D%22308%22%20text-anchor%3D%22middle%22%20font-family%3D%22Georgia%2C%20serif%22%20font-size%3D%2238%22%20font-weight%3D%22700%22%20fill%3D%22%232E5A44%22%3ETC%3C%2Ftext%3E%0A%20%20%3Ctext%20x%3D%22320%22%20y%3D%22510%22%20text-anchor%3D%22middle%22%20font-family%3D%22Georgia%2C%20serif%22%20font-size%3D%2228%22%20font-weight%3D%22600%22%20fill%3D%22%232C1E24%22%3EMint%20Organza%20Saree%3C%2Ftext%3E%0A%20%20%3Ctext%20x%3D%22320%22%20y%3D%22552%22%20text-anchor%3D%22middle%22%20font-family%3D%22Arial%2C%20sans-serif%22%20font-size%3D%2216%22%20letter-spacing%3D%222%22%20fill%3D%22%235C4750%22%3EPURE%20HANDLOOM%20%C2%B7%20ZARI%20BORDER%3C%2Ftext%3E%0A%20%20%3Ctext%20x%3D%22320%22%20y%3D%22675%22%20text-anchor%3D%22middle%22%20font-family%3D%22Arial%2C%20sans-serif%22%20font-size%3D%2213%22%20letter-spacing%3D%223%22%20fill%3D%22%232E5A44%22%3ETEENA%20COLLECTION%3C%2Ftext%3E%0A%3C%2Fsvg%3E",
+      "type": "image",
+      "tags": [
+        "sarees",
+        "organza",
+        "handloom"
+      ],
+      "createdAt": "2026-11-19T16:07:04.984Z"
+    },
+    {
+      "id": "med-3",
+      "name": "Lilac Zardozi Lehenga",
+      "url": "data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20640%20760%22%20width%3D%22640%22%20height%3D%22760%22%3E%0A%20%20%3Cdefs%3E%0A%20%20%20%20%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%23F3EAF4%22%2F%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23E5D4E8%22%2F%3E%0A%20%20%20%20%3C%2FlinearGradient%3E%0A%20%20%20%20%3Cpattern%20id%3D%22weave%22%20width%3D%2224%22%20height%3D%2224%22%20patternUnits%3D%22userSpaceOnUse%22%3E%0A%20%20%20%20%20%20%3Ccircle%20cx%3D%2212%22%20cy%3D%2212%22%20r%3D%221.2%22%20fill%3D%22%236B3B73%22%20fill-opacity%3D%220.16%22%2F%3E%0A%20%20%20%20%3C%2Fpattern%3E%0A%20%20%3C%2Fdefs%3E%0A%20%20%3Crect%20width%3D%22640%22%20height%3D%22760%22%20fill%3D%22url(%23g)%22%2F%3E%0A%20%20%3Crect%20width%3D%22640%22%20height%3D%22760%22%20fill%3D%22url(%23weave)%22%2F%3E%0A%20%20%3Crect%20x%3D%2228%22%20y%3D%2228%22%20width%3D%22584%22%20height%3D%22704%22%20rx%3D%2228%22%20fill%3D%22none%22%20stroke%3D%22%236B3B73%22%20stroke-opacity%3D%220.28%22%20stroke-width%3D%222%22%2F%3E%0A%20%20%3Ccircle%20cx%3D%22320%22%20cy%3D%22300%22%20r%3D%22128%22%20fill%3D%22%23ffffff%22%20fill-opacity%3D%220.55%22%20stroke%3D%22%236B3B73%22%20stroke-opacity%3D%220.3%22%20stroke-width%3D%221.5%22%2F%3E%0A%20%20%3Cpath%20d%3D%22M260%20330%20Q320%20220%20380%20330%20Q320%20390%20260%20330%20Z%22%20fill%3D%22%236B3B73%22%20fill-opacity%3D%220.18%22%20stroke%3D%22%236B3B73%22%20stroke-width%3D%222%22%2F%3E%0A%20%20%3Ctext%20x%3D%22320%22%20y%3D%22308%22%20text-anchor%3D%22middle%22%20font-family%3D%22Georgia%2C%20serif%22%20font-size%3D%2238%22%20font-weight%3D%22700%22%20fill%3D%22%236B3B73%22%3ETC%3C%2Ftext%3E%0A%20%20%3Ctext%20x%3D%22320%22%20y%3D%22510%22%20text-anchor%3D%22middle%22%20font-family%3D%22Georgia%2C%20serif%22%20font-size%3D%2228%22%20font-weight%3D%22600%22%20fill%3D%22%232C1E24%22%3ELilac%20Zardozi%20Lehenga%3C%2Ftext%3E%0A%20%20%3Ctext%20x%3D%22320%22%20y%3D%22552%22%20text-anchor%3D%22middle%22%20font-family%3D%22Arial%2C%20sans-serif%22%20font-size%3D%2216%22%20letter-spacing%3D%222%22%20fill%3D%22%235C4750%22%3EFESTIVE%20%26amp%3B%20BRIDAL%20COUTURE%3C%2Ftext%3E%0A%20%20%3Ctext%20x%3D%22320%22%20y%3D%22675%22%20text-anchor%3D%22middle%22%20font-family%3D%22Arial%2C%20sans-serif%22%20font-size%3D%2213%22%20letter-spacing%3D%223%22%20fill%3D%22%236B3B73%22%3ETEENA%20COLLECTION%3C%2Ftext%3E%0A%3C%2Fsvg%3E",
+      "type": "image",
+      "tags": [
+        "bridal",
+        "zardozi",
+        "festive"
+      ],
+      "createdAt": "2026-11-21T16:07:04.984Z"
+    },
+    {
+      "id": "med-4",
+      "name": "Ivory Mulmul Kurti",
+      "url": "data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20640%20760%22%20width%3D%22640%22%20height%3D%22760%22%3E%0A%20%20%3Cdefs%3E%0A%20%20%20%20%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%23FBF5E8%22%2F%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23F3E6CA%22%2F%3E%0A%20%20%20%20%3C%2FlinearGradient%3E%0A%20%20%20%20%3Cpattern%20id%3D%22weave%22%20width%3D%2224%22%20height%3D%2224%22%20patternUnits%3D%22userSpaceOnUse%22%3E%0A%20%20%20%20%20%20%3Ccircle%20cx%3D%2212%22%20cy%3D%2212%22%20r%3D%221.2%22%20fill%3D%22%23855E1A%22%20fill-opacity%3D%220.16%22%2F%3E%0A%20%20%20%20%3C%2Fpattern%3E%0A%20%20%3C%2Fdefs%3E%0A%20%20%3Crect%20width%3D%22640%22%20height%3D%22760%22%20fill%3D%22url(%23g)%22%2F%3E%0A%20%20%3Crect%20width%3D%22640%22%20height%3D%22760%22%20fill%3D%22url(%23weave)%22%2F%3E%0A%20%20%3Crect%20x%3D%2228%22%20y%3D%2228%22%20width%3D%22584%22%20height%3D%22704%22%20rx%3D%2228%22%20fill%3D%22none%22%20stroke%3D%22%23855E1A%22%20stroke-opacity%3D%220.28%22%20stroke-width%3D%222%22%2F%3E%0A%20%20%3Ccircle%20cx%3D%22320%22%20cy%3D%22300%22%20r%3D%22128%22%20fill%3D%22%23ffffff%22%20fill-opacity%3D%220.55%22%20stroke%3D%22%23855E1A%22%20stroke-opacity%3D%220.3%22%20stroke-width%3D%221.5%22%2F%3E%0A%20%20%3Cpath%20d%3D%22M260%20330%20Q320%20220%20380%20330%20Q320%20390%20260%20330%20Z%22%20fill%3D%22%23855E1A%22%20fill-opacity%3D%220.18%22%20stroke%3D%22%23855E1A%22%20stroke-width%3D%222%22%2F%3E%0A%20%20%3Ctext%20x%3D%22320%22%20y%3D%22308%22%20text-anchor%3D%22middle%22%20font-family%3D%22Georgia%2C%20serif%22%20font-size%3D%2238%22%20font-weight%3D%22700%22%20fill%3D%22%23855E1A%22%3ETC%3C%2Ftext%3E%0A%20%20%3Ctext%20x%3D%22320%22%20y%3D%22510%22%20text-anchor%3D%22middle%22%20font-family%3D%22Georgia%2C%20serif%22%20font-size%3D%2228%22%20font-weight%3D%22600%22%20fill%3D%22%232C1E24%22%3EMulmul%20Block-Print%3C%2Ftext%3E%0A%20%20%3Ctext%20x%3D%22320%22%20y%3D%22552%22%20text-anchor%3D%22middle%22%20font-family%3D%22Arial%2C%20sans-serif%22%20font-size%3D%2216%22%20letter-spacing%3D%222%22%20fill%3D%22%235C4750%22%3EIVORY%20COTTON%20%C2%B7%20DAILY%20ETHNIC%3C%2Ftext%3E%0A%20%20%3Ctext%20x%3D%22320%22%20y%3D%22675%22%20text-anchor%3D%22middle%22%20font-family%3D%22Arial%2C%20sans-serif%22%20font-size%3D%2213%22%20letter-spacing%3D%223%22%20fill%3D%22%23855E1A%22%3ETEENA%20COLLECTION%3C%2Ftext%3E%0A%3C%2Fsvg%3E",
+      "type": "image",
+      "tags": [
+        "everyday",
+        "mulmul",
+        "kurti"
+      ],
+      "createdAt": "2026-11-22T16:07:04.984Z"
+    },
+    {
+      "id": "med-5",
+      "name": "Champagne Banarasi Silk Saree",
+      "url": "data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20640%20760%22%20width%3D%22640%22%20height%3D%22760%22%3E%0A%20%20%3Cdefs%3E%0A%20%20%20%20%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%23FBF1DC%22%2F%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23F0DEC0%22%2F%3E%0A%20%20%20%20%3C%2FlinearGradient%3E%0A%20%20%20%20%3Cpattern%20id%3D%22weave%22%20width%3D%2224%22%20height%3D%2224%22%20patternUnits%3D%22userSpaceOnUse%22%3E%0A%20%20%20%20%20%20%3Ccircle%20cx%3D%2212%22%20cy%3D%2212%22%20r%3D%221.2%22%20fill%3D%22%238B5E1A%22%20fill-opacity%3D%220.16%22%2F%3E%0A%20%20%20%20%3C%2Fpattern%3E%0A%20%20%3C%2Fdefs%3E%0A%20%20%3Crect%20width%3D%22640%22%20height%3D%22760%22%20fill%3D%22url(%23g)%22%2F%3E%0A%20%20%3Crect%20width%3D%22640%22%20height%3D%22760%22%20fill%3D%22url(%23weave)%22%2F%3E%0A%20%20%3Crect%20x%3D%2228%22%20y%3D%2228%22%20width%3D%22584%22%20height%3D%22704%22%20rx%3D%2228%22%20fill%3D%22none%22%20stroke%3D%22%238B5E1A%22%20stroke-opacity%3D%220.28%22%20stroke-width%3D%222%22%2F%3E%0A%20%20%3Ccircle%20cx%3D%22320%22%20cy%3D%22300%22%20r%3D%22128%22%20fill%3D%22%23ffffff%22%20fill-opacity%3D%220.55%22%20stroke%3D%22%238B5E1A%22%20stroke-opacity%3D%220.3%22%20stroke-width%3D%221.5%22%2F%3E%0A%20%20%3Cpath%20d%3D%22M260%20330%20Q320%20220%20380%20330%20Q320%20390%20260%20330%20Z%22%20fill%3D%22%238B5E1A%22%20fill-opacity%3D%220.18%22%20stroke%3D%22%238B5E1A%22%20stroke-width%3D%222%22%2F%3E%0A%20%20%3Ctext%20x%3D%22320%22%20y%3D%22308%22%20text-anchor%3D%22middle%22%20font-family%3D%22Georgia%2C%20serif%22%20font-size%3D%2238%22%20font-weight%3D%22700%22%20fill%3D%22%238B5E1A%22%3ETC%3C%2Ftext%3E%0A%20%20%3Ctext%20x%3D%22320%22%20y%3D%22510%22%20text-anchor%3D%22middle%22%20font-family%3D%22Georgia%2C%20serif%22%20font-size%3D%2228%22%20font-weight%3D%22600%22%20fill%3D%22%232C1E24%22%3EBanarasi%20Silk%20Saree%3C%2Ftext%3E%0A%20%20%3Ctext%20x%3D%22320%22%20y%3D%22552%22%20text-anchor%3D%22middle%22%20font-family%3D%22Arial%2C%20sans-serif%22%20font-size%3D%2216%22%20letter-spacing%3D%222%22%20fill%3D%22%235C4750%22%3ECHAMPAGNE%20GOLD%20%C2%B7%20KATAN%20WEAVE%3C%2Ftext%3E%0A%20%20%3Ctext%20x%3D%22320%22%20y%3D%22675%22%20text-anchor%3D%22middle%22%20font-family%3D%22Arial%2C%20sans-serif%22%20font-size%3D%2213%22%20letter-spacing%3D%223%22%20fill%3D%22%238B5E1A%22%3ETEENA%20COLLECTION%3C%2Ftext%3E%0A%3C%2Fsvg%3E",
+      "type": "image",
+      "tags": [
+        "banarasi",
+        "silk",
+        "sarees"
+      ],
+      "createdAt": "2026-11-23T16:07:04.984Z"
+    },
+    {
+      "id": "med-6",
+      "name": "Sage Muslin Suit",
+      "url": "data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20640%20760%22%20width%3D%22640%22%20height%3D%22760%22%3E%0A%20%20%3Cdefs%3E%0A%20%20%20%20%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%23E9F0EA%22%2F%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23D8E5DA%22%2F%3E%0A%20%20%20%20%3C%2FlinearGradient%3E%0A%20%20%20%20%3Cpattern%20id%3D%22weave%22%20width%3D%2224%22%20height%3D%2224%22%20patternUnits%3D%22userSpaceOnUse%22%3E%0A%20%20%20%20%20%20%3Ccircle%20cx%3D%2212%22%20cy%3D%2212%22%20r%3D%221.2%22%20fill%3D%22%23335C41%22%20fill-opacity%3D%220.16%22%2F%3E%0A%20%20%20%20%3C%2Fpattern%3E%0A%20%20%3C%2Fdefs%3E%0A%20%20%3Crect%20width%3D%22640%22%20height%3D%22760%22%20fill%3D%22url(%23g)%22%2F%3E%0A%20%20%3Crect%20width%3D%22640%22%20height%3D%22760%22%20fill%3D%22url(%23weave)%22%2F%3E%0A%20%20%3Crect%20x%3D%2228%22%20y%3D%2228%22%20width%3D%22584%22%20height%3D%22704%22%20rx%3D%2228%22%20fill%3D%22none%22%20stroke%3D%22%23335C41%22%20stroke-opacity%3D%220.28%22%20stroke-width%3D%222%22%2F%3E%0A%20%20%3Ccircle%20cx%3D%22320%22%20cy%3D%22300%22%20r%3D%22128%22%20fill%3D%22%23ffffff%22%20fill-opacity%3D%220.55%22%20stroke%3D%22%23335C41%22%20stroke-opacity%3D%220.3%22%20stroke-width%3D%221.5%22%2F%3E%0A%20%20%3Cpath%20d%3D%22M260%20330%20Q320%20220%20380%20330%20Q320%20390%20260%20330%20Z%22%20fill%3D%22%23335C41%22%20fill-opacity%3D%220.18%22%20stroke%3D%22%23335C41%22%20stroke-width%3D%222%22%2F%3E%0A%20%20%3Ctext%20x%3D%22320%22%20y%3D%22308%22%20text-anchor%3D%22middle%22%20font-family%3D%22Georgia%2C%20serif%22%20font-size%3D%2238%22%20font-weight%3D%22700%22%20fill%3D%22%23335C41%22%3ETC%3C%2Ftext%3E%0A%20%20%3Ctext%20x%3D%22320%22%20y%3D%22510%22%20text-anchor%3D%22middle%22%20font-family%3D%22Georgia%2C%20serif%22%20font-size%3D%2228%22%20font-weight%3D%22600%22%20fill%3D%22%232C1E24%22%3ESage%20Muslin%20Suit%3C%2Ftext%3E%0A%20%20%3Ctext%20x%3D%22320%22%20y%3D%22552%22%20text-anchor%3D%22middle%22%20font-family%3D%22Arial%2C%20sans-serif%22%20font-size%3D%2216%22%20letter-spacing%3D%222%22%20fill%3D%22%235C4750%22%3EGOTTA%20PATTI%20%C2%B7%20FESTIVE%20EDIT%3C%2Ftext%3E%0A%20%20%3Ctext%20x%3D%22320%22%20y%3D%22675%22%20text-anchor%3D%22middle%22%20font-family%3D%22Arial%2C%20sans-serif%22%20font-size%3D%2213%22%20letter-spacing%3D%223%22%20fill%3D%22%23335C41%22%3ETEENA%20COLLECTION%3C%2Ftext%3E%0A%3C%2Fsvg%3E",
+      "type": "image",
+      "tags": [
+        "suits",
+        "gotta-patti",
+        "muslin"
+      ],
+      "createdAt": "2026-11-24T16:07:04.984Z"
+    },
+    {
+      "id": "med-7",
+      "name": "Hero Festive Edit Banner",
+      "url": "data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20640%20760%22%20width%3D%22640%22%20height%3D%22760%22%3E%0A%20%20%3Cdefs%3E%0A%20%20%20%20%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%23F7E8E4%22%2F%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23F3EAF4%22%2F%3E%0A%20%20%20%20%3C%2FlinearGradient%3E%0A%20%20%20%20%3Cpattern%20id%3D%22weave%22%20width%3D%2224%22%20height%3D%2224%22%20patternUnits%3D%22userSpaceOnUse%22%3E%0A%20%20%20%20%20%20%3Ccircle%20cx%3D%2212%22%20cy%3D%2212%22%20r%3D%221.2%22%20fill%3D%22%238B2020%22%20fill-opacity%3D%220.16%22%2F%3E%0A%20%20%20%20%3C%2Fpattern%3E%0A%20%20%3C%2Fdefs%3E%0A%20%20%3Crect%20width%3D%22640%22%20height%3D%22760%22%20fill%3D%22url(%23g)%22%2F%3E%0A%20%20%3Crect%20width%3D%22640%22%20height%3D%22760%22%20fill%3D%22url(%23weave)%22%2F%3E%0A%20%20%3Crect%20x%3D%2228%22%20y%3D%2228%22%20width%3D%22584%22%20height%3D%22704%22%20rx%3D%2228%22%20fill%3D%22none%22%20stroke%3D%22%238B2020%22%20stroke-opacity%3D%220.28%22%20stroke-width%3D%222%22%2F%3E%0A%20%20%3Ccircle%20cx%3D%22320%22%20cy%3D%22300%22%20r%3D%22128%22%20fill%3D%22%23ffffff%22%20fill-opacity%3D%220.55%22%20stroke%3D%22%238B2020%22%20stroke-opacity%3D%220.3%22%20stroke-width%3D%221.5%22%2F%3E%0A%20%20%3Cpath%20d%3D%22M260%20330%20Q320%20220%20380%20330%20Q320%20390%20260%20330%20Z%22%20fill%3D%22%238B2020%22%20fill-opacity%3D%220.18%22%20stroke%3D%22%238B2020%22%20stroke-width%3D%222%22%2F%3E%0A%20%20%3Ctext%20x%3D%22320%22%20y%3D%22308%22%20text-anchor%3D%22middle%22%20font-family%3D%22Georgia%2C%20serif%22%20font-size%3D%2238%22%20font-weight%3D%22700%22%20fill%3D%22%238B2020%22%3ETC%3C%2Ftext%3E%0A%20%20%3Ctext%20x%3D%22320%22%20y%3D%22510%22%20text-anchor%3D%22middle%22%20font-family%3D%22Georgia%2C%20serif%22%20font-size%3D%2228%22%20font-weight%3D%22600%22%20fill%3D%22%232C1E24%22%3EFestive%20Weaves%20'26%3C%2Ftext%3E%0A%20%20%3Ctext%20x%3D%22320%22%20y%3D%22552%22%20text-anchor%3D%22middle%22%20font-family%3D%22Arial%2C%20sans-serif%22%20font-size%3D%2216%22%20letter-spacing%3D%222%22%20fill%3D%22%235C4750%22%3EDESIGNER%20SUITS%20%26amp%3B%20HANDLOOM%20SAREES%3C%2Ftext%3E%0A%20%20%3Ctext%20x%3D%22320%22%20y%3D%22675%22%20text-anchor%3D%22middle%22%20font-family%3D%22Arial%2C%20sans-serif%22%20font-size%3D%2213%22%20letter-spacing%3D%223%22%20fill%3D%22%238B2020%22%3ETEENA%20COLLECTION%3C%2Ftext%3E%0A%3C%2Fsvg%3E",
+      "type": "image",
+      "tags": [
+        "hero",
+        "banner",
+        "festive"
+      ],
+      "createdAt": "2026-11-25T16:07:04.984Z"
+    },
+    {
+      "id": "med-8",
+      "name": "Hero Bridal Trousseau Banner",
+      "url": "data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20640%20760%22%20width%3D%22640%22%20height%3D%22760%22%3E%0A%20%20%3Cdefs%3E%0A%20%20%20%20%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%23FBF1DC%22%2F%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23F7E8E4%22%2F%3E%0A%20%20%20%20%3C%2FlinearGradient%3E%0A%20%20%20%20%3Cpattern%20id%3D%22weave%22%20width%3D%2224%22%20height%3D%2224%22%20patternUnits%3D%22userSpaceOnUse%22%3E%0A%20%20%20%20%20%20%3Ccircle%20cx%3D%2212%22%20cy%3D%2212%22%20r%3D%221.2%22%20fill%3D%22%239D4E4E%22%20fill-opacity%3D%220.16%22%2F%3E%0A%20%20%20%20%3C%2Fpattern%3E%0A%20%20%3C%2Fdefs%3E%0A%20%20%3Crect%20width%3D%22640%22%20height%3D%22760%22%20fill%3D%22url(%23g)%22%2F%3E%0A%20%20%3Crect%20width%3D%22640%22%20height%3D%22760%22%20fill%3D%22url(%23weave)%22%2F%3E%0A%20%20%3Crect%20x%3D%2228%22%20y%3D%2228%22%20width%3D%22584%22%20height%3D%22704%22%20rx%3D%2228%22%20fill%3D%22none%22%20stroke%3D%22%239D4E4E%22%20stroke-opacity%3D%220.28%22%20stroke-width%3D%222%22%2F%3E%0A%20%20%3Ccircle%20cx%3D%22320%22%20cy%3D%22300%22%20r%3D%22128%22%20fill%3D%22%23ffffff%22%20fill-opacity%3D%220.55%22%20stroke%3D%22%239D4E4E%22%20stroke-opacity%3D%220.3%22%20stroke-width%3D%221.5%22%2F%3E%0A%20%20%3Cpath%20d%3D%22M260%20330%20Q320%20220%20380%20330%20Q320%20390%20260%20330%20Z%22%20fill%3D%22%239D4E4E%22%20fill-opacity%3D%220.18%22%20stroke%3D%22%239D4E4E%22%20stroke-width%3D%222%22%2F%3E%0A%20%20%3Ctext%20x%3D%22320%22%20y%3D%22308%22%20text-anchor%3D%22middle%22%20font-family%3D%22Georgia%2C%20serif%22%20font-size%3D%2238%22%20font-weight%3D%22700%22%20fill%3D%22%239D4E4E%22%3ETC%3C%2Ftext%3E%0A%20%20%3Ctext%20x%3D%22320%22%20y%3D%22510%22%20text-anchor%3D%22middle%22%20font-family%3D%22Georgia%2C%20serif%22%20font-size%3D%2228%22%20font-weight%3D%22600%22%20fill%3D%22%232C1E24%22%3EBridal%20Trousseau%3C%2Ftext%3E%0A%20%20%3Ctext%20x%3D%22320%22%20y%3D%22552%22%20text-anchor%3D%22middle%22%20font-family%3D%22Arial%2C%20sans-serif%22%20font-size%3D%2216%22%20letter-spacing%3D%222%22%20fill%3D%22%235C4750%22%3EZARDOZI%20%C2%B7%20BANARASI%20%C2%B7%20CHANDERI%3C%2Ftext%3E%0A%20%20%3Ctext%20x%3D%22320%22%20y%3D%22675%22%20text-anchor%3D%22middle%22%20font-family%3D%22Arial%2C%20sans-serif%22%20font-size%3D%2213%22%20letter-spacing%3D%223%22%20fill%3D%22%239D4E4E%22%3ETEENA%20COLLECTION%3C%2Ftext%3E%0A%3C%2Fsvg%3E",
+      "type": "image",
+      "tags": [
+        "hero",
+        "bridal"
+      ],
+      "createdAt": "2026-11-26T16:07:04.984Z"
+    }
+  ],
+  "homepageSections": [
+    {
+      "id": "sec-new-arrivals",
+      "title": "New Festive Arrivals",
+      "subtitle": "Freshly curated pastel drapes and hand-embroidered silhouettes.",
+      "isVisible": true,
+      "sortOrder": 1,
+      "sourceType": "NEW_ARRIVALS",
+      "manualProductIds": [
+        "p1",
+        "p2",
+        "p3",
+        "p6"
+      ],
+      "maxProducts": 4,
+      "showSubtitle": true,
+      "ctaLabel": "Explore New Arrivals",
+      "ctaHref": "#collections",
+      "themePreset": "SOFT_CREAM",
+      "cardStyle": "editorial",
+      "patternOverlay": "dots"
+    },
+    {
+      "id": "sec-designer-suits",
+      "title": "Designer Suits",
+      "subtitle": "Chanderi, muslin & gotta patti sets tailored for effortless grace.",
+      "isVisible": true,
+      "sortOrder": 2,
+      "sourceType": "CATEGORY",
+      "categoryId": "designer-suits",
+      "manualProductIds": [],
+      "maxProducts": 4,
+      "showSubtitle": true,
+      "ctaLabel": "Shop Designer Suits",
+      "ctaHref": "#collections",
+      "themePreset": "BLUSH",
+      "cardStyle": "elevated",
+      "patternOverlay": "woven"
+    },
+    {
+      "id": "sec-handloom-sarees",
+      "title": "Handloom Sarees",
+      "subtitle": "Pure Banarasi silk and airy organza woven by master artisans.",
+      "isVisible": true,
+      "sortOrder": 3,
+      "sourceType": "CATEGORY",
+      "categoryId": "handloom-sarees",
+      "manualProductIds": [],
+      "maxProducts": 4,
+      "showSubtitle": true,
+      "ctaLabel": "View Sarees",
+      "ctaHref": "#collections",
+      "themePreset": "MINT",
+      "cardStyle": "editorial",
+      "patternOverlay": "jaali"
+    },
+    {
+      "id": "sec-festive-bridal",
+      "title": "Festive & Bridal Edit",
+      "subtitle": "Heirloom zardozi lehengas and trousseau accessories.",
+      "isVisible": true,
+      "sortOrder": 4,
+      "sourceType": "CATEGORY",
+      "categoryId": "festive-bridal",
+      "manualProductIds": [],
+      "maxProducts": 4,
+      "showSubtitle": true,
+      "ctaLabel": "Book Bridal Trial",
+      "ctaHref": "#visit",
+      "themePreset": "LAVENDER",
+      "cardStyle": "bordered",
+      "patternOverlay": "dots"
+    },
+    {
+      "id": "sec-everyday-ethnic",
+      "title": "Everyday Ethnic",
+      "subtitle": "Breathable mulmul & handblock cotton kurtis for daily comfort.",
+      "isVisible": true,
+      "sortOrder": 5,
+      "sourceType": "CATEGORY",
+      "categoryId": "everyday-ethnic",
+      "manualProductIds": [],
+      "maxProducts": 4,
+      "showSubtitle": true,
+      "ctaLabel": "Shop Daily Wear",
+      "ctaHref": "#collections",
+      "themePreset": "DEFAULT",
+      "cardStyle": "minimal",
+      "patternOverlay": "none"
+    },
+    {
+      "id": "sec-bestsellers",
+      "title": "Boutique Bestsellers",
+      "subtitle": "Most loved ensembles chosen by Teena Collection patrons.",
+      "isVisible": true,
+      "sortOrder": 6,
+      "sourceType": "BESTSELLERS",
+      "manualProductIds": [
+        "p1",
+        "p2",
+        "p4",
+        "p5"
+      ],
+      "maxProducts": 4,
+      "showSubtitle": true,
+      "ctaLabel": "Shop Bestsellers",
+      "ctaHref": "#collections",
+      "themePreset": "PREMIUM",
+      "cardStyle": "elevated",
+      "patternOverlay": "woven"
+    }
+  ],
+  "policies": [
+    {
+      "slug": "cancellation",
+      "title": "Cancellation & Refund Policy",
+      "lastUpdated": "December 2026",
+      "intro": "At Teena Collection, every suit and handloom saree undergoes strict quality checks before dispatch. Here is our transparent cancellation and refund policy.",
+      "sections": [
+        {
+          "id": "cancel-1",
+          "heading": "1. Order Cancellations",
+          "body": "Orders may be cancelled within 12 hours of placement or before dispatch from our boutique, whichever is earlier.",
+          "bullets": [
+            "Prepaid orders cancelled before dispatch receive a 100% refund within 5–7 business days.",
+            "Custom-tailored blouses or altered suits cannot be cancelled once stitching has begun."
+          ]
+        },
+        {
+          "id": "cancel-2",
+          "heading": "2. Refund Processing",
+          "body": "Approved refunds are credited back to your original UPI/Card/Bank account or issued as an instant Teena Collection Store Credit Voucher.",
+          "bullets": [
+            "Online Razorpay/UPI refunds settle in 5–7 working days.",
+            "COD refunds are processed via IMPS/UPI bank transfer upon QC approval."
+          ]
+        }
+      ]
+    },
+    {
+      "slug": "privacy",
+      "title": "Privacy Policy",
+      "lastUpdated": "December 2026",
+      "intro": "Teena Collection respects your privacy and safeguards your contact, order, and boutique appointment information.",
+      "sections": [
+        {
+          "id": "priv-1",
+          "heading": "1. Information We Collect",
+          "body": "We collect only the details needed to fulfill your online or in-store orders and provide personalized styling assistance.",
+          "bullets": [
+            "Name, phone number, email address, and delivery address.",
+            "Order history, size preferences, and alteration notes.",
+            "We never store raw debit/credit card numbers or UPI PINs."
+          ]
+        },
+        {
+          "id": "priv-2",
+          "heading": "2. Contact & Data Requests",
+          "body": "For any privacy inquiry, write to hello@teenacollection.com or call +91 98765 43210.",
+          "bullets": []
+        }
+      ]
+    },
+    {
+      "slug": "terms",
+      "title": "Terms & Conditions",
+      "lastUpdated": "December 2026",
+      "intro": "By browsing or purchasing from Teena Collection, you agree to the following boutique terms and conditions.",
+      "sections": [
+        {
+          "id": "terms-1",
+          "heading": "1. Handloom & Artisanal Variations",
+          "body": "Handwoven Banarasi, Chanderi, and block-printed textiles carry subtle weave variations that are hallmarks of authentic craftsmanship.",
+          "bullets": [
+            "All prices are listed in INR and are inclusive of applicable Indian GST.",
+            "Dry clean only is recommended for silk, organza, and zardozi garments."
+          ]
+        },
+        {
+          "id": "terms-2",
+          "heading": "2. Pricing & Promotions",
+          "body": "Coupon codes cannot be combined unless explicitly stated. Store credit vouchers are valid at both our boutique counter and online checkout.",
+          "bullets": []
+        }
+      ]
+    },
+    {
+      "slug": "shipping",
+      "title": "Shipping & Delivery Policy",
+      "lastUpdated": "December 2026",
+      "intro": "We ship across India via trusted express courier partners with protective boutique packaging.",
+      "sections": [
+        {
+          "id": "ship-1",
+          "heading": "1. Dispatch & Delivery Timelines",
+          "body": "Ready-to-ship suits and sarees placed before 4:00 PM IST are dispatched the same business day.",
+          "bullets": [
+            "Free express delivery on orders above ₹1,999.",
+            "Standard shipping charge of ₹99 applies on orders below ₹1,999.",
+            "Metro deliveries take 2–4 business days; rest of India 4–7 business days."
+          ]
+        },
+        {
+          "id": "ship-2",
+          "heading": "2. Cash on Delivery (COD)",
+          "body": "COD is available on orders between ₹499 and ₹25,000 with a nominal ₹49 handling fee.",
+          "bullets": []
+        }
+      ]
+    },
+    {
+      "slug": "returns",
+      "title": "Returns & Exchange Policy",
+      "lastUpdated": "December 2026",
+      "intro": "We offer a hassle-free 7-day exchange and return window for unworn garments with original tags intact.",
+      "sections": [
+        {
+          "id": "ret-1",
+          "heading": "1. Eligibility Criteria",
+          "body": "Items must be unused, unwashed, unaltered, and returned with original price tags and boutique packaging.",
+          "bullets": [
+            "Raise a return request within 7 days of delivery or visit our boutique counter.",
+            "In-store POS exchanges issue instant TC-CR Store Credit Vouchers redeemable on any collection."
+          ]
+        },
+        {
+          "id": "ret-2",
+          "heading": "2. Quality Inspection",
+          "body": "Returned garments undergo a quick QC check at our boutique before refund or restocking is completed.",
+          "bullets": []
+        }
+      ]
+    }
+  ],
+  "marketing": {
+    "announcementEnabled": true,
+    "announcementText": "Free Shipping on orders above ₹1,999 • Cash on Delivery & WhatsApp Video-Call Shopping Available",
+    "announcementLink": "#collections",
+    "announcementPreset": "rose-maroon",
+    "announcementBgColor": "#9D4E4E",
+    "announcementTextColor": "#FFFFFF",
+    "instagramUrl": "https://instagram.com/teenacollection",
+    "facebookUrl": "https://facebook.com/teenacollection",
+    "whatsappNumber": "919876543210"
+  },
+  "settings": {
+    "brandName": "Teena Collection",
+    "tagline": "Designer Suits & Handloom Sarees",
+    "heroTitle": "Modern Elegance in Every Weave & Drape",
+    "heroSubtitle": "Discover handpicked designer suits, luminous handloom sarees, and vibrant pastel ensembles curated for celebrations and everyday grace.",
+    "contactEmail": "hello@teenacollection.com",
+    "ordersEmail": "Teena Collection <orders@teenacollection.com>",
+    "contactPhone": "+91 98765 43210",
+    "whatsappNumber": "919876543210",
+    "storeAddress": "Main Market Road, Near City Center, Jaipur, Rajasthan 302001",
+    "storeHours": "Open Daily: 10:30 AM – 8:30 PM",
+    "gstin": "08AABCT1234F1Z5",
+    "mapsUrl": "https://maps.google.com/?q=Teena+Collection",
+    "freeDeliveryEnabled": true,
+    "freeDeliveryThreshold": 1999,
+    "standardShippingCharge": 99,
+    "freeDeliveryMessage": "Add ₹{amount} more for FREE Boutique Delivery",
+    "enableOpenBox": true,
+    "maintenanceMode": false,
+    "maintenanceMessage": "Our boutique storefront is undergoing a brief festive collection refresh. Visit our store or message us on WhatsApp!",
+    "razorpayEnabled": true,
+    "razorpayLabel": "UPI / Cards / NetBanking (Razorpay)",
+    "razorpayKeyId": "rzp_test_TeenaBoutique2026",
+    "razorpayKeySecret": "demo_secret_key_masked",
+    "razorpayWebhookSecret": "demo_whsec_masked",
+    "shiprocketEnabled": true,
+    "shiprocketPickupLocation": "Teena Collection Flagship Boutique",
+    "shiprocketAutoPush": false,
+    "codEnabled": true,
+    "codFee": 49,
+    "codMinOrder": 499,
+    "codMaxOrder": 25000,
+    "featureHoverSwap": true,
+    "featurePromoBadges": true,
+    "featureSizeGuide": true,
+    "featureImageMagnifier": true,
+    "featureUrgencyBadges": true,
+    "featureSwatches": true,
+    "featureStickyCart": true,
+    "urgencyDispatchCutoffHour": 16
+  },
+  "admins": [
+    {
+      "id": "admin-teena",
+      "name": "Teena",
+      "email": "teena@teenacollection.com",
+      "phone": "+91 98765 43210",
+      "role": "super_admin",
+      "status": "active",
+      "createdAt": "2026-10-04T16:07:04.984Z"
+    },
+    {
+      "id": "admin-riya",
+      "name": "Riya Malhotra",
+      "email": "riya@teenacollection.com",
+      "phone": "+91 98291 11223",
+      "role": "admin",
+      "status": "active",
+      "createdAt": "2026-11-03T16:07:04.984Z"
+    }
+  ],
+  "sessions": [
+    {
+      "id": "sess-demo-teena",
+      "userId": "admin-teena",
+      "userName": "Teena",
+      "userEmail": "teena@teenacollection.com",
+      "role": "admin",
+      "deviceType": "desktop",
+      "browser": "Chrome",
+      "os": "Windows",
+      "ip": "127.0.0.1",
+      "location": "Jaipur, Rajasthan, IN",
+      "isCurrentDevice": true,
+      "lastActiveAt": "2026-12-03T20:36:06.768Z"
+    },
+    {
+      "id": "sess-cust-1",
+      "userId": "c1",
+      "userName": "Ananya Sharma",
+      "userEmail": "ananya.sharma@example.com",
+      "role": "customer",
+      "deviceType": "mobile",
+      "browser": "Safari Mobile",
+      "os": "iOS 18",
+      "ip": "103.42.88.14",
+      "location": "Jaipur, Rajasthan, IN",
+      "isCurrentDevice": false,
+      "lastActiveAt": "2026-12-03T17:07:04.984Z"
+    },
+    {
+      "id": "sess-cust-2",
+      "userId": "c2",
+      "userName": "Priya Verma",
+      "userEmail": "priya.verma@example.com",
+      "role": "customer",
+      "deviceType": "desktop",
+      "browser": "Chrome 131",
+      "os": "macOS",
+      "ip": "49.36.112.90",
+      "location": "Mumbai, Maharashtra, IN",
+      "isCurrentDevice": false,
+      "lastActiveAt": "2026-12-03T13:07:04.984Z"
+    }
+  ],
+  "notifications": [
+    {
+      "id": "notif-1",
+      "channel": "online",
+      "title": "New Online Order ORD-1042",
+      "description": "Ananya Sharma placed an order worth ₹8,398 (Razorpay Paid).",
+      "targetTab": "orders",
+      "targetFilter": "confirmed",
+      "entityId": "ord-1042",
+      "isRead": true,
+      "createdAt": "2026-12-03T17:07:04.984Z"
+    },
+    {
+      "id": "notif-2",
+      "channel": "offline_pos",
+      "title": "POS Sale POS-2026-001 Completed",
+      "description": "Token #1 · Ananya Sharma · ₹3,499 via UPI.",
+      "targetTab": "billing",
+      "targetSubtab": "sales",
+      "entityId": "pos-1",
+      "isRead": true,
+      "createdAt": "2026-12-03T16:07:04.984Z"
+    },
+    {
+      "id": "notif-3",
+      "channel": "system",
+      "title": "Low Stock Alert: Champagne Banarasi Silk Saree",
+      "description": "Only 2 units remaining (threshold: 4). Restock recommended.",
+      "targetTab": "products",
+      "targetFilter": "low_stock",
+      "entityId": "p5",
+      "isRead": true,
+      "createdAt": "2026-12-03T14:07:04.984Z"
+    },
+    {
+      "id": "notif-4",
+      "channel": "online",
+      "title": "New Return Request RET-ONL-201",
+      "description": "Sunita Rathore requested return for Zardozi Velvet Potli (₹1,899).",
+      "targetTab": "returns",
+      "entityId": "onlret-1",
+      "isRead": true,
+      "createdAt": "2026-12-03T11:07:04.984Z"
+    }
+  ],
+  "visitors": [
+    {
+      "id": "vis-353a9416",
+      "path": "/",
+      "device": "Desktop",
+      "referrer": "Direct",
+      "city": "Jaipur",
+      "durationSec": 45,
+      "createdAt": "2026-12-03T20:31:57.538Z"
+    },
+    {
+      "id": "vis-e7206c22",
+      "path": "/policies/shipping",
+      "device": "Desktop",
+      "referrer": "localhost",
+      "city": "Jaipur",
+      "durationSec": 45,
+      "createdAt": "2026-12-03T19:57:43.068Z"
+    },
+    {
+      "id": "vis-f05d7f7d",
+      "path": "/",
+      "device": "Desktop",
+      "referrer": "localhost",
+      "city": "Jaipur",
+      "durationSec": 45,
+      "createdAt": "2026-12-03T19:19:45.401Z"
+    },
+    {
+      "id": "vis-1",
+      "path": "/",
+      "device": "Mobile",
+      "referrer": "Instagram",
+      "city": "Jaipur",
+      "durationSec": 185,
+      "createdAt": "2026-12-03T18:07:04.984Z"
+    },
+    {
+      "id": "vis-2",
+      "path": "/product/pastel-rose-chanderi-suit-set",
+      "device": "Desktop",
+      "referrer": "Google Search",
+      "city": "Mumbai",
+      "durationSec": 240,
+      "createdAt": "2026-12-03T15:07:04.984Z"
+    },
+    {
+      "id": "vis-3",
+      "path": "/product/mint-organza-handloom-saree",
+      "device": "Mobile",
+      "referrer": "WhatsApp",
+      "city": "Bengaluru",
+      "durationSec": 162,
+      "createdAt": "2026-12-02T17:07:04.984Z"
+    },
+    {
+      "id": "vis-4",
+      "path": "/",
+      "device": "Desktop",
+      "referrer": "Direct",
+      "city": "Delhi",
+      "durationSec": 94,
+      "createdAt": "2026-12-01T16:07:04.984Z"
+    },
+    {
+      "id": "vis-5",
+      "path": "/policies/shipping",
+      "device": "Mobile",
+      "referrer": "Direct",
+      "city": "Udaipur",
+      "durationSec": 75,
+      "createdAt": "2026-11-30T15:07:04.984Z"
+    },
+    {
+      "id": "vis-6",
+      "path": "/product/champagne-banarasi-silk-saree",
+      "device": "Desktop",
+      "referrer": "Instagram",
+      "city": "Pune",
+      "durationSec": 310,
+      "createdAt": "2026-11-29T17:07:04.984Z"
+    }
+  ],
+  "activities": [
+    {
+      "id": "act-1",
+      "type": "order",
+      "title": "Order ORD-1042 Confirmed",
+      "detail": "Online order for ₹8,398 confirmed & pushed to BlueDart Express.",
+      "actor": "Teena",
+      "createdAt": "2026-12-03T18:07:04.984Z"
+    },
+    {
+      "id": "act-2",
+      "type": "pos_sale",
+      "title": "POS Invoice POS-2026-001",
+      "detail": "Counter 1 sold Pastel Rose Chanderi Suit Set (₹3,499 via UPI).",
+      "actor": "Teena",
+      "createdAt": "2026-12-03T16:07:04.984Z"
+    },
+    {
+      "id": "act-3",
+      "type": "return",
+      "title": "POS Return Credit TC-CR-8841",
+      "detail": "Issued ₹1,200 Store Credit Voucher to Meera Nair.",
+      "actor": "Teena",
+      "createdAt": "2026-12-02T14:07:04.984Z"
+    },
+    {
+      "id": "act-4",
+      "type": "product",
+      "title": "Stock Low Warning",
+      "detail": "Lilac Zardozi Festive Lehenga Suit dropped to 3 units.",
+      "actor": "System",
+      "createdAt": "2026-12-02T17:07:04.984Z"
+    }
+  ],
+  "heldPosCarts": []
+}

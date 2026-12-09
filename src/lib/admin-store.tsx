@@ -1,0 +1,510 @@
+"use client";
+
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import type {
+  AdminBootstrapPayload,
+  AdminUser,
+  ApiResponse,
+  StoreDatabase,
+  UserSession,
+} from "./types";
+import { useToast } from "@/components/admin/ui/Toast";
+
+export type AdminAuthState =
+  | "checking"
+  | "authenticated"
+  | "unauthenticated"
+  | "unauthorized";
+
+export interface ApiFetchOptions extends RequestInit {
+  silent?: boolean;
+  skipRefresh?: boolean;
+}
+
+export interface AdminStoreContextValue {
+  db: StoreDatabase | null;
+  loading: boolean;
+  refreshing: boolean;
+  error: string | null;
+  authState: AdminAuthState;
+  currentAdmin: AdminUser | null;
+  currentSessionId: string | null;
+  refresh: (silent?: boolean) => Promise<void>;
+  login: (emailOrPhone?: string) => Promise<boolean>;
+  logout: () => Promise<void>;
+  retryBootstrap: () => Promise<void>;
+  apiFetch: <T = unknown>(url: string, init?: ApiFetchOptions) => Promise<T>;
+  broadcastChange: (reason?: string) => void;
+  markNotificationRead: (id: string) => Promise<void>;
+  markAllNotificationsRead: () => Promise<void>;
+  deleteNotification: (id: string) => Promise<void>;
+  clearNotifications: () => Promise<void>;
+}
+
+const SYNC_CHANNEL_NAME = "teena_admin_sync";
+
+const AdminStoreContext = createContext<AdminStoreContextValue | null>(null);
+
+interface DemoBootstrapPayload {
+  authenticated: boolean;
+  loggedOut?: boolean;
+  admin: AdminUser | null;
+  session: UserSession | null;
+}
+
+interface LoginPayload {
+  authenticated: boolean;
+  admin: AdminUser;
+  session: UserSession;
+}
+
+export function AdminDataProvider({ children }: { children: React.ReactNode }) {
+  const { toast } = useToast();
+  const [db, setDb] = useState<StoreDatabase | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [authState, setAuthState] = useState<AdminAuthState>("checking");
+  const [currentAdmin, setCurrentAdmin] = useState<AdminUser | null>(null);
+  const [currentSessionId, setCurrentSessionId] = useState<string | null>(null);
+
+  const tabIdRef = useRef<string>("");
+  const channelRef = useRef<BroadcastChannel | null>(null);
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
+  const broadcastChange = useCallback((reason = "mutation") => {
+    if (typeof window === "undefined") return;
+    try {
+      channelRef.current?.postMessage({
+        type: "sync",
+        sourceId: tabIdRef.current,
+        reason,
+        timestamp: Date.now(),
+      });
+    } catch {
+      // Ignore BroadcastChannel errors
+    }
+  }, []);
+
+  const fetchBootstrap = useCallback(async (silent = false): Promise<boolean> => {
+    if (!silent) {
+      setRefreshing(true);
+    }
+    try {
+      const res = await fetch("/api/admin/bootstrap", {
+        method: "GET",
+        cache: "no-store",
+        credentials: "same-origin",
+      });
+
+      if (res.status === 401) {
+        if (!mountedRef.current) return false;
+        setAuthState("unauthenticated");
+        setCurrentAdmin(null);
+        setCurrentSessionId(null);
+        setDb(null);
+        setError(null);
+        return false;
+      }
+
+      if (res.status === 403) {
+        if (!mountedRef.current) return false;
+        setAuthState("unauthorized");
+        setDb(null);
+        setError("You do not have admin access.");
+        return false;
+      }
+
+      const json = (await res.json()) as ApiResponse<AdminBootstrapPayload>;
+      if (!res.ok || !json.ok) {
+        throw new Error(json.ok ? "Failed to load admin store." : json.error);
+      }
+
+      if (!mountedRef.current) return true;
+      const { currentAdmin: adminUser, currentSessionId: sessionId, ...storeDb } = json.data;
+      setDb(storeDb);
+      setCurrentAdmin(adminUser ?? null);
+      setCurrentSessionId(sessionId ?? null);
+      setAuthState("authenticated");
+      setError(null);
+      return true;
+    } catch (err) {
+      const msg = (err as Error).message || "Failed to load admin data.";
+      if (mountedRef.current) {
+        setError(msg);
+        if (!silent) {
+          toast.error(msg);
+        }
+      }
+      return false;
+    } finally {
+      if (mountedRef.current) {
+        setLoading(false);
+        setRefreshing(false);
+      }
+    }
+  }, [toast]);
+
+  const performDemoBootstrap = useCallback(async () => {
+    try {
+      const res = await fetch("/api/admin/auth/demo-bootstrap", {
+        method: "POST",
+        cache: "no-store",
+        credentials: "same-origin",
+      });
+      const json = (await res.json()) as ApiResponse<DemoBootstrapPayload>;
+
+      if (!res.ok || !json.ok) {
+        throw new Error(json.ok ? "Failed to initialize admin session." : json.error);
+      }
+
+      if (!json.data.authenticated) {
+        if (!mountedRef.current) return;
+        setAuthState("unauthenticated");
+        setCurrentAdmin(null);
+        setCurrentSessionId(null);
+        setDb(null);
+        setLoading(false);
+        return;
+      }
+
+      if (mountedRef.current) {
+        setCurrentAdmin(json.data.admin);
+        setCurrentSessionId(json.data.session?.id ?? null);
+      }
+      await fetchBootstrap(true);
+    } catch (err) {
+      const msg = (err as Error).message || "Unable to connect to admin service.";
+      if (mountedRef.current) {
+        setError(msg);
+        setAuthState("unauthenticated");
+        setLoading(false);
+      }
+    }
+  }, [fetchBootstrap]);
+
+  const initSession = useCallback(async () => {
+    setLoading(true);
+    setAuthState("checking");
+    setError(null);
+    await performDemoBootstrap();
+  }, [performDemoBootstrap]);
+
+  useEffect(() => {
+    let active = true;
+    fetch("/api/admin/auth/demo-bootstrap", {
+      method: "POST",
+      cache: "no-store",
+      credentials: "same-origin",
+    })
+      .then(async (res) => {
+        const json = (await res.json()) as ApiResponse<DemoBootstrapPayload>;
+        if (!active || !mountedRef.current) return;
+
+        if (!res.ok || !json.ok) {
+          throw new Error(json.ok ? "Failed to initialize admin session." : json.error);
+        }
+
+        if (!json.data.authenticated) {
+          setAuthState("unauthenticated");
+          setCurrentAdmin(null);
+          setCurrentSessionId(null);
+          setDb(null);
+          setLoading(false);
+          return;
+        }
+
+        setCurrentAdmin(json.data.admin);
+        setCurrentSessionId(json.data.session?.id ?? null);
+        await fetchBootstrap(true);
+      })
+      .catch((err) => {
+        if (!active || !mountedRef.current) return;
+        const msg = (err as Error).message || "Unable to connect to admin service.";
+        setError(msg);
+        setAuthState("unauthenticated");
+        setLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [fetchBootstrap]);
+
+  // Cross-tab sync via BroadcastChannel('teena_admin_sync')
+  useEffect(() => {
+    if (!tabIdRef.current) {
+      tabIdRef.current = `tab-${Math.random().toString(36).slice(2, 10)}`;
+    }
+    if (typeof window === "undefined" || typeof BroadcastChannel === "undefined") {
+      return;
+    }
+    const ch = new BroadcastChannel(SYNC_CHANNEL_NAME);
+    channelRef.current = ch;
+
+    ch.onmessage = (event: MessageEvent) => {
+      const data = event.data as { type?: string; sourceId?: string } | undefined;
+      if (!data || data.type !== "sync" || data.sourceId === tabIdRef.current) return;
+      void fetchBootstrap(true);
+    };
+
+    return () => {
+      ch.close();
+      if (channelRef.current === ch) {
+        channelRef.current = null;
+      }
+    };
+  }, [fetchBootstrap]);
+
+  const refresh = useCallback(
+    async (silent = false) => {
+      await fetchBootstrap(silent);
+    },
+    [fetchBootstrap],
+  );
+
+  const login = useCallback(
+    async (emailOrPhone?: string): Promise<boolean> => {
+      setError(null);
+      try {
+        const res = await fetch("/api/admin/auth/login", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          credentials: "same-origin",
+          body: JSON.stringify({ emailOrPhone: emailOrPhone?.trim() || "" }),
+        });
+        const json = (await res.json()) as ApiResponse<LoginPayload>;
+
+        if (res.status === 403) {
+          setAuthState("unauthorized");
+          const msg = json.ok ? "Unauthorized." : json.error;
+          setError(msg);
+          toast.error(msg);
+          return false;
+        }
+
+        if (!res.ok || !json.ok) {
+          const msg = json.ok ? "Sign in failed." : json.error;
+          setError(msg);
+          toast.error(msg);
+          return false;
+        }
+
+        setCurrentAdmin(json.data.admin);
+        setCurrentSessionId(json.data.session?.id ?? null);
+        const loaded = await fetchBootstrap(true);
+        if (loaded) {
+          broadcastChange("login");
+          toast.success(`Signed in as ${json.data.admin.name}`);
+        }
+        return loaded;
+      } catch (err) {
+        const msg = (err as Error).message || "Sign in failed.";
+        setError(msg);
+        toast.error(msg);
+        return false;
+      }
+    },
+    [broadcastChange, fetchBootstrap, toast],
+  );
+
+  const logout = useCallback(async () => {
+    try {
+      await fetch("/api/admin/auth/logout", {
+        method: "POST",
+        credentials: "same-origin",
+      });
+    } catch {
+      // Proceed with local state reset even if network fails
+    }
+    if (mountedRef.current) {
+      setDb(null);
+      setCurrentAdmin(null);
+      setCurrentSessionId(null);
+      setAuthState("unauthenticated");
+      setError(null);
+      broadcastChange("logout");
+      toast.info("Signed out of Teena Collection Admin");
+    }
+  }, [broadcastChange, toast]);
+
+  const apiFetch = useCallback(
+    async <T = unknown>(url: string, init: ApiFetchOptions = {}): Promise<T> => {
+      const { silent = false, skipRefresh = false, headers: customHeaders, ...rest } = init;
+      const method = (rest.method || "GET").toUpperCase();
+      const isFormData = typeof FormData !== "undefined" && rest.body instanceof FormData;
+
+      const headers = new Headers(customHeaders || {});
+      if (!isFormData && rest.body !== undefined && !headers.has("Content-Type")) {
+        headers.set("Content-Type", "application/json");
+      }
+
+      const res = await fetch(url, {
+        ...rest,
+        method,
+        headers,
+        credentials: "same-origin",
+      });
+
+      if (res.status === 401) {
+        if (mountedRef.current) {
+          setAuthState("unauthenticated");
+          setCurrentAdmin(null);
+          setCurrentSessionId(null);
+          setDb(null);
+        }
+        const msg = "Admin session expired or signed out. Please sign in again.";
+        if (!silent) toast.error(msg);
+        throw new Error(msg);
+      }
+
+      if (res.status === 403) {
+        if (mountedRef.current) {
+          setAuthState("unauthorized");
+        }
+        const msg = "You do not have permission for this action.";
+        if (!silent) toast.error(msg);
+        throw new Error(msg);
+      }
+
+      const text = await res.text();
+      let parsed: ApiResponse<T> | null = null;
+      try {
+        parsed = text ? (JSON.parse(text) as ApiResponse<T>) : null;
+      } catch {
+        parsed = null;
+      }
+
+      if (!res.ok || !parsed || !parsed.ok) {
+        const msg =
+          parsed && !parsed.ok && parsed.error
+            ? parsed.error
+            : `Request failed (${res.status})`;
+        if (!silent) toast.error(msg);
+        throw new Error(msg);
+      }
+
+      const isMutation = method !== "GET" && method !== "HEAD";
+      if (isMutation && !skipRefresh) {
+        await fetchBootstrap(true);
+        broadcastChange(url);
+      }
+
+      return parsed.data;
+    },
+    [broadcastChange, fetchBootstrap, toast],
+  );
+
+  const mutateNotifications = useCallback(
+    async (payload: {
+      action: "mark_read" | "mark_all_read" | "delete" | "clear_all";
+      id?: string;
+    }) => {
+      const data = await apiFetch<{ notifications: StoreDatabase["notifications"] }>(
+        "/api/admin/notifications",
+        {
+          method: "POST",
+          body: JSON.stringify(payload),
+          skipRefresh: true,
+        },
+      );
+      if (mountedRef.current && data?.notifications) {
+        setDb((prev) => (prev ? { ...prev, notifications: data.notifications } : prev));
+        broadcastChange("notifications");
+      }
+    },
+    [apiFetch, broadcastChange],
+  );
+
+  const markNotificationRead = useCallback(
+    async (id: string) => {
+      await mutateNotifications({ action: "mark_read", id });
+    },
+    [mutateNotifications],
+  );
+
+  const markAllNotificationsRead = useCallback(async () => {
+    await mutateNotifications({ action: "mark_all_read" });
+  }, [mutateNotifications]);
+
+  const deleteNotification = useCallback(
+    async (id: string) => {
+      await mutateNotifications({ action: "delete", id });
+    },
+    [mutateNotifications],
+  );
+
+  const clearNotifications = useCallback(async () => {
+    await mutateNotifications({ action: "clear_all" });
+  }, [mutateNotifications]);
+
+  const value = useMemo<AdminStoreContextValue>(
+    () => ({
+      db,
+      loading,
+      refreshing,
+      error,
+      authState,
+      currentAdmin,
+      currentSessionId,
+      refresh,
+      login,
+      logout,
+      retryBootstrap: initSession,
+      apiFetch,
+      broadcastChange,
+      markNotificationRead,
+      markAllNotificationsRead,
+      deleteNotification,
+      clearNotifications,
+    }),
+    [
+      db,
+      loading,
+      refreshing,
+      error,
+      authState,
+      currentAdmin,
+      currentSessionId,
+      refresh,
+      login,
+      logout,
+      initSession,
+      apiFetch,
+      broadcastChange,
+      markNotificationRead,
+      markAllNotificationsRead,
+      deleteNotification,
+      clearNotifications,
+    ],
+  );
+
+  return (
+    <AdminStoreContext.Provider value={value}>
+      {children}
+    </AdminStoreContext.Provider>
+  );
+}
+
+export function useAdminStore(): AdminStoreContextValue {
+  const ctx = useContext(AdminStoreContext);
+  if (!ctx) {
+    throw new Error("useAdminStore must be used within an AdminDataProvider.");
+  }
+  return ctx;
+}

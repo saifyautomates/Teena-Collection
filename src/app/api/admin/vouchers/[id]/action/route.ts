@@ -1,0 +1,70 @@
+import { withDbWrite, requireAdminAuth, jsonOk, jsonError, generateId } from "@/lib/db";
+import { nowISO } from "@/lib/date-utils";
+import { round2 } from "@/lib/pricing";
+
+export async function POST(
+  req: Request,
+  { params }: { params: Promise<{ id: string }> },
+) {
+  const auth = await requireAdminAuth(req);
+  if (!auth.ok) return auth.response;
+
+  const { id } = await params;
+
+  try {
+    const body = await req.json();
+    const action = String(body?.action || "");
+    const note = body?.note ? String(body.note).trim() : undefined;
+
+    if (action !== "settle" && action !== "adjust_balance") {
+      return jsonError('Invalid voucher action. Use "settle" or "adjust_balance".', 400);
+    }
+
+    const result = await withDbWrite((db) => {
+      const voucher = db.returnVouchers.find((v) => v.id === id || v.code === id);
+      if (!voucher) return { error: "Return voucher not found.", status: 404 as const };
+
+      const ts = nowISO();
+
+      if (action === "settle") {
+        const settledAmt = voucher.remainingBalance;
+        voucher.remainingBalance = 0;
+        voucher.status = "settled";
+        voucher.updatedAt = ts;
+        voucher.ledger.push({
+          id: generateId("led"),
+          type: "CREDIT_SETTLED",
+          amount: settledAmt,
+          reference: "ADMIN-SETTLE",
+          note: note || `Settled manually by ${auth.admin.name}`,
+          createdAt: ts,
+        });
+      } else {
+        const nextBalance = Math.max(0, round2(Number(body?.amount ?? voucher.remainingBalance)));
+        const delta = round2(nextBalance - voucher.remainingBalance);
+        voucher.remainingBalance = nextBalance;
+        voucher.status = nextBalance <= 0 ? "consumed" : "active";
+        voucher.updatedAt = ts;
+        voucher.ledger.push({
+          id: generateId("led"),
+          type: "BALANCE_ADJUSTED",
+          amount: Math.abs(delta),
+          reference: "ADMIN-ADJUST",
+          note:
+            note ||
+            `Balance adjusted to ₹${nextBalance.toLocaleString("en-IN")} by ${auth.admin.name}`,
+          createdAt: ts,
+        });
+      }
+
+      return { voucher, status: 200 as const };
+    });
+
+    if ("error" in result && result.error) {
+      return jsonError(result.error, result.status);
+    }
+    return jsonOk({ voucher: result.voucher });
+  } catch (err) {
+    return jsonError((err as Error).message || "Failed to update voucher", 400);
+  }
+}

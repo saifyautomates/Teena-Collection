@@ -1,0 +1,157 @@
+import {
+  withDbWrite,
+  requireAdminAuth,
+  jsonOk,
+  jsonError,
+  generateId,
+  generateBarcode13,
+  syncProductStockFromVariants,
+} from "@/lib/db";
+import { nowISO, slugify } from "@/lib/date-utils";
+import type { ProductVariant } from "@/lib/types";
+
+export async function PATCH(
+  req: Request,
+  { params }: { params: Promise<{ id: string }> },
+) {
+  const auth = await requireAdminAuth(req);
+  if (!auth.ok) return auth.response;
+
+  const { id } = await params;
+
+  try {
+    const body = await req.json();
+
+    const result = await withDbWrite((db) => {
+      const idx = db.products.findIndex((p) => p.id === id);
+      if (idx === -1) {
+        return { error: "Product not found.", status: 404 as const };
+      }
+
+      const prod = db.products[idx];
+
+      if (body.sku !== undefined) {
+        const nextSku = String(body.sku).trim().toUpperCase();
+        if (!nextSku) return { error: "SKU cannot be empty.", status: 400 as const };
+        if (db.products.some((p) => p.id !== id && p.sku.toUpperCase() === nextSku)) {
+          return { error: `SKU "${nextSku}" is already in use.`, status: 409 as const };
+        }
+        prod.sku = nextSku;
+      }
+
+      if (body.name !== undefined) prod.name = String(body.name).trim() || prod.name;
+      if (body.slug !== undefined) prod.slug = slugify(String(body.slug)) || prod.slug;
+      if (body.brand !== undefined) prod.brand = String(body.brand).trim();
+      if (body.barcode !== undefined) prod.barcode = String(body.barcode).trim() || prod.barcode;
+      if (body.collectionTag !== undefined) prod.collectionTag = body.collectionTag || undefined;
+
+      if (body.categoryId !== undefined || body.category !== undefined) {
+        const catInput = String(body.categoryId || body.category || "").trim();
+        const matched = db.categories.find(
+          (c) =>
+            c.id === catInput ||
+            c.slug.toLowerCase() === catInput.toLowerCase() ||
+            c.name.toLowerCase() === catInput.toLowerCase(),
+        );
+        if (matched) {
+          prod.categoryId = matched.id;
+          prod.category = matched.name;
+        } else if (body.category) {
+          prod.category = String(body.category);
+        }
+      }
+
+      if (body.price !== undefined) prod.price = Math.max(0, Number(body.price));
+      if (body.mrp !== undefined) prod.mrp = Math.max(prod.price, Number(body.mrp));
+      if (body.costPrice !== undefined) prod.costPrice = Math.max(0, Number(body.costPrice));
+      if (body.gstRate !== undefined) prod.gstRate = Math.max(0, Number(body.gstRate));
+      if (body.hsnCode !== undefined) prod.hsnCode = String(body.hsnCode).trim();
+      if (body.deliveryFee !== undefined) prod.deliveryFee = Math.max(0, Number(body.deliveryFee));
+      if (body.lowStockAt !== undefined) prod.lowStockAt = Math.max(1, Number(body.lowStockAt));
+      if (body.salesChannel !== undefined) {
+        prod.salesChannel =
+          body.salesChannel === "OFFLINE_ONLY" ? "OFFLINE_ONLY" : "ONLINE_AND_OFFLINE";
+      }
+      if (body.isActive !== undefined) prod.isActive = Boolean(body.isActive);
+      if (body.isFeatured !== undefined) prod.isFeatured = Boolean(body.isFeatured);
+      if (body.image !== undefined) prod.image = String(body.image);
+      if (Array.isArray(body.gallery)) prod.gallery = body.gallery;
+      if (body.description !== undefined) prod.description = String(body.description);
+      if (Array.isArray(body.highlights)) prod.highlights = body.highlights.map(String);
+      if (Array.isArray(body.sectionIds)) prod.sectionIds = body.sectionIds.map(String);
+      if (Array.isArray(body.relatedProductIds)) {
+        prod.relatedProductIds = body.relatedProductIds.map(String);
+      }
+
+      if (Array.isArray(body.variants)) {
+        prod.variants = body.variants.map((v: Partial<ProductVariant>, i: number) => ({
+          id: v.id || generateId("var"),
+          size: String(v.size || "Free Size"),
+          color: String(v.color || "Classic"),
+          colorHex: v.colorHex ? String(v.colorHex) : undefined,
+          sku: String(v.sku || `${prod.sku}-V${i + 1}`).toUpperCase(),
+          barcode: String(v.barcode || generateBarcode13()),
+          stock: Math.max(0, Math.floor(Number(v.stock ?? 0))),
+          priceOverride:
+            v.priceOverride !== undefined && Number(v.priceOverride) > 0
+              ? Number(v.priceOverride)
+              : undefined,
+        }));
+      }
+
+      if (body.stock !== undefined && (!Array.isArray(body.variants) || prod.variants.length === 0)) {
+        const nextStock = Math.max(0, Math.floor(Number(body.stock)));
+        if (prod.variants.length === 1) {
+          prod.variants[0].stock = nextStock;
+        } else if (prod.variants.length > 1) {
+          // Distribute proportionally or apply to first variant when quick stock edited directly
+          const delta = nextStock - prod.stock;
+          prod.variants[0].stock = Math.max(0, prod.variants[0].stock + delta);
+        }
+        prod.stock = nextStock;
+      }
+
+      syncProductStockFromVariants(prod);
+      prod.updatedAt = nowISO();
+
+      return { product: prod, status: 200 as const };
+    });
+
+    if ("error" in result && result.error) {
+      return jsonError(result.error, result.status);
+    }
+    return jsonOk({ product: result.product });
+  } catch (err) {
+    return jsonError((err as Error).message || "Failed to update product", 400);
+  }
+}
+
+export async function DELETE(
+  req: Request,
+  { params }: { params: Promise<{ id: string }> },
+) {
+  const auth = await requireAdminAuth(req);
+  if (!auth.ok) return auth.response;
+
+  const { id } = await params;
+
+  const removed = await withDbWrite((db) => {
+    const prod = db.products.find((p) => p.id === id);
+    if (!prod) return null;
+    db.products = db.products.filter((p) => p.id !== id);
+    db.activities.unshift({
+      id: generateId("act"),
+      type: "product",
+      title: `Deleted Product ${prod.sku}`,
+      detail: `${prod.name} removed from catalog.`,
+      actor: auth.admin.name,
+      createdAt: nowISO(),
+    });
+    return prod;
+  });
+
+  if (!removed) {
+    return jsonError("Product not found.", 404);
+  }
+  return jsonOk({ deletedId: id });
+}
