@@ -1947,7 +1947,8 @@
     "featureUrgencyBadges": true,
     "featureSwatches": true,
     "featureStickyCart": true,
-    "urgencyDispatchCutoffHour": 16
+    "urgencyDispatchCutoffHour": 16,
+    "admin_notification_delete_pin": "312027"
   },
   "admins": [
     {
