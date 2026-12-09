@@ -1891,7 +1891,12 @@ export function POSTab({
                 return (
                   <div
                     key={p.id}
-                    className="flex flex-col justify-between rounded-2xl border border-border bg-[var(--surface-subtle)] p-3 hover:border-primary/40 hover:bg-card hover:shadow-[var(--shadow-card)] transition"
+                    onClick={() => {
+                      if (activeStock > 0) addCatalogItemToCart(p, selectedVar);
+                    }}
+                    className={`flex flex-col justify-between rounded-2xl border border-border bg-[var(--surface-subtle)] p-3 hover:border-primary/40 hover:bg-card hover:shadow-[var(--shadow-card)] transition ${
+                      activeStock > 0 ? "cursor-pointer active:scale-[0.99]" : "opacity-60"
+                    }`}
                   >
                     <div>
                       <div className="relative aspect-[4/3] w-full overflow-hidden rounded-xl border border-border bg-card">
@@ -1914,7 +1919,10 @@ export function POSTab({
                         </span>
                         <button
                           type="button"
-                          onClick={() => setDetailProduct(p)}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setDetailProduct(p);
+                          }}
                           aria-label={`Quick view ${p.name}`}
                           className="absolute top-2 right-2 rounded-lg bg-zinc-950/65 p-1.5 text-white hover:bg-zinc-950/90 transition cursor-pointer"
                         >
@@ -1973,7 +1981,10 @@ export function POSTab({
                       <button
                         type="button"
                         disabled={activeStock <= 0}
-                        onClick={() => addCatalogItemToCart(p, selectedVar)}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          addCatalogItemToCart(p, selectedVar);
+                        }}
                         className="inline-flex items-center gap-1 rounded-xl bg-primary px-3 py-1.5 text-xs font-bold text-primary-foreground shadow-2xs hover:bg-[var(--primary-hover)] disabled:opacity-40 transition cursor-pointer"
                       >
                         <Plus className="size-3.5" />
@@ -2061,7 +2072,10 @@ export function POSTab({
                       <button
                         type="button"
                         disabled={activeStock <= 0}
-                        onClick={() => addCatalogItemToCart(p, selectedVar)}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          addCatalogItemToCart(p, selectedVar);
+                        }}
                         className="inline-flex items-center gap-1 rounded-xl bg-primary px-3 py-1.5 text-xs font-bold text-primary-foreground shadow-2xs hover:bg-[var(--primary-hover)] disabled:opacity-40 transition cursor-pointer"
                       >
                         <Plus className="size-3.5" />
