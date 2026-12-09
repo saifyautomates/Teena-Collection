@@ -429,6 +429,47 @@ async function loadGoogleDb(options: { forceRefresh?: boolean } = {}): Promise<S
   return state.inflightLoad;
 }
 
+let bgSyncTimer: ReturnType<typeof setTimeout> | null = null;
+let bgSyncPendingSnapshot: StoreDatabase | null = null;
+let bgSyncInFlight = false;
+
+function scheduleBackgroundSheetsSync(snapshot: StoreDatabase): void {
+  if (!hasGoogleCredentials()) return;
+  bgSyncPendingSnapshot = structuredClone(snapshot);
+  if (bgSyncTimer) clearTimeout(bgSyncTimer);
+  bgSyncTimer = setTimeout(() => {
+    bgSyncTimer = null;
+    if (bgSyncInFlight || !bgSyncPendingSnapshot) return;
+    const nextSnapshot = bgSyncPendingSnapshot;
+    bgSyncPendingSnapshot = null;
+    bgSyncInFlight = true;
+    void (async () => {
+      try {
+        const resources = await ensureGoogleInitialized();
+        const googleState = getStoreState("google");
+        const before = googleState.db ?? nextSnapshot;
+        const { updatedRowCounts, serializedAfterTabs } =
+          await writeDatabaseChangesToSheets(
+            resources.spreadsheetId,
+            before,
+            nextSnapshot,
+            googleState.lastRowCounts,
+            googleState.lastSerializedTabs,
+          );
+        googleState.db = nextSnapshot;
+        googleState.lastRowCounts = updatedRowCounts;
+        googleState.lastSerializedTabs = serializedAfterTabs;
+        googleState.loadedAtMs = Date.now();
+        googleState.lastSyncedAt = nowISO();
+      } catch {
+        // Non-blocking background sync: local JSON remains primary & fast
+      } finally {
+        bgSyncInFlight = false;
+      }
+    })();
+  }, 1500);
+}
+
 export async function readDb(): Promise<StoreDatabase> {
   const driver = resolveStorageDriver();
   const state = getStoreState(driver);
@@ -502,6 +543,7 @@ export async function withDbWrite<T>(
       state.db = snapshot;
       state.loadedAtMs = Date.now();
       state.lastSyncedAt = nowISO();
+      scheduleBackgroundSheetsSync(snapshot);
     }
     return result;
   };
