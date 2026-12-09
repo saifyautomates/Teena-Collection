@@ -28,6 +28,7 @@ import {
   AdminModeFloatingToggle,
 } from "@/components/admin/InlineAdmin";
 import { sanitizeSafeHref, sanitizeSafeMediaUrl } from "@/lib/url-safety";
+import { FadeIn, StaggerGrid, StaggerItem } from "@/components/ui/motion-primitives";
 
 const HIGHLIGHTS = [
   {
@@ -256,27 +257,27 @@ function StorefrontContent() {
           <HeroCarousel />
 
           {/* Physical Boutique Exclusivity Banner */}
-          <section className="bg-[#2C1E24] text-[#FCF9F5] py-5 border-y border-[#3F2B33]">
+          <section className="bg-[#1E1418] text-[#FAF6F0] py-6 border-y border-[#38272E]">
             <div className="max-w-6xl mx-auto px-4 sm:px-8 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
-              <div className="flex items-start sm:items-center gap-3">
-                <span className="size-10 rounded-full bg-[#9D4E4E] text-white flex items-center justify-center shrink-0">
-                  <Store className="size-5" />
+              <div className="flex items-start sm:items-center gap-4">
+                <span className="size-10 rounded-full border border-[#B8975A]/50 bg-[#B8975A]/10 text-[#D4B475] flex items-center justify-center shrink-0">
+                  <Store className="size-4" />
                 </span>
                 <div>
-                  <p className="text-sm font-semibold">
-                    Shopping Available Exclusively at Our Physical Shop
+                  <p className="font-serif text-base sm:text-lg tracking-wide text-[#FAF6F0]">
+                    Exclusively at Our Jaipur Flagship Boutique
                   </p>
-                  <p className="text-xs text-[#E2D6D1]">
-                    We do not sell online or ship orders. Visit our boutique to explore fabrics, try silhouettes, and shop in person.
+                  <p className="text-xs text-[#CBBFB9] tracking-wide">
+                    Private in-store styling, handloom drape trials &amp; bespoke tailoring. No online checkout.
                   </p>
                 </div>
               </div>
               <Link
                 href="/#visit"
-                className="inline-flex items-center gap-2 rounded-full bg-[#FCF9F5] text-[#2C1E24] px-5 py-2.5 text-xs font-bold hover:bg-[#F7E8E4] transition-colors shrink-0"
+                className="inline-flex items-center gap-2 rounded-full border border-[#D4B475]/60 bg-transparent text-[#FAF6F0] px-6 py-2.5 text-[11px] font-semibold uppercase tracking-[0.18em] hover:bg-[#D4B475] hover:text-[#1E1418] transition-all duration-300 shrink-0"
               >
-                <MapPin className="size-3.5 text-[#8B2020]" />
-                <span>Get Boutique Directions</span>
+                <MapPin className="size-3.5" />
+                <span>Plan Your Visit</span>
               </Link>
             </div>
           </section>
@@ -284,24 +285,24 @@ function StorefrontContent() {
           {/* Collections Inspiration Showcase (No online selling / no prices / no product cards) */}
           <section
             id="collections"
-            className="py-14 sm:py-18 bg-white/75 border-b border-[#EADFD8]"
+            className="py-20 sm:py-28 bg-[#FCF9F5] border-b border-[#E6DDD3]"
           >
             <div className="max-w-6xl mx-auto px-4 sm:px-8">
-              <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-8">
+              <FadeIn className="flex flex-col sm:flex-row sm:items-end justify-between gap-6 mb-12">
                 <div>
-                  <p className="text-xs font-semibold uppercase tracking-widest text-[#9A5B4F] mb-2">
+                  <p className="text-[11px] font-semibold uppercase tracking-[0.24em] text-[#8B2020] mb-3">
                     Curated In-Store Wardrobe
                   </p>
-                  <h2 className="font-serif text-3xl sm:text-4xl font-semibold text-[#2C1E24]">
+                  <h2 className="font-serif text-3xl sm:text-5xl font-medium tracking-tight text-[#1E1418]">
                     Signature Suits &amp; Sarees
                   </h2>
                 </div>
-                <p className="text-sm text-[#5C4750] max-w-md">
-                  A glimpse of the textile traditions awaiting you at our Jaipur showroom. Select a collection to plan your visit.
+                <p className="text-sm text-[#5C4750] max-w-md leading-relaxed">
+                  A glimpse of the heritage weaves and artisanal embroidery awaiting you at our showroom. Select a collection to book a private viewing.
                 </p>
-              </div>
+              </FadeIn>
 
-              <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-5">
+              <StaggerGrid className="grid sm:grid-cols-2 lg:grid-cols-4 gap-6">
                 {categories.map((cat, idx) => {
                   const tint = CATEGORY_TINTS[idx % CATEGORY_TINTS.length];
                   const safeCategoryImage = sanitizeSafeMediaUrl(cat.image, {
@@ -309,39 +310,37 @@ function StorefrontContent() {
                     fallback: "",
                   });
                   return (
-                    <div
-                      key={cat.id}
-                      onClick={() => {
-                        setQSubject(`Boutique Visit — ${cat.name}`);
-                        document.getElementById("visit")?.scrollIntoView({ behavior: "smooth" });
-                      }}
-                      className={`group rounded-3xl ${tint} p-5 border border-[#2C1E24]/5 flex flex-col justify-between transition-all duration-200 hover:-translate-y-1 cursor-pointer`}
-                    >
-                      <div className="space-y-4">
-                        <div className="aspect-[16/10] rounded-2xl overflow-hidden bg-white/70 border border-black/5">
+                    <StaggerItem key={cat.id}>
+                      <div
+                        onClick={() => {
+                          setQSubject(`Boutique Visit — ${cat.name}`);
+                          document.getElementById("visit")?.scrollIntoView({ behavior: "smooth" });
+                        }}
+                        className="group cursor-pointer rounded-xl border border-[#E6DDD3] bg-white overflow-hidden transition-all duration-300 hover:border-[#B8975A]/60 hover:shadow-[0_18px_40px_-20px_rgba(30,20,24,0.2)]"
+                      >
+                        <div className={`relative aspect-[3/4] overflow-hidden ${tint}`}>
                           {safeCategoryImage ? (
                             <img
                               src={safeCategoryImage}
                               alt={cat.name}
-                              className="size-full object-cover group-hover:scale-105 transition-transform duration-500"
+                              loading="lazy"
+                              className="size-full object-cover transition-transform duration-700 ease-out group-hover:scale-105"
                             />
-                          ) : (
-                            <div className="size-full flex items-center justify-center font-serif text-lg font-semibold text-[#8B2020]">
-                              {cat.name}
-                            </div>
-                          )}
+                          ) : null}
+                          <div className="absolute inset-0 bg-gradient-to-t from-[#1E1418]/65 via-transparent to-transparent opacity-80 group-hover:opacity-90 transition-opacity" />
+                          <div className="absolute bottom-4 left-4 right-4 text-white">
+                            <p className="font-serif text-xl font-medium tracking-wide">{cat.name}</p>
+                            <p className="text-[10px] uppercase tracking-[0.2em] text-[#E8DFD5] mt-1 flex items-center gap-1.5">
+                              <span>Book Viewing</span>
+                              <ArrowRight className="size-3 transition-transform duration-300 group-hover:translate-x-1" />
+                            </p>
+                          </div>
                         </div>
-                        <AdminEditableCategory category={cat} />
                       </div>
-
-                      <div className="mt-5 pt-3 border-t border-[#2C1E24]/10 flex items-center justify-between text-xs font-semibold text-[#2C1E24]">
-                        <span>See In-Store · Plan Visit</span>
-                        <ArrowRight className="size-3.5 transition-transform group-hover:translate-x-1" />
-                      </div>
-                    </div>
+                    </StaggerItem>
                   );
                 })}
-              </div>
+              </StaggerGrid>
             </div>
           </section>
 
