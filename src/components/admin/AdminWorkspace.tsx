@@ -25,6 +25,8 @@ const TabLoader = () => (
 
 const loadBillingCenterTab = () =>
   import("@/components/admin/BillingCenterTab").then((m) => m.BillingCenterTab);
+const loadOfflineAnalyticsTab = () =>
+  import("@/components/admin/OfflineAnalyticsTab").then((m) => m.OfflineAnalyticsTab);
 const loadProductsTab = () =>
   import("@/components/admin/ProductsTab").then((m) => m.ProductsTab);
 const loadCategoriesManager = () =>
@@ -40,6 +42,9 @@ export function preloadAdminTab(tabId: string): void {
   switch (tabId) {
     case "billing":
       void loadBillingCenterTab();
+      break;
+    case "sales":
+      void loadOfflineAnalyticsTab();
       break;
     case "products":
       void loadProductsTab();
@@ -71,6 +76,10 @@ const CustomerCreditsDrillDown = dynamic(
   { ssr: false, loading: TabLoader },
 );
 const BillingCenterTab = dynamic(loadBillingCenterTab, {
+  ssr: false,
+  loading: TabLoader,
+});
+const OfflineAnalyticsTab = dynamic(loadOfflineAnalyticsTab, {
   ssr: false,
   loading: TabLoader,
 });
@@ -388,6 +397,13 @@ function AdminWorkspaceInner({
             initialVoucherCode={activeVoucherCode}
             deepLinkToken={deepLinkToken}
             onSubtabChange={handleSubtabChange}
+          />
+        );
+      case "sales":
+        return (
+          <OfflineAnalyticsTab
+            initialSaleId={activeEntityId}
+            deepLinkToken={deepLinkToken}
           />
         );
       case "products":

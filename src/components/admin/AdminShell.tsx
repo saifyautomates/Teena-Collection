@@ -39,6 +39,7 @@ import { useToast } from "@/components/admin/ui/Toast";
 export type AdminTabId =
   | "dashboard"
   | "billing"
+  | "sales"
   | "products"
   | "categories"
   | "customers"
@@ -48,6 +49,7 @@ export type AdminTabId =
 export const VALID_ADMIN_TABS: readonly AdminTabId[] = [
   "dashboard",
   "billing",
+  "sales",
   "products",
   "categories",
   "customers",
@@ -77,6 +79,13 @@ export const ADMIN_NAV_ITEMS: NavItemConfig[] = [
     description: "Boutique point of sale, returns, labels & offline analytics",
     group: "Operations",
     icon: Receipt,
+  },
+  {
+    key: "sales",
+    label: "Sales & Invoices",
+    description: "POS invoices, GST breakdown, GSTR-1 exports & thermal/A4 receipts",
+    group: "Operations",
+    icon: BarChart3,
   },
   {
     key: "products",
@@ -135,12 +144,13 @@ export function canRoleAccessTab(
       return (
         tab === "dashboard" ||
         tab === "billing" ||
+        tab === "sales" ||
         tab === "products" ||
         tab === "categories" ||
         tab === "customers"
       );
     case "cashier":
-      return tab === "billing" || tab === "products" || tab === "customers";
+      return tab === "billing" || tab === "sales" || tab === "products" || tab === "customers";
     default:
       return false;
   }
