@@ -109,8 +109,8 @@ export const DEFAULT_STORE_SETTINGS: StoreSettings = {
     "Discover handpicked designer suits, luminous handloom sarees, and vibrant pastel ensembles curated at our Kota, Rajasthan boutique.",
   contactEmail: "jackxparrowww@gmail.com",
   ordersEmail: "Teena Collection <jackxparrowww@gmail.com>",
-  contactPhone: "+91 98765 43210",
-  whatsappNumber: "919876543210",
+  contactPhone: "+91 63754 45804 / +91 99284 14390",
+  whatsappNumber: "916375445804",
   storeAddress: "Teena Collection, Kota, Rajasthan",
   storeHours: "Open Daily: 10:30 AM – 8:30 PM",
   gstin: "08AABCT1234F1Z5",
@@ -155,7 +155,7 @@ export const DEFAULT_MARKETING_SETTINGS: MarketingSettings = {
   announcementTextColor: "#FFFFFF",
   instagramUrl: "https://www.instagram.com/teena_collection_kota/?hl=en",
   facebookUrl: "https://facebook.com/teenacollection",
-  whatsappNumber: "919876543210",
+  whatsappNumber: "916375445804",
 };
 
 export const DEFAULT_HERO_SLIDES: HeroSlide[] = [

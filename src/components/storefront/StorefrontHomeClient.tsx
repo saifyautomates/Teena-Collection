@@ -26,7 +26,7 @@ function MaintenanceGate() {
   const waDigits = (
     data?.marketing.whatsappNumber ||
     settings?.whatsappNumber ||
-    "919876543210"
+    "916375445804"
   ).replace(/\D/g, "");
 
   return (
@@ -201,13 +201,20 @@ function StorefrontContent() {
                   </span>
                 </a>
 
-                <div className="flex items-center justify-center md:justify-start">
+                <div className="flex flex-wrap items-center justify-center md:justify-start gap-x-2 gap-y-1">
+                  <Phone className="size-4 text-[#8B2020] shrink-0" />
                   <a
-                    href={`tel:${(settings?.whatsappNumber || "+919876543210").replace(/\s+/g, "")}`}
-                    className="inline-flex min-h-[44px] items-center gap-2.5 py-1.5 rounded-lg hover:text-[#8B2020] transition-colors font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8B2020] focus-visible:ring-offset-2"
+                    href="tel:+916375445804"
+                    className="inline-flex min-h-[44px] items-center py-1.5 rounded-lg hover:text-[#8B2020] transition-colors font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8B2020] focus-visible:ring-offset-2"
                   >
-                    <Phone className="size-4 text-[#8B2020] shrink-0" />
-                    <span>{settings?.whatsappNumber || "+91 98765 43210"}</span>
+                    +91 63754 45804
+                  </a>
+                  <span className="text-[#CBBFB9]">·</span>
+                  <a
+                    href="tel:+919928414390"
+                    className="inline-flex min-h-[44px] items-center py-1.5 rounded-lg hover:text-[#8B2020] transition-colors font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8B2020] focus-visible:ring-offset-2"
+                  >
+                    +91 99284 14390
                   </a>
                 </div>
 
