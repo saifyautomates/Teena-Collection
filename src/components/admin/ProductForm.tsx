@@ -999,6 +999,20 @@ function ProductFormInner({
           <div className="rounded-2xl border border-border bg-[var(--surface-subtle)] p-3.5 space-y-3">
             <div className="grid gap-3 grid-cols-2 sm:grid-cols-4">
               <label className="text-xs font-bold text-muted-foreground">
+                Buying Price (₹)
+                <input
+                  type="number"
+                  min={0}
+                  className={inputCls}
+                  value={draft.costPrice === 0 ? "" : draft.costPrice}
+                  placeholder="0"
+                  onChange={(e) =>
+                    setField("costPrice", Math.max(0, Number(e.target.value) || 0))
+                  }
+                />
+              </label>
+
+              <label className="text-xs font-bold text-muted-foreground">
                 Selling Price (₹) *
                 <input
                   type="number"
@@ -1017,20 +1031,6 @@ function ProductFormInner({
                           : prev.gstRate,
                     }));
                   }}
-                />
-              </label>
-
-              <label className="text-xs font-bold text-muted-foreground">
-                Cost Price (₹)
-                <input
-                  type="number"
-                  min={0}
-                  className={inputCls}
-                  value={draft.costPrice === 0 ? "" : draft.costPrice}
-                  placeholder="0"
-                  onChange={(e) =>
-                    setField("costPrice", Math.max(0, Number(e.target.value) || 0))
-                  }
                 />
               </label>
 
@@ -1600,217 +1600,6 @@ function ProductFormInner({
                       }
                     />
                   </label>
-                </div>
-
-                <div className="grid gap-3.5 sm:grid-cols-2">
-                  <label className="text-xs font-bold text-muted-foreground">
-                    SEO URL Slug
-                    <input
-                      className={`${inputCls} font-mono`}
-                      value={draft.slug}
-                      onChange={(e) => setField("slug", slugify(e.target.value))}
-                      placeholder="pastel-rose-chanderi-suit-set"
-                    />
-                  </label>
-
-                  <label className="text-xs font-bold text-muted-foreground">
-                    Delivery Fee (₹)
-                    <input
-                      type="number"
-                      min={0}
-                      className={inputCls}
-                      value={draft.deliveryFee}
-                      onChange={(e) =>
-                        setField("deliveryFee", Math.max(0, Number(e.target.value) || 0))
-                      }
-                    />
-                  </label>
-                </div>
-
-                <div className="grid gap-3.5 sm:grid-cols-2">
-                  <label className="text-xs font-bold text-muted-foreground">
-                    Description
-                    <textarea
-                      rows={3}
-                      className={inputCls}
-                      value={draft.description}
-                      onChange={(e) => setField("description", e.target.value)}
-                      placeholder="Fabric craft, zari details, blouse piece, care notes…"
-                    />
-                  </label>
-                  <label className="text-xs font-bold text-muted-foreground">
-                    Key Highlights (1 per line)
-                    <textarea
-                      rows={3}
-                      className={inputCls}
-                      value={draft.highlightsText}
-                      onChange={(e) => setField("highlightsText", e.target.value)}
-                      placeholder={"Pure Chanderi Silk-Cotton\nHand-Embroidered Yoke"}
-                    />
-                  </label>
-                </div>
-
-                {draft.salesChannel !== "OFFLINE_ONLY" && (
-                  <div className="space-y-3">
-                    <button
-                      type="button"
-                      onClick={() => setField("isFeatured", !draft.isFeatured)}
-                      className={`flex w-full items-center justify-between rounded-xl border p-3 text-left transition cursor-pointer ${
-                        draft.isFeatured
-                          ? "border-amber-500/50 bg-amber-500/10"
-                          : "border-border bg-[var(--surface-subtle)] hover:bg-[var(--surface-hover)]"
-                      }`}
-                    >
-                      <div>
-                        <p className="text-xs font-bold text-foreground">Featured Product</p>
-                        <p className="text-[11px] text-muted-foreground">
-                          Highlight in curated boutique picks
-                        </p>
-                      </div>
-                      <span
-                        className={`flex size-5 items-center justify-center rounded-md border ${
-                          draft.isFeatured
-                            ? "border-amber-500 bg-amber-500 text-white"
-                            : "border-border bg-background"
-                        }`}
-                      >
-                        {draft.isFeatured && <Check className="size-3.5" />}
-                      </span>
-                    </button>
-
-                    <div className="rounded-xl border border-border bg-[var(--surface-subtle)] p-3">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div className="flex items-center gap-2">
-                          <Store className="size-4 text-primary" />
-                          <span className="text-xs font-bold text-foreground">
-                            Homepage Sections ({draft.sectionIds.length} selected)
-                          </span>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => setSectionsExpanded((prev) => !prev)}
-                          className="inline-flex items-center gap-1 rounded-lg border border-border bg-card px-2.5 py-1 text-xs font-bold text-foreground hover:bg-muted transition cursor-pointer"
-                        >
-                          <span>{sectionsExpanded ? "Hide" : "Select"}</span>
-                          {sectionsExpanded ? (
-                            <ChevronUp className="size-3.5" />
-                          ) : (
-                            <ChevronDown className="size-3.5" />
-                          )}
-                        </button>
-                      </div>
-
-                      {sectionsExpanded && (
-                        <div className="mt-3 pt-3 border-t border-border space-y-2">
-                          <div className="relative">
-                            <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 size-3.5 text-muted-foreground" />
-                            <input
-                              type="text"
-                              value={sectionSearch}
-                              onChange={(e) => setSectionSearch(e.target.value)}
-                              placeholder="Search homepage sections…"
-                              className="w-full rounded-xl border border-border bg-card pl-8 pr-3 py-1.5 text-xs text-foreground outline-none focus:border-primary"
-                            />
-                          </div>
-                          <div className="grid sm:grid-cols-2 gap-2 max-h-40 overflow-y-auto">
-                            {filteredSections.map((sec) => {
-                              const checked = draft.sectionIds.includes(sec.id);
-                              return (
-                                <button
-                                  key={sec.id}
-                                  type="button"
-                                  onClick={() => {
-                                    touchedAdvancedRelationsRef.current = true;
-                                    setField(
-                                      "sectionIds",
-                                      checked
-                                        ? draft.sectionIds.filter((id) => id !== sec.id)
-                                        : [...draft.sectionIds, sec.id],
-                                    );
-                                  }}
-                                  className={`flex items-center justify-between gap-2 rounded-xl border p-2 text-left transition cursor-pointer ${
-                                    checked
-                                      ? "border-primary bg-primary/10"
-                                      : "border-border bg-card hover:bg-muted/40"
-                                  }`}
-                                >
-                                  <div className="min-w-0">
-                                    <p className="text-xs font-bold text-foreground truncate">
-                                      {sec.title}
-                                    </p>
-                                    <p className="text-[10px] text-muted-foreground truncate">
-                                      {sec.subtitle}
-                                    </p>
-                                  </div>
-                                  <span
-                                    className={`flex size-4 shrink-0 items-center justify-center rounded border ${
-                                      checked
-                                        ? "border-primary bg-primary text-primary-foreground"
-                                        : "border-border"
-                                    }`}
-                                  >
-                                    {checked && <Check className="size-3" />}
-                                  </span>
-                                </button>
-                              );
-                            })}
-                          </div>
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                )}
-
-                <div>
-                  <div className="flex items-center justify-between mb-2">
-                    <span className="text-xs font-bold text-muted-foreground">
-                      Related Products ({draft.relatedProductIds.length} selected)
-                    </span>
-                    <input
-                      type="text"
-                      value={relatedSearch}
-                      onChange={(e) => setRelatedSearch(e.target.value)}
-                      placeholder="Filter products…"
-                      className="w-44 rounded-lg border border-border bg-background px-2.5 py-1 text-xs text-foreground outline-none focus:border-primary"
-                    />
-                  </div>
-                  <div className="max-h-40 overflow-y-auto rounded-xl border border-border bg-background divide-y divide-border">
-                    {filteredRelatedProducts.map((p) => {
-                      const checked = draft.relatedProductIds.includes(p.id);
-                      return (
-                        <label
-                          key={p.id}
-                          className="flex items-center gap-3 px-3 py-2 hover:bg-muted/40 cursor-pointer"
-                        >
-                          <input
-                            type="checkbox"
-                            checked={checked}
-                            onChange={(e) => {
-                              touchedAdvancedRelationsRef.current = true;
-                              setField(
-                                "relatedProductIds",
-                                e.target.checked
-                                  ? [...draft.relatedProductIds, p.id]
-                                  : draft.relatedProductIds.filter((id) => id !== p.id),
-                              );
-                            }}
-                            className="accent-primary cursor-pointer"
-                          />
-                          <div className="size-7 rounded-lg bg-primary/10 text-primary border border-primary/20 flex items-center justify-center shrink-0 text-[10px] font-bold">
-                            <Package className="size-3.5" />
-                          </div>
-                          <div className="min-w-0 flex-1">
-                            <p className="text-xs font-semibold text-foreground truncate">
-                              {p.name}
-                            </p>
-                            <p className="text-[10px] text-muted-foreground font-mono">
-                              {p.sku} · {p.category} · {formatINR(p.price)}
-                            </p>
-                          </div>
-                        </label>
-                      );
-                    })}
-                  </div>
                 </div>
               </div>
             )}
