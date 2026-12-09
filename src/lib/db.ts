@@ -14,6 +14,11 @@ import type {
 import { createSeedDatabase } from "./seed-data";
 import { nowISO } from "./date-utils";
 import {
+  isTursoConfigured,
+  loadTursoDb,
+  saveTursoDb,
+} from "./turso-db";
+import {
   type AdminPermission,
   createSignedSessionCookieValue,
   ensureBootstrapAdmins,
@@ -437,6 +442,11 @@ export async function readDb(): Promise<StoreDatabase> {
   if (driver === "google") {
     return loadGoogleDb();
   }
+  if (isTursoConfigured()) {
+    const db = await loadTursoDb(loadOrSeedJsonDb);
+    normalizeLoadedDb(db);
+    return db;
+  }
   return loadOrSeedJsonDb();
 }
 
@@ -483,6 +493,25 @@ export async function withDbWrite<T>(
         state.db = snapshot;
         state.lastRowCounts = updatedRowCounts;
         state.lastSerializedTabs = serializedAfterTabs;
+        state.loadedAtMs = Date.now();
+        state.lastSyncedAt = nowISO();
+      }
+      return result;
+    }
+
+    if (isTursoConfigured()) {
+      const current = await loadTursoDb(loadOrSeedJsonDb);
+      normalizeLoadedDb(current);
+      const snapshot = structuredClone(current);
+      const result = await mutator(snapshot);
+      const isAborted =
+        result !== null &&
+        typeof result === "object" &&
+        "error" in result &&
+        Boolean((result as { error?: unknown }).error);
+      if (!isAborted) {
+        await saveTursoDb(snapshot);
+        state.db = snapshot;
         state.loadedAtMs = Date.now();
         state.lastSyncedAt = nowISO();
       }
