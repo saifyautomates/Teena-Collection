@@ -8,7 +8,7 @@ import { useToast } from "@/components/admin/ui/Toast";
 import { Modal } from "@/components/admin/ui/Overlays";
 import { encodeCode128B } from "@/lib/barcode-svg";
 import { formatISTDateTime } from "@/lib/date-utils";
-import { calculateGstBreakdown, formatINR, round2 } from "@/lib/pricing";
+import { calculateProRataLineBreakdowns, formatINR, round2 } from "@/lib/pricing";
 import { buildA4InvoiceHtml, printHtmlDocument } from "@/lib/print-utils";
 
 const FALLBACK_SETTINGS = {
@@ -46,26 +46,42 @@ export function A4Invoice({ open, order, posSale, onClose }: A4InvoiceProps) {
   const shippingFee = order?.shippingFee ?? 0;
   const codFee = order?.codFee ?? 0;
   const creditApplied = posSale?.creditApplied ?? 0;
+  const roundOff = posSale?.roundOff ?? 0;
   const total = order?.total ?? posSale?.total ?? 0;
 
   const encodedBarcode = useMemo(() => encodeCode128B(docNumber), [docNumber]);
 
   const gstSummary = useMemo(() => {
-    const rows = items.map((item) => {
-      const lineTotal = round2(item.unitPrice * item.quantity);
-      const breakdown = calculateGstBreakdown(lineTotal, item.gstRate ?? 5, true);
-      return { item, lineTotal, breakdown };
+    const netGoodsTotal = posSale
+      ? round2(Math.max(0, total - roundOff))
+      : Math.max(0, round2(subtotal - discountAmount));
+    const proRata = calculateProRataLineBreakdowns(
+      items.map((item) => ({
+        unitPrice: item.unitPrice,
+        quantity: item.quantity,
+        gstRate: item.gstRate,
+      })),
+      netGoodsTotal,
+    );
+    const rows = items.map((item, idx) => {
+      const breakdown = proRata.lines[idx] ?? {
+        index: idx,
+        grossLineTotal: round2(item.unitPrice * item.quantity),
+        netLineTotal: round2(item.unitPrice * item.quantity),
+        gstRate: item.gstRate ?? 5,
+        taxableAmount: round2(item.unitPrice * item.quantity),
+        gstAmount: 0,
+        cgst: 0,
+        sgst: 0,
+      };
+      return { item, breakdown };
     });
-    const taxable = rows.reduce(
-      (sum, row) => round2(sum + row.breakdown.taxableAmount),
-      0,
-    );
-    const gst = rows.reduce(
-      (sum, row) => round2(sum + row.breakdown.gstAmount),
-      0,
-    );
-    return { rows, taxable, gst };
-  }, [items]);
+    return {
+      rows,
+      taxable: posSale?.taxableSubtotal ?? proRata.taxableSubtotal,
+      gst: posSale?.gstTotal ?? order?.gstTotal ?? proRata.gstTotal,
+    };
+  }, [items, order?.gstTotal, posSale, total, roundOff, subtotal, discountAmount]);
 
   if (!open || (!order && !posSale)) return null;
 
@@ -224,11 +240,11 @@ export function A4Invoice({ open, order, posSale, onClose }: A4InvoiceProps) {
                 <th className="px-2.5 py-2.5 text-right">Taxable</th>
                 <th className="px-2.5 py-2.5 text-right">CGST</th>
                 <th className="px-2.5 py-2.5 text-right">SGST</th>
-                <th className="px-3 py-2.5 text-right">Total</th>
+                <th className="px-3 py-2.5 text-right">Net Total</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-stone-200">
-              {gstSummary.rows.map(({ item, lineTotal, breakdown }, idx) => {
+              {gstSummary.rows.map(({ item, breakdown }, idx) => {
                 const variant = [item.size, item.color].filter(Boolean).join(" / ");
                 return (
                   <tr key={`${item.sku}-${idx}`}>
@@ -260,7 +276,12 @@ export function A4Invoice({ open, order, posSale, onClose }: A4InvoiceProps) {
                       <span className="block text-[9px]">({breakdown.gstRate / 2}%)</span>
                     </td>
                     <td className="px-3 py-2.5 text-right font-bold tabular-nums text-stone-900">
-                      {formatINR(lineTotal)}
+                      {breakdown.netLineTotal < breakdown.grossLineTotal && (
+                        <span className="mr-1.5 text-[10px] font-normal text-stone-400 line-through">
+                          {formatINR(breakdown.grossLineTotal)}
+                        </span>
+                      )}
+                      {formatINR(breakdown.netLineTotal)}
                     </td>
                   </tr>
                 );
@@ -283,6 +304,12 @@ export function A4Invoice({ open, order, posSale, onClose }: A4InvoiceProps) {
               <span className="text-stone-600">Items Subtotal</span>
               <span className="font-semibold tabular-nums">{formatINR(subtotal)}</span>
             </div>
+            {discountAmount > 0 && (
+              <div className="flex justify-between font-semibold text-emerald-700">
+                <span>Discount</span>
+                <span className="tabular-nums">-{formatINR(discountAmount)}</span>
+              </div>
+            )}
             <div className="flex justify-between text-[11px] text-stone-500">
               <span>Taxable Value</span>
               <span className="tabular-nums">{formatINR(gstSummary.taxable)}</span>
@@ -291,10 +318,13 @@ export function A4Invoice({ open, order, posSale, onClose }: A4InvoiceProps) {
               <span>Total GST (CGST + SGST)</span>
               <span className="tabular-nums">{formatINR(gstSummary.gst)}</span>
             </div>
-            {discountAmount > 0 && (
-              <div className="flex justify-between font-semibold text-emerald-700">
-                <span>Discount</span>
-                <span className="tabular-nums">-{formatINR(discountAmount)}</span>
+            {roundOff !== 0 && (
+              <div className="flex justify-between text-[11px] text-stone-500">
+                <span>Round-Off</span>
+                <span className="tabular-nums">
+                  {roundOff > 0 ? "+" : "-"}
+                  {formatINR(Math.abs(roundOff))}
+                </span>
               </div>
             )}
             {shippingFee > 0 && (
@@ -309,16 +339,16 @@ export function A4Invoice({ open, order, posSale, onClose }: A4InvoiceProps) {
                 <span className="tabular-nums">{formatINR(codFee)}</span>
               </div>
             )}
+            <div className="mt-2 flex justify-between border-t-2 border-[#8B2020] pt-2 text-sm font-black text-stone-900">
+              <span>Grand Total</span>
+              <span className="tabular-nums">{formatINR(total)}</span>
+            </div>
             {creditApplied > 0 && (
               <div className="flex justify-between font-semibold text-[#8B2020]">
                 <span>Store Credit ({posSale?.creditVoucherCode || "Voucher"})</span>
                 <span className="tabular-nums">-{formatINR(creditApplied)}</span>
               </div>
             )}
-            <div className="mt-2 flex justify-between border-t-2 border-[#8B2020] pt-2 text-sm font-black text-stone-900">
-              <span>Grand Total</span>
-              <span className="tabular-nums">{formatINR(total)}</span>
-            </div>
             {posSale && (
               <div className="flex justify-between text-[11px] text-stone-600">
                 <span>Paid at Counter</span>

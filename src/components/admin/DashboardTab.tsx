@@ -39,6 +39,7 @@ import { useToast } from "@/components/admin/ui/Toast";
 import { Modal } from "@/components/admin/ui/Overlays";
 import { DonutChartSVG, DualLineChartSVG } from "@/components/admin/ui/Charts";
 import { AdminOrderItemsList } from "@/components/admin/AdminOrderItemsList";
+import { QuickVariantStockModal } from "@/components/admin/QuickVariantStockModal";
 import { ThermalReceipt } from "@/components/admin/ThermalReceipt";
 import { A4Invoice } from "@/components/admin/A4Invoice";
 import {
@@ -141,7 +142,8 @@ export function DashboardTab({
   onNavigate: (tab: string, subtab?: string, filter?: string, entityId?: string) => void;
   onDrillDown: (type: string) => void;
 }) {
-  const { db, loading, refreshing, error, refresh, apiFetch } = useAdminStore();
+  const { db, loading, refreshing, error, refresh, apiFetch, ensureFullBootstrap, hasFullData } =
+    useAdminStore();
   const { toast } = useToast();
 
   // Date Range Controls (IST)
@@ -172,6 +174,8 @@ export function DashboardTab({
 
   // Stock quick-update busy tracker
   const [updatingStockIds, setUpdatingStockIds] = useState<Record<string, boolean>>({});
+  const [variantStockProduct, setVariantStockProduct] = useState<Product | null>(null);
+  const [failedProductThumbIds, setFailedProductThumbIds] = useState<Set<string>>(() => new Set());
 
   // Activity Modals
   const [isRecentActivityModalOpen, setIsRecentActivityModalOpen] = useState(false);
@@ -374,6 +378,10 @@ export function DashboardTab({
   };
 
   const handleQuickStockDelta = async (product: Product, delta: number) => {
+    if (product.variants && product.variants.length > 0) {
+      setVariantStockProduct(product);
+      return;
+    }
     const nextStock = Math.max(0, Number(product.stock || 0) + delta);
     if (nextStock === product.stock) return;
     setUpdatingStockIds((prev) => ({ ...prev, [product.id]: true }));
@@ -1356,10 +1364,18 @@ export function DashboardTab({
                       <tr key={p.id} className="hover:bg-[var(--surface-hover)] transition-colors">
                         <td className="py-2.5 pl-5 pr-3">
                           <div className="flex items-center gap-2.5 min-w-0">
-                            {p.image ? (
+                            {p.image && !failedProductThumbIds.has(p.id) ? (
                               <img
                                 src={p.image}
                                 alt={p.name}
+                                onError={() =>
+                                  setFailedProductThumbIds((prev) => {
+                                    if (prev.has(p.id)) return prev;
+                                    const next = new Set(prev);
+                                    next.add(p.id);
+                                    return next;
+                                  })
+                                }
                                 className="size-9 rounded-lg object-cover border border-border shrink-0"
                               />
                             ) : (
@@ -1437,7 +1453,12 @@ export function DashboardTab({
             </div>
             <button
               type="button"
-              onClick={() => setIsRecentActivityModalOpen(true)}
+              onClick={() => {
+                if (!hasFullData) {
+                  void ensureFullBootstrap();
+                }
+                setIsRecentActivityModalOpen(true);
+              }}
               className="flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-semibold text-primary hover:bg-primary/10 transition cursor-pointer"
             >
               <span>View All</span>
@@ -1830,6 +1851,13 @@ export function DashboardTab({
         order={a4Target?.order ?? null}
         posSale={a4Target?.posSale ?? null}
         onClose={() => setA4Target(null)}
+      />
+
+      {/* Variant-aware Quick Stock Modal for multi-variant products */}
+      <QuickVariantStockModal
+        open={Boolean(variantStockProduct)}
+        product={variantStockProduct}
+        onClose={() => setVariantStockProduct(null)}
       />
     </div>
   );

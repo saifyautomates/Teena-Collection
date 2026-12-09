@@ -67,6 +67,8 @@ interface POSCartTab {
   discountType: "none" | "percentage" | "fixed";
   discountValue: number;
   finalPaidOverride: string;
+  autoRoundOff: boolean;
+  notes: string;
   appliedCoupon: Coupon | null;
   customerId?: string;
   customerName: string;
@@ -99,6 +101,8 @@ function createEmptyTab(index: number, initialVoucherCode?: string): POSCartTab 
     discountType: "none",
     discountValue: 0,
     finalPaidOverride: "",
+    autoRoundOff: false,
+    notes: "",
     appliedCoupon: null,
     customerId: undefined,
     customerName: "Walk-in Customer",
@@ -124,6 +128,8 @@ function resetTabForNewSale(tab: POSCartTab): POSCartTab {
     discountType: "none",
     discountValue: 0,
     finalPaidOverride: "",
+    autoRoundOff: false,
+    notes: "",
     appliedCoupon: null,
     customerId: undefined,
     customerName: "Walk-in Customer",
@@ -142,7 +148,83 @@ function resetTabForNewSale(tab: POSCartTab): POSCartTab {
 
 function phoneDigitsOnly(v: string): string {
   const d = String(v || "").replace(/\D/g, "");
+  if (d.length === 11 && d.startsWith("0")) return d.slice(1);
+  if (d.length === 12 && d.startsWith("91")) return d.slice(2);
   return d.length >= 10 ? d.slice(-10) : d;
+}
+
+function validateIndianPhoneInput(
+  raw: string,
+): { ok: true; digits10: string } | { ok: false; error: string } {
+  const digits = String(raw || "").replace(/\D/g, "");
+  if (digits.length === 10) return { ok: true, digits10: digits };
+  if (digits.length === 11 && digits.startsWith("0")) {
+    return { ok: true, digits10: digits.slice(1) };
+  }
+  if (digits.length === 12 && digits.startsWith("91")) {
+    return { ok: true, digits10: digits.slice(2) };
+  }
+  return {
+    ok: false,
+    error: "Enter a valid 10-digit Indian mobile number.",
+  };
+}
+
+function getProductInitials(name: string): string {
+  const parts = String(name || "")
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
+  if (parts.length === 0) return "TC";
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0] || ""}${parts[1][0] || ""}`.toUpperCase();
+}
+
+function ProductThumb({
+  src,
+  name,
+  category,
+  className,
+  iconSizeClass = "size-6",
+}: {
+  src?: string;
+  name: string;
+  category?: string;
+  className: string;
+  iconSizeClass?: string;
+}) {
+  const [failedSrc, setFailedSrc] = useState<string | null>(null);
+  const cleanSrc = typeof src === "string" ? src.trim() : "";
+  const showImg = Boolean(cleanSrc) && failedSrc !== cleanSrc;
+
+  if (showImg) {
+    return (
+      <img
+        src={cleanSrc}
+        alt={name}
+        onError={() => setFailedSrc(cleanSrc)}
+        className={className}
+      />
+    );
+  }
+
+  return (
+    <div
+      className={`${className} flex flex-col items-center justify-center bg-gradient-to-br from-primary/10 via-amber-500/8 to-rose-500/12 text-primary select-none`}
+      aria-label={name}
+    >
+      <span className="font-serif text-xs font-black tracking-wide leading-none">
+        {getProductInitials(name)}
+      </span>
+      {category ? (
+        <span className="mt-1 max-w-[90%] truncate px-1 text-[8.5px] font-bold uppercase tracking-wider text-muted-foreground">
+          {category}
+        </span>
+      ) : (
+        <Package className={`mt-0.5 opacity-45 ${iconSizeClass}`} />
+      )}
+    </div>
+  );
 }
 
 const POS_TABS_STORAGE_KEY = "teena_pos_tabs_v1";
@@ -169,6 +251,8 @@ function sanitizeStoredTab(raw: unknown, index: number): POSCartTab | null {
         ? obj.discountValue
         : 0,
     finalPaidOverride: typeof obj.finalPaidOverride === "string" ? obj.finalPaidOverride : "",
+    autoRoundOff: Boolean(obj.autoRoundOff),
+    notes: typeof obj.notes === "string" ? obj.notes : "",
     appliedCoupon: obj.appliedCoupon ?? null,
     customerId: typeof obj.customerId === "string" ? obj.customerId : undefined,
     customerName:
@@ -239,12 +323,13 @@ export function POSTab({
   incomingVoucherCode,
   onConsumeIncomingVoucher,
 }: POSTabProps) {
-  const { db, apiFetch } = useAdminStore();
+  const { db, apiFetch, refresh, broadcastChange } = useAdminStore();
   const { toast } = useToast();
 
   const products = useMemo(() => (db?.products || []).filter((p) => p.isActive), [db?.products]);
   const categories = useMemo(() => db?.categories || [], [db?.categories]);
   const customers = useMemo(() => db?.customers || [], [db?.customers]);
+  const coupons = useMemo(() => db?.coupons || [], [db?.coupons]);
   const vouchers = useMemo(() => db?.returnVouchers || [], [db?.returnVouchers]);
   const heldCarts = useMemo(() => db?.heldPosCarts || [], [db?.heldPosCarts]);
 
@@ -261,11 +346,14 @@ export function POSTab({
 
   useEffect(() => {
     if (typeof window === "undefined") return;
-    try {
-      window.localStorage.setItem(POS_TABS_STORAGE_KEY, JSON.stringify(tabs));
-    } catch {
-      // ignore storage quota/access errors
-    }
+    const timer = window.setTimeout(() => {
+      try {
+        window.localStorage.setItem(POS_TABS_STORAGE_KEY, JSON.stringify(tabs));
+      } catch {
+        // ignore storage quota/access errors
+      }
+    }, 250);
+    return () => window.clearTimeout(timer);
   }, [tabs]);
 
   useEffect(() => {
@@ -365,6 +453,8 @@ export function POSTab({
   const [newCustEmail, setNewCustEmail] = useState("");
   const [newCustCity, setNewCustCity] = useState("Kota");
   const [creatingCustomer, setCreatingCustomer] = useState(false);
+  const [customerFormError, setCustomerFormError] = useState<string | null>(null);
+  const [showAllProducts, setShowAllProducts] = useState(false);
 
   // Custom item modal form
   const [customName, setCustomName] = useState("");
@@ -421,9 +511,15 @@ export function POSTab({
     return customerActiveVouchers[0] || null;
   }, [activeTab.creditDismissed, activeTab.creditVoucherCode, vouchers, customerActiveVouchers]);
 
-  // Pricing Calculations
+  // Pricing Calculations (matches backend calculatePosTotals 1:1)
   const pricing = useMemo(() => {
-    const base = calculatePosTotals({
+    const overrideNum = Number.parseFloat(activeTab.finalPaidOverride);
+    const hasOverride =
+      activeTab.finalPaidOverride.trim() !== "" &&
+      Number.isFinite(overrideNum) &&
+      overrideNum >= 0;
+
+    return calculatePosTotals({
       items: activeTab.items.map((i) => ({
         unitPrice: i.unitPrice,
         quantity: i.quantity,
@@ -432,39 +528,17 @@ export function POSTab({
       discountType: activeTab.discountType,
       discountValue: activeTab.discountValue,
       coupon: activeTab.appliedCoupon,
-      creditApplied: 0,
+      creditApplied: appliedVoucher ? appliedVoucher.remainingBalance : 0,
+      finalPaidOverride: hasOverride ? overrideNum : undefined,
+      autoRoundOff: activeTab.autoRoundOff,
     });
-
-    let total = base.total;
-    let discountAmount = base.discountAmount;
-    const overrideNum = Number.parseFloat(activeTab.finalPaidOverride);
-    if (
-      activeTab.finalPaidOverride.trim() !== "" &&
-      Number.isFinite(overrideNum) &&
-      overrideNum >= 0
-    ) {
-      total = Math.min(base.subtotal, round2(overrideNum));
-      discountAmount = round2(Math.max(0, base.subtotal - total));
-    }
-
-    const creditApplied = appliedVoucher
-      ? round2(Math.min(total, appliedVoucher.remainingBalance))
-      : 0;
-    const moneyCollected = Math.max(0, round2(total - creditApplied));
-
-    return {
-      ...base,
-      total,
-      discountAmount,
-      creditApplied,
-      moneyCollected,
-    };
   }, [
     activeTab.items,
     activeTab.discountType,
     activeTab.discountValue,
     activeTab.appliedCoupon,
     activeTab.finalPaidOverride,
+    activeTab.autoRoundOff,
     appliedVoucher,
   ]);
 
@@ -475,31 +549,51 @@ export function POSTab({
     return Math.max(0, round2(tendered - pricing.moneyCollected));
   }, [activeTab.paymentMethod, activeTab.cashTendered, pricing.moneyCollected]);
 
-  // Product filtering
+  // Product filtering with pre-indexed search string for <= 50ms search
+  const indexedProducts = useMemo(
+    () =>
+      products.map((p) => ({
+        product: p,
+        searchBlob: [
+          p.name,
+          p.sku,
+          p.barcode,
+          p.brand,
+          p.category,
+          ...p.variants.flatMap((v) => [v.sku, v.barcode, v.size, v.color]),
+        ]
+          .join(" ")
+          .toLowerCase(),
+      })),
+    [products],
+  );
+
   const filteredProducts = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    return products.filter((p) => {
-      if (categoryFilter !== "ALL" && p.categoryId !== categoryFilter && p.category !== categoryFilter) {
-        return false;
+    const matched: Product[] = [];
+    for (const entry of indexedProducts) {
+      const p = entry.product;
+      if (
+        categoryFilter !== "ALL" &&
+        p.categoryId !== categoryFilter &&
+        p.category !== categoryFilter
+      ) {
+        continue;
       }
-      if (!q) return true;
-      const variantHit = p.variants.some(
-        (v) =>
-          v.sku.toLowerCase().includes(q) ||
-          v.barcode.toLowerCase().includes(q) ||
-          v.size.toLowerCase().includes(q) ||
-          v.color.toLowerCase().includes(q),
-      );
-      return (
-        p.name.toLowerCase().includes(q) ||
-        p.sku.toLowerCase().includes(q) ||
-        p.barcode.toLowerCase().includes(q) ||
-        p.brand.toLowerCase().includes(q) ||
-        p.category.toLowerCase().includes(q) ||
-        variantHit
-      );
-    });
-  }, [products, categoryFilter, searchQuery]);
+      if (q && !entry.searchBlob.includes(q)) {
+        continue;
+      }
+      matched.push(p);
+    }
+    return matched;
+  }, [indexedProducts, categoryFilter, searchQuery]);
+
+  const visibleCatalogProducts = useMemo(() => {
+    if (searchQuery.trim() || showAllProducts || filteredProducts.length <= 80) {
+      return filteredProducts;
+    }
+    return filteredProducts.slice(0, 80);
+  }, [filteredProducts, searchQuery, showAllProducts]);
 
   const addCatalogItemToCart = useCallback(
     (product: Product, variant?: ProductVariant) => {
@@ -664,7 +758,9 @@ export function POSTab({
     }
     const qty = Math.max(1, Math.floor(Number(customQty || 1)));
     const cost = Math.max(0, Number.parseFloat(customCost) || 0);
-    const gstRate = Math.max(0, Number.parseFloat(customGst) || 5);
+    const parsedGst = Number.parseFloat(customGst);
+    const gstRate =
+      Number.isFinite(parsedGst) && parsedGst >= 0 ? Math.min(100, parsedGst) : 5;
 
     const customItem: OrderItem = {
       productId: `custom-${Date.now()}`,
@@ -777,6 +873,14 @@ export function POSTab({
     }
     setHoldingCart(true);
     try {
+      const overrideVal = Number.parseFloat(activeTab.finalPaidOverride);
+      const hasOverride =
+        activeTab.finalPaidOverride.trim() !== "" &&
+        Number.isFinite(overrideVal) &&
+        overrideVal >= 0;
+      const manualVoucher = activeTab.creditVoucherCode.trim().toUpperCase();
+      const resolvedVoucherCode = appliedVoucher?.code || manualVoucher || undefined;
+
       await apiFetch<{ heldCart: HeldPOSCart }>("/api/admin/pos/held", {
         method: "POST",
         body: JSON.stringify({
@@ -787,6 +891,10 @@ export function POSTab({
           customerPhone: activeTab.customerPhone,
           discountType: activeTab.discountType,
           discountValue: activeTab.discountValue,
+          appliedCouponCode: activeTab.appliedCoupon?.code,
+          creditVoucherCode: activeTab.creditDismissed ? undefined : resolvedVoucherCode,
+          finalPaidOverride: hasOverride ? round2(overrideVal) : undefined,
+          notes: activeTab.notes.trim() || undefined,
         }),
       });
       toast.success(`Held "${activeTab.name}" to Held Orders queue`);
@@ -805,16 +913,41 @@ export function POSTab({
   const handleResumeHeldCart = async (held: HeldPOSCart) => {
     try {
       await apiFetch(`/api/admin/pos/held/${held.id}`, { method: "DELETE" });
+      const resumedCoupon = held.appliedCouponCode
+        ? coupons.find(
+            (c) =>
+              c.code.toUpperCase() === held.appliedCouponCode!.toUpperCase() &&
+              c.isActive &&
+              (c.channel === "all" || c.channel === "pos"),
+          ) || null
+        : null;
+      const resumedCustomer = held.customerId
+        ? customers.find((c) => c.id === held.customerId)
+        : held.customerPhone
+          ? customers.find(
+              (c) => phoneDigitsOnly(c.phone) === phoneDigitsOnly(held.customerPhone || ""),
+            )
+          : undefined;
+
       updateActiveTab((tab) => ({
         ...tab,
         name: held.tabName || tab.name,
         items: held.items,
-        customerId: held.customerId,
-        customerName: held.customerName || "Walk-in Customer",
-        customerPhone: held.customerPhone || "",
+        customerId: held.customerId || resumedCustomer?.id,
+        customerName: held.customerName || resumedCustomer?.name || "Walk-in Customer",
+        customerPhone: held.customerPhone || resumedCustomer?.phone || "",
         discountType: held.discountType || "none",
         discountValue: held.discountValue || 0,
-        finalPaidOverride: "",
+        appliedCoupon: resumedCoupon,
+        creditVoucherCode: held.creditVoucherCode ? held.creditVoucherCode.toUpperCase() : "",
+        creditDismissed: false,
+        finalPaidOverride:
+          held.finalPaidOverride !== undefined &&
+          held.finalPaidOverride !== null &&
+          Number.isFinite(Number(held.finalPaidOverride))
+            ? String(held.finalPaidOverride)
+            : "",
+        notes: held.notes || "",
         step: "cart",
         idempotencyKey: makeIdempotencyKey(),
         completedSale: null,
@@ -837,19 +970,54 @@ export function POSTab({
 
   const handleCreateCustomer = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newCustName.trim() || !newCustPhone.trim()) {
-      toast.error("Customer name and phone are required.");
+    setCustomerFormError(null);
+    const trimmedName = newCustName.trim();
+    const trimmedPhone = newCustPhone.trim();
+    if (!trimmedName || !trimmedPhone) {
+      const msg = "Customer name and 10-digit mobile number are required.";
+      setCustomerFormError(msg);
+      toast.error(msg);
       return;
     }
+
+    const phoneCheck = validateIndianPhoneInput(trimmedPhone);
+    if (!phoneCheck.ok) {
+      setCustomerFormError(phoneCheck.error);
+      toast.error(phoneCheck.error);
+      return;
+    }
+
+    // Quick local duplicate check before network round-trip
+    const localMatch = customers.find(
+      (c) => phoneDigitsOnly(c.phone) === phoneCheck.digits10,
+    );
+    if (localMatch) {
+      updateActiveTab((tab) => ({
+        ...tab,
+        customerId: localMatch.id,
+        customerName: localMatch.name,
+        customerPhone: localMatch.phone,
+        creditDismissed: false,
+      }));
+      setNewCustName("");
+      setNewCustPhone("");
+      setNewCustEmail("");
+      setCustomerFormError(null);
+      setCustomerModalOpen(false);
+      toast.info(`Linked existing customer ${localMatch.name} (${localMatch.phone})`);
+      return;
+    }
+
     setCreatingCustomer(true);
     try {
-      const data = await apiFetch<{ customer: Customer; existed: boolean }>(
+      const data = await apiFetch<{ customer: Customer; existed?: boolean }>(
         "/api/admin/customers",
         {
           method: "POST",
+          silent: true,
           body: JSON.stringify({
-            name: newCustName.trim(),
-            phone: newCustPhone.trim(),
+            name: trimmedName,
+            phone: trimmedPhone,
             email: newCustEmail.trim(),
             city: newCustCity.trim() || "Kota",
             channel: "POS",
@@ -867,14 +1035,52 @@ export function POSTab({
       setNewCustName("");
       setNewCustPhone("");
       setNewCustEmail("");
+      setCustomerFormError(null);
       setCustomerModalOpen(false);
       toast.success(
         data.existed
           ? `Linked existing customer ${cust.name}`
           : `Created customer ${cust.name}`,
       );
-    } catch {
-      // handled
+    } catch (err) {
+      const errMsg = (err as Error).message || "Failed to save customer.";
+      // Handle 409 duplicate phone gracefully by locating and selecting the existing customer
+      if (errMsg.toLowerCase().includes("already exists")) {
+        let matched = customers.find(
+          (c) => phoneDigitsOnly(c.phone) === phoneCheck.digits10,
+        );
+        if (!matched) {
+          try {
+            const listRes = await apiFetch<{ customers: Customer[] }>(
+              "/api/admin/customers",
+              { method: "GET", silent: true },
+            );
+            matched = (listRes.customers || []).find(
+              (c) => phoneDigitsOnly(c.phone) === phoneCheck.digits10,
+            );
+          } catch {
+            // fallback to inline notice
+          }
+        }
+        if (matched) {
+          updateActiveTab((tab) => ({
+            ...tab,
+            customerId: matched.id,
+            customerName: matched.name,
+            customerPhone: matched.phone,
+            creditDismissed: false,
+          }));
+          setNewCustName("");
+          setNewCustPhone("");
+          setNewCustEmail("");
+          setCustomerFormError(null);
+          setCustomerModalOpen(false);
+          toast.info(`Linked existing customer ${matched.name} (${matched.phone})`);
+          return;
+        }
+      }
+      setCustomerFormError(errMsg);
+      toast.error(errMsg);
     } finally {
       setCreatingCustomer(false);
     }
@@ -888,13 +1094,16 @@ export function POSTab({
 
     let splitBreakdown: { cash: number; upi: number; card: number } | undefined;
     if (activeTab.paymentMethod === "Split") {
-      const cash = Math.max(0, Number.parseFloat(activeTab.splitCash) || 0);
-      const upi = Math.max(0, Number.parseFloat(activeTab.splitUpi) || 0);
-      const card = Math.max(0, Number.parseFloat(activeTab.splitCard) || 0);
+      const cash = round2(Math.max(0, Number.parseFloat(activeTab.splitCash) || 0));
+      const upi = round2(Math.max(0, Number.parseFloat(activeTab.splitUpi) || 0));
+      const card = round2(Math.max(0, Number.parseFloat(activeTab.splitCard) || 0));
       const splitSum = round2(cash + upi + card);
-      if (pricing.moneyCollected > 0 && Math.abs(splitSum - pricing.moneyCollected) > 1) {
+      if (
+        pricing.moneyCollected > 0 &&
+        Math.abs(splitSum - pricing.moneyCollected) > 0.05
+      ) {
         toast.warning(
-          `Split total (${formatINR(splitSum)}) should match payable (${formatINR(pricing.moneyCollected)}).`,
+          `Split total (${formatINR(splitSum)}) must match payable (${formatINR(pricing.moneyCollected)}) within ₹0.05.`,
         );
         return;
       }
@@ -913,6 +1122,7 @@ export function POSTab({
         "/api/admin/pos/sales",
         {
           method: "POST",
+          skipRefresh: true,
           body: JSON.stringify({
             idempotencyKey: activeTab.idempotencyKey,
             tabName: activeTab.name,
@@ -923,6 +1133,7 @@ export function POSTab({
             discountType: activeTab.discountType,
             discountValue: activeTab.discountValue,
             finalPaidOverride: hasOverride ? overrideVal : undefined,
+            autoRoundOff: activeTab.autoRoundOff,
             couponCode: activeTab.appliedCoupon?.code,
             creditVoucherCode: appliedVoucher?.code,
             creditApplied: pricing.creditApplied,
@@ -946,6 +1157,8 @@ export function POSTab({
       toast.success(
         `Sale ${completedSale.invoiceNumber} completed (Token #${completedSale.tokenNumber})`,
       );
+      void refresh(true);
+      broadcastChange("/api/admin/pos/sales");
     } catch {
       // handled by apiFetch
     } finally {
@@ -1274,8 +1487,9 @@ export function POSTab({
               <p className="mt-1">Try another search or add a Quick Custom Item.</p>
             </div>
           ) : viewMode === "grid" ? (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 max-h-[640px] overflow-y-auto admin-scrollbar pr-1">
-              {filteredProducts.map((p) => {
+            <>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 max-h-[640px] overflow-y-auto admin-scrollbar pr-1">
+                {visibleCatalogProducts.map((p) => {
                 const selectedVar =
                   p.variants.length > 0
                     ? p.variants.find((v) => v.id === selectedVariantByProduct[p.id]) ||
@@ -1291,9 +1505,10 @@ export function POSTab({
                   >
                     <div>
                       <div className="relative aspect-[4/3] w-full overflow-hidden rounded-xl border border-border bg-card">
-                        <img
+                        <ProductThumb
                           src={p.image}
-                          alt={p.name}
+                          name={p.name}
+                          category={p.category}
                           className="size-full object-cover"
                         />
                         <span
@@ -1378,10 +1593,20 @@ export function POSTab({
                   </div>
                 );
               })}
-            </div>
+              </div>
+              {filteredProducts.length > visibleCatalogProducts.length && (
+                <button
+                  type="button"
+                  onClick={() => setShowAllProducts(true)}
+                  className="w-full rounded-xl border border-border bg-[var(--surface-subtle)] py-2 text-xs font-bold text-primary hover:bg-[var(--surface-hover)] transition cursor-pointer"
+                >
+                  Show all {filteredProducts.length} garments ({filteredProducts.length - visibleCatalogProducts.length} more)
+                </button>
+              )}
+            </>
           ) : (
             <div className="divide-y divide-border/70 max-h-[640px] overflow-y-auto admin-scrollbar rounded-xl border border-border bg-card">
-              {filteredProducts.map((p) => {
+              {visibleCatalogProducts.map((p) => {
                 const selectedVar =
                   p.variants.length > 0
                     ? p.variants.find((v) => v.id === selectedVariantByProduct[p.id]) ||
@@ -1396,10 +1621,11 @@ export function POSTab({
                     className="flex flex-wrap items-center justify-between gap-3 p-3 hover:bg-[var(--surface-hover)] transition-colors"
                   >
                     <div className="flex items-center gap-3 min-w-0">
-                      <img
+                      <ProductThumb
                         src={p.image}
-                        alt={p.name}
+                        name={p.name}
                         className="size-11 rounded-xl border border-border object-cover shrink-0"
+                        iconSizeClass="size-4"
                       />
                       <div className="min-w-0">
                         <p className="truncate text-xs font-extrabold text-foreground">
@@ -1455,6 +1681,17 @@ export function POSTab({
                   </div>
                 );
               })}
+              {filteredProducts.length > visibleCatalogProducts.length && (
+                <div className="p-2.5 text-center">
+                  <button
+                    type="button"
+                    onClick={() => setShowAllProducts(true)}
+                    className="rounded-xl border border-border bg-[var(--surface-subtle)] px-4 py-1.5 text-xs font-bold text-primary hover:bg-[var(--surface-hover)] transition cursor-pointer"
+                  >
+                    Show all {filteredProducts.length} garments
+                  </button>
+                </div>
+              )}
             </div>
           )}
         </div>
@@ -1615,7 +1852,14 @@ export function POSTab({
                                 max={28}
                                 value={item.gstRate}
                                 onChange={(e) => {
-                                  const rate = Math.max(0, Math.min(28, Number(e.target.value) || 0));
+                                  const raw = e.target.value;
+                                  const parsed = Number.parseFloat(raw);
+                                  const rate =
+                                    raw.trim() === ""
+                                      ? 0
+                                      : Number.isFinite(parsed)
+                                        ? Math.max(0, Math.min(28, parsed))
+                                        : item.gstRate;
                                   updateActiveTab((tab) => ({
                                     ...tab,
                                     items: tab.items.map((it, i) =>
@@ -1683,7 +1927,10 @@ export function POSTab({
                   <div className="flex items-center gap-1.5">
                     <button
                       type="button"
-                      onClick={() => setCustomerModalOpen(true)}
+                      onClick={() => {
+                        setCustomerFormError(null);
+                        setCustomerModalOpen(true);
+                      }}
                       className="rounded-lg border border-[var(--border-strong)] bg-card px-2.5 py-1 text-[11px] font-bold text-primary hover:bg-[var(--surface-hover)] transition cursor-pointer"
                     >
                       {activeTab.customerId ? "Change" : "Select / Create"}
@@ -1810,6 +2057,41 @@ export function POSTab({
                     className="w-28 rounded-lg border border-[var(--input)] bg-card px-2.5 py-1 text-right text-xs font-extrabold tabular-nums outline-none focus:border-primary"
                   />
                 </div>
+
+                <div className="flex items-center justify-between gap-2 border-t border-border/70 pt-2">
+                  <label className="flex items-center gap-2 text-[11px] font-semibold text-foreground cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      checked={activeTab.autoRoundOff}
+                      disabled={activeTab.finalPaidOverride.trim() !== ""}
+                      onChange={(e) =>
+                        updateActiveTab((t) => ({
+                          ...t,
+                          autoRoundOff: e.target.checked,
+                        }))
+                      }
+                      className="size-3.5 accent-primary cursor-pointer disabled:opacity-50"
+                    />
+                    <span>Auto Round-Off to ₹1</span>
+                  </label>
+                  <span className="text-[10.5px] text-muted-foreground tabular-nums">
+                    {activeTab.finalPaidOverride.trim() !== ""
+                      ? "Disabled with override"
+                      : pricing.roundOff !== 0
+                        ? `${pricing.roundOff > 0 ? "+" : "-"}${formatINR(Math.abs(pricing.roundOff))}`
+                        : "Off / Exact"}
+                  </span>
+                </div>
+
+                <input
+                  type="text"
+                  value={activeTab.notes}
+                  onChange={(e) =>
+                    updateActiveTab((t) => ({ ...t, notes: e.target.value }))
+                  }
+                  placeholder="Optional hold / alteration note…"
+                  className="w-full rounded-lg border border-[var(--input)] bg-card px-2.5 py-1.5 text-[11px] text-foreground placeholder:text-muted-foreground outline-none focus:border-primary"
+                />
               </div>
 
               {/* Coupon & Return Voucher */}
@@ -1851,6 +2133,57 @@ export function POSTab({
                     >
                       {couponLoading ? "…" : "Apply"}
                     </button>
+                  </div>
+                )}
+
+                {/* Customer Active Vouchers Picker (supports multiple active vouchers) */}
+                {customerActiveVouchers.length > 0 && (
+                  <div className="space-y-1.5 rounded-lg border border-border bg-card p-2">
+                    <div className="flex items-center justify-between text-[10.5px]">
+                      <span className="font-bold text-muted-foreground">
+                        Customer Active Vouchers ({customerActiveVouchers.length})
+                      </span>
+                      {appliedVoucher && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            updateActiveTab((t) => ({
+                              ...t,
+                              creditDismissed: true,
+                              creditVoucherCode: "",
+                            }))
+                          }
+                          className="font-bold text-rose-600 dark:text-rose-400 hover:underline cursor-pointer"
+                        >
+                          Clear Voucher
+                        </button>
+                      )}
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {customerActiveVouchers.map((v) => {
+                        const isSelected = appliedVoucher?.code === v.code;
+                        return (
+                          <button
+                            key={v.id}
+                            type="button"
+                            onClick={() =>
+                              updateActiveTab((t) => ({
+                                ...t,
+                                creditVoucherCode: v.code,
+                                creditDismissed: false,
+                              }))
+                            }
+                            className={`rounded-lg border px-2 py-1 text-[10.5px] font-bold transition cursor-pointer tabular-nums ${
+                              isSelected
+                                ? "border-emerald-600 bg-emerald-600 text-white shadow-2xs"
+                                : "border-[var(--border-strong)] bg-[var(--surface-subtle)] text-foreground hover:border-primary hover:bg-[var(--surface-hover)]"
+                            }`}
+                          >
+                            {v.code} · {formatINR(v.remainingBalance)}
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
                 )}
 
@@ -1979,46 +2312,107 @@ export function POSTab({
                   </div>
                 )}
 
-                {activeTab.paymentMethod === "Split" && (
-                  <div className="grid grid-cols-3 gap-2 pt-1 text-[11px]">
-                    <div>
-                      <label className="font-semibold text-muted-foreground">Cash ₹</label>
-                      <input
-                        type="number"
-                        min={0}
-                        value={activeTab.splitCash}
-                        onChange={(e) =>
-                          updateActiveTab((t) => ({ ...t, splitCash: e.target.value }))
-                        }
-                        className="mt-0.5 w-full rounded-lg border border-[var(--input)] bg-card px-2 py-1 font-bold tabular-nums outline-none focus:border-primary"
-                      />
+                {activeTab.paymentMethod === "Split" && (() => {
+                  const sCash = Math.max(0, Number.parseFloat(activeTab.splitCash) || 0);
+                  const sUpi = Math.max(0, Number.parseFloat(activeTab.splitUpi) || 0);
+                  const sCard = Math.max(0, Number.parseFloat(activeTab.splitCard) || 0);
+                  const sSum = round2(sCash + sUpi + sCard);
+                  const sDiff = round2(pricing.moneyCollected - sSum);
+                  const isBalanced = Math.abs(sDiff) <= 0.05;
+                  return (
+                    <div className="space-y-2 pt-1 text-[11px]">
+                      <div className="grid grid-cols-3 gap-2">
+                        <div>
+                          <label className="font-semibold text-muted-foreground">Cash ₹</label>
+                          <input
+                            type="number"
+                            min={0}
+                            step="0.01"
+                            value={activeTab.splitCash}
+                            onChange={(e) =>
+                              updateActiveTab((t) => ({ ...t, splitCash: e.target.value }))
+                            }
+                            className="mt-0.5 w-full rounded-lg border border-[var(--input)] bg-card px-2 py-1 font-bold tabular-nums outline-none focus:border-primary"
+                          />
+                        </div>
+                        <div>
+                          <div className="flex items-center justify-between gap-1">
+                            <label className="font-semibold text-muted-foreground">UPI ₹</label>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const rem = Math.max(
+                                  0,
+                                  round2(pricing.moneyCollected - sCash - sCard),
+                                );
+                                updateActiveTab((t) => ({ ...t, splitUpi: String(rem) }));
+                              }}
+                              className="rounded bg-primary/12 px-1.5 py-0.2 text-[9.5px] font-bold text-primary hover:bg-primary/20 cursor-pointer"
+                            >
+                              Balance
+                            </button>
+                          </div>
+                          <input
+                            type="number"
+                            min={0}
+                            step="0.01"
+                            value={activeTab.splitUpi}
+                            onChange={(e) =>
+                              updateActiveTab((t) => ({ ...t, splitUpi: e.target.value }))
+                            }
+                            className="mt-0.5 w-full rounded-lg border border-[var(--input)] bg-card px-2 py-1 font-bold tabular-nums outline-none focus:border-primary"
+                          />
+                        </div>
+                        <div>
+                          <div className="flex items-center justify-between gap-1">
+                            <label className="font-semibold text-muted-foreground">Card ₹</label>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const rem = Math.max(
+                                  0,
+                                  round2(pricing.moneyCollected - sCash - sUpi),
+                                );
+                                updateActiveTab((t) => ({ ...t, splitCard: String(rem) }));
+                              }}
+                              className="rounded bg-primary/12 px-1.5 py-0.2 text-[9.5px] font-bold text-primary hover:bg-primary/20 cursor-pointer"
+                            >
+                              Balance
+                            </button>
+                          </div>
+                          <input
+                            type="number"
+                            min={0}
+                            step="0.01"
+                            value={activeTab.splitCard}
+                            onChange={(e) =>
+                              updateActiveTab((t) => ({ ...t, splitCard: e.target.value }))
+                            }
+                            className="mt-0.5 w-full rounded-lg border border-[var(--input)] bg-card px-2 py-1 font-bold tabular-nums outline-none focus:border-primary"
+                          />
+                        </div>
+                      </div>
+                      <div className="flex items-center justify-between text-[10.5px] tabular-nums">
+                        <span className="text-muted-foreground">
+                          Split Total: <strong className="text-foreground">{formatINR(sSum)}</strong>
+                        </span>
+                        <span
+                          className={`font-bold ${
+                            isBalanced
+                              ? "text-emerald-700 dark:text-emerald-400"
+                              : "text-rose-600 dark:text-rose-400"
+                          }`}
+                        >
+                          {isBalanced
+                            ? "Matched"
+                            : sDiff > 0
+                              ? `${formatINR(sDiff)} remaining`
+                              : `${formatINR(Math.abs(sDiff))} over`}
+                        </span>
+                      </div>
                     </div>
-                    <div>
-                      <label className="font-semibold text-muted-foreground">UPI ₹</label>
-                      <input
-                        type="number"
-                        min={0}
-                        value={activeTab.splitUpi}
-                        onChange={(e) =>
-                          updateActiveTab((t) => ({ ...t, splitUpi: e.target.value }))
-                        }
-                        className="mt-0.5 w-full rounded-lg border border-[var(--input)] bg-card px-2 py-1 font-bold tabular-nums outline-none focus:border-primary"
-                      />
-                    </div>
-                    <div>
-                      <label className="font-semibold text-muted-foreground">Card ₹</label>
-                      <input
-                        type="number"
-                        min={0}
-                        value={activeTab.splitCard}
-                        onChange={(e) =>
-                          updateActiveTab((t) => ({ ...t, splitCard: e.target.value }))
-                        }
-                        className="mt-0.5 w-full rounded-lg border border-[var(--input)] bg-card px-2 py-1 font-bold tabular-nums outline-none focus:border-primary"
-                      />
-                    </div>
-                  </div>
-                )}
+                  );
+                })()}
 
                 {/* Print Format Target */}
                 <div className="flex items-center justify-between border-t border-border/70 pt-2 text-xs">
@@ -2054,6 +2448,23 @@ export function POSTab({
                   <div className="flex justify-between text-emerald-700 dark:text-emerald-400 font-semibold">
                     <span>Total Savings / Discount</span>
                     <span className="tabular-nums">-{formatINR(pricing.discountAmount)}</span>
+                  </div>
+                )}
+                <div className="flex justify-between text-[11px] text-muted-foreground">
+                  <span>Taxable Value</span>
+                  <span className="tabular-nums">{formatINR(pricing.taxableSubtotal)}</span>
+                </div>
+                <div className="flex justify-between text-[11px] text-muted-foreground">
+                  <span>Included GST (CGST + SGST)</span>
+                  <span className="tabular-nums">{formatINR(pricing.gstTotal)}</span>
+                </div>
+                {pricing.roundOff !== 0 && (
+                  <div className="flex justify-between text-[11px] text-muted-foreground">
+                    <span>Round-Off</span>
+                    <span className="tabular-nums">
+                      {pricing.roundOff > 0 ? "+" : "-"}
+                      {formatINR(Math.abs(pricing.roundOff))}
+                    </span>
                   </div>
                 )}
                 {pricing.creditApplied > 0 && (
@@ -2380,6 +2791,11 @@ export function POSTab({
             <p className="font-extrabold text-foreground flex items-center gap-1.5">
               <UserPlus className="size-3.5 text-primary" /> Or Create New Customer
             </p>
+            {customerFormError && (
+              <div className="rounded-lg border border-rose-500/35 bg-rose-500/10 px-3 py-2 text-[11px] font-semibold text-rose-700 dark:text-rose-300">
+                {customerFormError}
+              </div>
+            )}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
               <input
                 type="text"
@@ -2467,6 +2883,33 @@ export function POSTab({
                     {qty} unit{qty === 1 ? "" : "s"}:{" "}
                     {held.items.map((i) => `${i.name} ×${i.quantity}`).join(", ")}
                   </p>
+                  {(held.appliedCouponCode ||
+                    held.creditVoucherCode ||
+                    held.finalPaidOverride !== undefined ||
+                    held.notes) && (
+                    <div className="flex flex-wrap gap-1.5 text-[10px]">
+                      {held.appliedCouponCode && (
+                        <span className="rounded-md border border-emerald-500/30 bg-emerald-500/10 px-1.5 py-0.5 font-bold text-emerald-700 dark:text-emerald-300">
+                          Coupon: {held.appliedCouponCode}
+                        </span>
+                      )}
+                      {held.creditVoucherCode && (
+                        <span className="rounded-md border border-primary/30 bg-primary/10 px-1.5 py-0.5 font-bold text-primary">
+                          Voucher: {held.creditVoucherCode}
+                        </span>
+                      )}
+                      {held.finalPaidOverride !== undefined && (
+                        <span className="rounded-md border border-amber-500/30 bg-amber-500/10 px-1.5 py-0.5 font-bold text-amber-700 dark:text-amber-300 tabular-nums">
+                          Override: {formatINR(held.finalPaidOverride)}
+                        </span>
+                      )}
+                      {held.notes && (
+                        <span className="rounded-md border border-border bg-card px-1.5 py-0.5 text-muted-foreground">
+                          {held.notes}
+                        </span>
+                      )}
+                    </div>
+                  )}
                   <div className="flex items-center justify-end gap-2">
                     <button
                       type="button"
@@ -2499,10 +2942,12 @@ export function POSTab({
       >
         {detailProduct && (
           <div className="space-y-4 text-xs">
-            <img
+            <ProductThumb
               src={detailProduct.image}
-              alt={detailProduct.name}
+              name={detailProduct.name}
+              category={detailProduct.category}
               className="aspect-[4/3] w-full rounded-2xl border border-border object-cover"
+              iconSizeClass="size-10"
             />
             <div className="flex items-center justify-between">
               <div>

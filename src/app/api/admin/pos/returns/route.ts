@@ -6,12 +6,14 @@ import {
   jsonOk,
   jsonError,
   generateId,
-  normalizePhone,
+  phoneDigits,
   restoreCatalogStockForItems,
+  syncProductStockFromVariants,
 } from "@/lib/db";
 import { nowISO } from "@/lib/date-utils";
 import { round2 } from "@/lib/pricing";
 import type { OrderItem, POSReturn, POSReturnItem, ReturnVoucher } from "@/lib/types";
+import { parseIndianPhone } from "../_phone";
 
 function findMatchingSaleItemIndices(
   saleItems: OrderItem[],
@@ -147,10 +149,33 @@ export async function POST(req: Request) {
         return { error: "Cannot process return for a voided POS sale.", status: 409 as const };
       }
 
-      const priorRefunds = db.posReturns
-        .filter((r) => r.posSaleId === sale.id)
+      let overrideCustomerPhone: string | undefined;
+      if (
+        body?.customerPhone !== undefined &&
+        body.customerPhone !== null &&
+        String(body.customerPhone).trim() !== ""
+      ) {
+        const phoneCheck = parseIndianPhone(body.customerPhone);
+        if (!phoneCheck.ok) {
+          return { error: phoneCheck.error, status: 400 as const };
+        }
+        overrideCustomerPhone = phoneCheck.normalized;
+      }
+
+      const priorReturnsForSale = db.posReturns.filter((r) => r.posSaleId === sale.id);
+      const priorRefunds = priorReturnsForSale.reduce(
+        (sum, r) => round2(sum + r.totalRefund),
+        0,
+      );
+      const priorCashRefunds = priorReturnsForSale
+        .filter((r) => r.refundMethod !== "StoreCredit")
         .reduce((sum, r) => round2(sum + r.totalRefund), 0);
       const maxRemainingRefund = round2(Math.max(0, sale.total - priorRefunds));
+      const saleCashCollected =
+        typeof sale.moneyCollected === "number" && Number.isFinite(sale.moneyCollected)
+          ? sale.moneyCollected
+          : round2(Math.max(0, sale.total - (sale.creditApplied || 0)));
+      const maxRemainingCashRefund = round2(Math.max(0, saleCashCollected - priorCashRefunds));
       if (sale.total > 0 && maxRemainingRefund <= 0) {
         return {
           error: `POS sale ${sale.invoiceNumber} has already been fully refunded.`,
@@ -227,9 +252,18 @@ export async function POST(req: Request) {
           );
           const lineRefund = round2(netUnitPaid * takeQty);
 
+          let resolvedVariantId = saleItem.variantId;
+          if (!saleItem.isCustom && !resolvedVariantId) {
+            const prod = db.products.find((p) => p.id === saleItem.productId);
+            if (prod && prod.variants.length > 0) {
+              resolvedVariantId =
+                prod.variants.find((v) => v.sku === saleItem.sku)?.id || prod.variants[0]?.id;
+            }
+          }
+
           returnItems.push({
             productId: saleItem.productId,
-            variantId: saleItem.variantId,
+            variantId: resolvedVariantId,
             isCustom: saleItem.isCustom,
             name: saleItem.name,
             sku: saleItem.sku,
@@ -237,12 +271,14 @@ export async function POST(req: Request) {
             color: saleItem.color,
             quantity: takeQty,
             unitPaidPrice: netUnitPaid,
+            unitCost: round2(Number(saleItem.unitCost || 0)),
+            saleItemIndex: idx,
             lineRefund,
           });
 
           itemsToRestock.push({
             productId: saleItem.productId,
-            variantId: saleItem.variantId,
+            variantId: resolvedVariantId,
             isCustom: saleItem.isCustom,
             quantity: takeQty,
           });
@@ -256,7 +292,27 @@ export async function POST(req: Request) {
       const rawTotalRefund = round2(
         returnItems.reduce((sum, ri) => round2(sum + ri.lineRefund), 0),
       );
-      const totalRefund = round2(Math.min(rawTotalRefund, maxRemainingRefund));
+      let totalRefund = round2(Math.min(rawTotalRefund, maxRemainingRefund));
+
+      const allLinesFullyReturned = sale.items.every((si, idx) => {
+        const prevRet = Math.max(0, Number(si.returnedQty || 0));
+        const nowRet = requestedQtyByIndex.get(idx) || 0;
+        return prevRet + nowRet >= Math.max(0, Math.floor(si.quantity || 0));
+      });
+      if (
+        allLinesFullyReturned &&
+        maxRemainingRefund > totalRefund &&
+        round2(maxRemainingRefund - totalRefund) <= 0.05 * Math.max(1, returnItems.length)
+      ) {
+        const pennyDiff = round2(maxRemainingRefund - totalRefund);
+        if (returnItems.length > 0) {
+          returnItems[returnItems.length - 1].lineRefund = round2(
+            returnItems[returnItems.length - 1].lineRefund + pennyDiff,
+          );
+        }
+        totalRefund = maxRemainingRefund;
+      }
+
       if (rawTotalRefund > 0 && totalRefund <= 0) {
         return {
           error: `No remaining refundable balance on ${sale.invoiceNumber}.`,
@@ -264,7 +320,40 @@ export async function POST(req: Request) {
         };
       }
 
+      if (refundMethod !== "StoreCredit" && totalRefund > maxRemainingCashRefund) {
+        return {
+          error: `${refundMethod} refund (₹${totalRefund}) exceeds remaining cash/UPI/card collected on ${sale.invoiceNumber} (₹${maxRemainingCashRefund}). Issue Store Credit for the credit-settled portion.`,
+          status: 409 as const,
+        };
+      }
+
       const ts = nowISO();
+      const maxRetNum = db.posReturns.reduce((max, r) => {
+        const m = r.returnNumber.match(/(\d+)$/);
+        return m ? Math.max(max, Number.parseInt(m[1], 10)) : max;
+      }, 100);
+      const returnNumber = `RET-POS-${maxRetNum + 1}`;
+
+      const customerName = String(
+        body?.customerName || sale.customerName || "Walk-in Customer",
+      ).trim();
+      let customerPhone = overrideCustomerPhone;
+      if (!customerPhone && sale.customerPhone) {
+        const salePhoneCheck = parseIndianPhone(sale.customerPhone);
+        customerPhone = salePhoneCheck.ok ? salePhoneCheck.normalized : sale.customerPhone;
+      }
+      let customerId = body?.customerId ? String(body.customerId).trim() || undefined : sale.customerId;
+
+      const phone10 = customerPhone ? phoneDigits(customerPhone) : "";
+      const linkedCustomer = customerId
+        ? db.customers.find((c) => c.id === customerId)
+        : phone10.length >= 10
+          ? db.customers.find((c) => phoneDigits(c.phone) === phone10)
+          : undefined;
+      if (linkedCustomer && !customerId) {
+        customerId = linkedCustomer.id;
+      }
+
       let voucher: ReturnVoucher | undefined;
       if (refundMethod === "StoreCredit" && totalRefund > 0) {
         let code = "";
@@ -283,20 +372,6 @@ export async function POST(req: Request) {
           };
         }
 
-        const maxRetNum = db.posReturns.reduce((max, r) => {
-          const m = r.returnNumber.match(/(\d+)$/);
-          return m ? Math.max(max, Number.parseInt(m[1], 10)) : max;
-        }, 100);
-        const provisionalReturnNumber = `RET-POS-${maxRetNum + 1}`;
-
-        const customerName = String(
-          body?.customerName || sale.customerName || "Walk-in Customer",
-        ).trim();
-        const customerPhone = body?.customerPhone
-          ? normalizePhone(String(body.customerPhone))
-          : sale.customerPhone;
-        const customerId = body?.customerId ? String(body.customerId) : sale.customerId;
-
         voucher = {
           id: generateId("vouch"),
           code,
@@ -312,7 +387,7 @@ export async function POST(req: Request) {
               id: generateId("led"),
               type: "CREDIT_ISSUED",
               amount: totalRefund,
-              reference: provisionalReturnNumber,
+              reference: returnNumber,
               note: `Issued on POS return (${reason})`,
               createdAt: ts,
             },
@@ -332,21 +407,18 @@ export async function POST(req: Request) {
 
       if (restockItems) {
         restoreCatalogStockForItems(db.products, itemsToRestock);
+        for (const item of itemsToRestock) {
+          if (item.isCustom) continue;
+          const prod = db.products.find((p) => p.id === item.productId);
+          if (prod && prod.variants.length > 0) {
+            syncProductStockFromVariants(prod);
+          }
+        }
       }
 
-      const maxRetNum = db.posReturns.reduce((max, r) => {
-        const m = r.returnNumber.match(/(\d+)$/);
-        return m ? Math.max(max, Number.parseInt(m[1], 10)) : max;
-      }, 100);
-      const returnNumber = `RET-POS-${maxRetNum + 1}`;
-
-      const customerName = String(
-        body?.customerName || sale.customerName || "Walk-in Customer",
-      ).trim();
-      const customerPhone = body?.customerPhone
-        ? normalizePhone(String(body.customerPhone))
-        : sale.customerPhone;
-      const customerId = body?.customerId ? String(body.customerId) : sale.customerId;
+      if (linkedCustomer && totalRefund > 0) {
+        linkedCustomer.totalSpent = Math.max(0, round2(linkedCustomer.totalSpent - totalRefund));
+      }
 
       if (voucher) {
         db.returnVouchers.unshift(voucher);
@@ -373,7 +445,7 @@ export async function POST(req: Request) {
 
       db.posReturns.unshift(posReturn);
 
-      if (customerPhone) {
+      if (customerPhone && parseIndianPhone(customerPhone).ok) {
         db.smsLogs.unshift({
           id: generateId("sms"),
           eventType: "pos_return",

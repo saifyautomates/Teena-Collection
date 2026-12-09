@@ -404,8 +404,8 @@ export function BulkImportTab({ onBack }: BulkImportTabProps) {
                     </span>
                   </div>
                   <p className="mt-1 text-xs sm:text-sm text-muted-foreground max-w-2xl leading-relaxed">
-                    Includes all Teena Collection fields: SKU, category, selling price, MRP, cost
-                    price, HSN/GST, delivery fee, highlights, and multi-row variant matrix support.
+                    Includes all Teena Collection boutique fields: SKU, barcode, category, selling
+                    price, MRP, cost price, HSN/GST, highlights, and multi-row variant matrix support.
                   </p>
                 </div>
               </div>

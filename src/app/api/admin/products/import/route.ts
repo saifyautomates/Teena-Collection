@@ -306,7 +306,7 @@ export async function POST(req: Request) {
           existing.updatedAt = ts;
           updated++;
         } else {
-          const fallbackImg = rawImageUrl || rawGalleryUrls[0] || db.products[0]?.image || "";
+          const fallbackImg = rawImageUrl || rawGalleryUrls[0] || "";
           const baseSlug = slugify(row.slug || name) || slugify(sku) || `prod-${index + 1}`;
           let uniqueSlug = baseSlug;
           let slugSuffix = 2;
@@ -319,7 +319,7 @@ export async function POST(req: Request) {
             barcode: String(row.barcode || generateBarcode13()),
             name,
             slug: uniqueSlug,
-            brand: row.brand || "Teena Collection",
+            brand: String(row.brand || "").trim() || "Teena Collection",
             categoryId: matchedCat?.id || "designer-suits",
             category: matchedCat?.name || row.category || "Designer Suits",
             collectionTag: row.collectionTag,

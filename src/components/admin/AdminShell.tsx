@@ -29,6 +29,7 @@ import {
   X,
 } from "lucide-react";
 import { useAdminStore } from "@/lib/admin-store";
+import { preloadAdminTab } from "@/components/admin/AdminWorkspace";
 import { formatRelativeTime } from "@/lib/date-utils";
 import type { AdminNotification } from "@/lib/types";
 import { AdminGlobalSearch } from "./AdminGlobalSearch";
@@ -705,6 +706,8 @@ export function AdminShell({
                   key={item.key}
                   type="button"
                   title={sidebarCollapsed && !isMobile ? item.label : undefined}
+                  onMouseEnter={() => preloadAdminTab(item.key)}
+                  onFocus={() => preloadAdminTab(item.key)}
                   onClick={() => {
                     onNavigate(item.key, item.key === "billing" ? activeSubtab || "pos" : undefined);
                     if (isMobile) setIsMobileMenuOpen(false);

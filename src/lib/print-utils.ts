@@ -1,7 +1,7 @@
 import type { Order, POSSale, POSReturn, StoreSettings } from "./types";
 import { renderBarcodeSvgString } from "./barcode-svg";
 import { formatISTDateTime } from "./date-utils";
-import { calculateGstBreakdown, formatINR, round2 } from "./pricing";
+import { calculateProRataLineBreakdowns, formatINR, round2 } from "./pricing";
 
 /**
  * Hidden <iframe> + CSS @page Print Dispatcher for Teena Collection.
@@ -166,21 +166,42 @@ export function buildThermalReceiptHtml({
   const subtotal = sale?.subtotal ?? order?.subtotal ?? 0;
   const discountAmount = sale?.discountAmount ?? order?.discountAmount ?? 0;
   const creditApplied = sale?.creditApplied ?? 0;
-  const gstTotal = sale?.gstTotal ?? order?.gstTotal ?? 0;
+  const roundOff = sale?.roundOff ?? 0;
   const total = sale?.total ?? order?.total ?? 0;
+  const netGoodsTotal = sale
+    ? round2(Math.max(0, total - roundOff))
+    : Math.max(0, round2(subtotal - discountAmount));
+  const proRata = calculateProRataLineBreakdowns(
+    items.map((item) => ({
+      unitPrice: item.unitPrice,
+      quantity: item.quantity,
+      gstRate: item.gstRate,
+    })),
+    netGoodsTotal,
+  );
+  const taxableSubtotal = sale?.taxableSubtotal ?? proRata.taxableSubtotal;
+  const gstTotal = sale?.gstTotal ?? order?.gstTotal ?? proRata.gstTotal;
   const moneyCollected = sale?.moneyCollected ?? (order?.paymentStatus === "paid" ? order.total : 0);
   const paymentMethod = sale?.paymentMethod || order?.paymentMethod || "Cash";
 
   const rowsHtml = items
-    .map((item) => {
+    .map((item, idx) => {
       const variant = [item.size, item.color].filter(Boolean).join(" / ");
+      const lineBreak = proRata.lines[idx];
+      const grossLine = round2(item.unitPrice * item.quantity);
+      const netLine = lineBreak ? lineBreak.netLineTotal : grossLine;
+      const gstRate = lineBreak ? lineBreak.gstRate : item.gstRate ?? 5;
       return `<div style="margin-bottom:6px;border-bottom:1px dashed #e5e5e5;padding-bottom:4px;">
         <div style="display:flex;justify-content:space-between;gap:6px;font-weight:600;font-size:11px;">
           <span>${escHtml(item.name)}</span>
-          <span style="white-space:nowrap;">${escHtml(formatINR(item.unitPrice * item.quantity))}</span>
+          <span style="white-space:nowrap;">${
+            netLine < grossLine
+              ? `<span style="text-decoration:line-through;color:#888;font-weight:400;margin-right:4px;">${escHtml(formatINR(grossLine))}</span>`
+              : ""
+          }${escHtml(formatINR(netLine))}</span>
         </div>
         <div style="font-size:10px;color:#555;">
-          ${item.quantity} × ${escHtml(formatINR(item.unitPrice))}${variant ? ` · ${escHtml(variant)}` : ""} · HSN ${escHtml(item.hsnCode)} (${item.gstRate}% GST)
+          ${item.quantity} × ${escHtml(formatINR(item.unitPrice))}${variant ? ` · ${escHtml(variant)}` : ""} · HSN ${escHtml(item.hsnCode || "6204")} (${gstRate}% GST)
         </div>
       </div>`;
     })
@@ -207,6 +228,11 @@ export function buildThermalReceiptHtml({
         <div style="display:flex;justify-content:space-between;"><span>Customer:</span><span>${escHtml(customerName)}</span></div>
         ${customerPhone ? `<div style="display:flex;justify-content:space-between;"><span>Phone:</span><span>${escHtml(customerPhone)}</span></div>` : ""}
         <div style="display:flex;justify-content:space-between;"><span>Payment:</span><span>${escHtml(paymentMethod)}</span></div>
+        ${
+          sale?.status === "voided"
+            ? `<div style="margin-top:4px;background:#fee2e2;color:#b91c1c;text-align:center;font-weight:700;padding:2px 4px;border-radius:3px;">VOIDED RECEIPT</div>`
+            : ""
+        }
       </div>
 
       <div style="margin-bottom:8px;">${rowsHtml}</div>
@@ -214,15 +240,24 @@ export function buildThermalReceiptHtml({
       <div style="border-top:1px dashed #222;padding-top:6px;font-size:11px;">
         <div style="display:flex;justify-content:space-between;"><span>Subtotal</span><span>${escHtml(formatINR(subtotal))}</span></div>
         ${discountAmount > 0 ? `<div style="display:flex;justify-content:space-between;"><span>Discount</span><span>-${escHtml(formatINR(discountAmount))}</span></div>` : ""}
-        ${creditApplied > 0 ? `<div style="display:flex;justify-content:space-between;"><span>Store Credit (${escHtml(sale?.creditVoucherCode || "")})</span><span>-${escHtml(formatINR(creditApplied))}</span></div>` : ""}
-        <div style="display:flex;justify-content:space-between;font-size:10px;color:#555;"><span>Incl. GST</span><span>${escHtml(formatINR(gstTotal))}</span></div>
+        ${order && order.shippingFee > 0 ? `<div style="display:flex;justify-content:space-between;"><span>Shipping</span><span>${escHtml(formatINR(order.shippingFee))}</span></div>` : ""}
+        ${order && order.codFee > 0 ? `<div style="display:flex;justify-content:space-between;"><span>COD Fee</span><span>${escHtml(formatINR(order.codFee))}</span></div>` : ""}
+        <div style="display:flex;justify-content:space-between;font-size:10px;color:#555;"><span>Taxable Value</span><span>${escHtml(formatINR(taxableSubtotal))}</span></div>
+        <div style="display:flex;justify-content:space-between;font-size:10px;color:#555;"><span>Incl. GST (CGST+SGST)</span><span>${escHtml(formatINR(gstTotal))}</span></div>
+        ${roundOff !== 0 ? `<div style="display:flex;justify-content:space-between;font-size:10px;color:#555;"><span>Round-Off</span><span>${roundOff > 0 ? "+" : "-"}${escHtml(formatINR(Math.abs(roundOff)))}</span></div>` : ""}
         <div style="display:flex;justify-content:space-between;font-size:14px;font-weight:800;margin-top:4px;border-top:1px solid #222;padding-top:4px;">
           <span>NET PAYABLE</span>
           <span>${escHtml(formatINR(total))}</span>
         </div>
+        ${creditApplied > 0 ? `<div style="display:flex;justify-content:space-between;font-size:11px;margin-top:2px;"><span>Store Credit (${escHtml(sale?.creditVoucherCode || "Voucher")})</span><span>-${escHtml(formatINR(creditApplied))}</span></div>` : ""}
         ${
           sale
-            ? `<div style="display:flex;justify-content:space-between;font-size:11px;margin-top:2px;"><span>Collected</span><span>${escHtml(formatINR(moneyCollected))}</span></div>`
+            ? `<div style="display:flex;justify-content:space-between;font-size:11px;margin-top:2px;"><span>Collected (${escHtml(paymentMethod)})</span><span>${escHtml(formatINR(moneyCollected))}</span></div>`
+            : ""
+        }
+        ${
+          sale?.paymentMethod === "Split" && sale.splitBreakdown
+            ? `<div style="font-size:9.5px;color:#555;text-align:right;">Cash ${escHtml(formatINR(sale.splitBreakdown.cash))} · UPI ${escHtml(formatINR(sale.splitBreakdown.upi))} · Card ${escHtml(formatINR(sale.splitBreakdown.card))}</div>`
             : ""
         }
         ${
@@ -263,17 +298,31 @@ export function buildA4InvoiceHtml({
   const shippingFee = order?.shippingFee ?? 0;
   const codFee = order?.codFee ?? 0;
   const creditApplied = posSale?.creditApplied ?? 0;
+  const roundOff = posSale?.roundOff ?? 0;
   const total = order?.total ?? posSale?.total ?? 0;
 
-  let totalTaxable = 0;
-  let totalGst = 0;
+  const netGoodsTotal = posSale
+    ? round2(Math.max(0, total - roundOff))
+    : Math.max(0, round2(subtotal - discountAmount));
+  const proRata = calculateProRataLineBreakdowns(
+    items.map((item) => ({
+      unitPrice: item.unitPrice,
+      quantity: item.quantity,
+      gstRate: item.gstRate,
+    })),
+    netGoodsTotal,
+  );
+  const totalTaxable = posSale?.taxableSubtotal ?? proRata.taxableSubtotal;
+  const totalGst = posSale?.gstTotal ?? order?.gstTotal ?? proRata.gstTotal;
 
   const itemRows = items
     .map((item, idx) => {
-      const lineTotal = round2(item.unitPrice * item.quantity);
-      const gst = calculateGstBreakdown(lineTotal, item.gstRate || 5, true);
-      totalTaxable = round2(totalTaxable + gst.taxableAmount);
-      totalGst = round2(totalGst + gst.gstAmount);
+      const lineBreak = proRata.lines[idx];
+      const grossLine = round2(item.unitPrice * item.quantity);
+      const netLine = lineBreak ? lineBreak.netLineTotal : grossLine;
+      const taxableAmt = lineBreak ? lineBreak.taxableAmount : grossLine;
+      const gstAmt = lineBreak ? lineBreak.gstAmount : 0;
+      const gstRate = lineBreak ? lineBreak.gstRate : item.gstRate ?? 5;
       const variant = [item.size, item.color].filter(Boolean).join(" / ");
       return `<tr>
         <td style="padding:8px;border-bottom:1px solid #e7e5e4;text-align:center;">${idx + 1}</td>
@@ -283,9 +332,13 @@ export function buildA4InvoiceHtml({
         </td>
         <td style="padding:8px;border-bottom:1px solid #e7e5e4;text-align:center;">${escHtml(item.hsnCode || "6204")}</td>
         <td style="padding:8px;border-bottom:1px solid #e7e5e4;text-align:center;">${item.quantity}</td>
-        <td style="padding:8px;border-bottom:1px solid #e7e5e4;text-align:right;">${escHtml(formatINR(gst.taxableAmount))}</td>
-        <td style="padding:8px;border-bottom:1px solid #e7e5e4;text-align:right;">${item.gstRate}% (${escHtml(formatINR(gst.gstAmount))})</td>
-        <td style="padding:8px;border-bottom:1px solid #e7e5e4;text-align:right;font-weight:600;">${escHtml(formatINR(lineTotal))}</td>
+        <td style="padding:8px;border-bottom:1px solid #e7e5e4;text-align:right;">${escHtml(formatINR(taxableAmt))}</td>
+        <td style="padding:8px;border-bottom:1px solid #e7e5e4;text-align:right;">${gstRate}% (${escHtml(formatINR(gstAmt))})</td>
+        <td style="padding:8px;border-bottom:1px solid #e7e5e4;text-align:right;font-weight:600;">${
+          netLine < grossLine
+            ? `<span style="text-decoration:line-through;color:#888;font-weight:400;margin-right:4px;font-size:10px;">${escHtml(formatINR(grossLine))}</span>`
+            : ""
+        }${escHtml(formatINR(netLine))}</td>
       </tr>`;
     })
     .join("");
@@ -332,7 +385,7 @@ export function buildA4InvoiceHtml({
             <th style="padding:8px;text-align:center;">Qty</th>
             <th style="padding:8px;text-align:right;">Taxable</th>
             <th style="padding:8px;text-align:right;">CGST+SGST</th>
-            <th style="padding:8px;text-align:right;">Total</th>
+            <th style="padding:8px;text-align:right;">Net Total</th>
           </tr>
         </thead>
         <tbody>${itemRows}</tbody>
@@ -346,18 +399,20 @@ export function buildA4InvoiceHtml({
           <div>• Handloom &amp; zardozi garments require dry-clean care only.</div>
         </div>
 
-        <div style="min-width:240px;border:1px solid #EAE4DC;border-radius:8px;padding:12px;background:#FAF8F5;">
+        <div style="min-width:250px;border:1px solid #EAE4DC;border-radius:8px;padding:12px;background:#FAF8F5;">
           <div style="display:flex;justify-content:space-between;margin-bottom:4px;"><span>Items Subtotal</span><span>${escHtml(formatINR(subtotal))}</span></div>
+          ${discountAmount > 0 ? `<div style="display:flex;justify-content:space-between;margin-bottom:4px;color:#15803d;"><span>Discount</span><span>-${escHtml(formatINR(discountAmount))}</span></div>` : ""}
           <div style="display:flex;justify-content:space-between;margin-bottom:4px;font-size:11px;color:#555;"><span>Taxable Value</span><span>${escHtml(formatINR(totalTaxable))}</span></div>
           <div style="display:flex;justify-content:space-between;margin-bottom:4px;font-size:11px;color:#555;"><span>Total GST (CGST+SGST)</span><span>${escHtml(formatINR(totalGst))}</span></div>
-          ${discountAmount > 0 ? `<div style="display:flex;justify-content:space-between;margin-bottom:4px;color:#15803d;"><span>Discount</span><span>-${escHtml(formatINR(discountAmount))}</span></div>` : ""}
+          ${roundOff !== 0 ? `<div style="display:flex;justify-content:space-between;margin-bottom:4px;font-size:11px;color:#555;"><span>Round-Off</span><span>${roundOff > 0 ? "+" : "-"}${escHtml(formatINR(Math.abs(roundOff)))}</span></div>` : ""}
           ${shippingFee > 0 ? `<div style="display:flex;justify-content:space-between;margin-bottom:4px;"><span>Shipping</span><span>${escHtml(formatINR(shippingFee))}</span></div>` : ""}
           ${codFee > 0 ? `<div style="display:flex;justify-content:space-between;margin-bottom:4px;"><span>COD Handling</span><span>${escHtml(formatINR(codFee))}</span></div>` : ""}
-          ${creditApplied > 0 ? `<div style="display:flex;justify-content:space-between;margin-bottom:4px;color:#8B2020;"><span>Store Credit Applied</span><span>-${escHtml(formatINR(creditApplied))}</span></div>` : ""}
           <div style="display:flex;justify-content:space-between;font-size:15px;font-weight:800;border-top:2px solid #8B2020;padding-top:8px;margin-top:6px;">
             <span>Grand Total</span>
             <span>${escHtml(formatINR(total))}</span>
           </div>
+          ${creditApplied > 0 ? `<div style="display:flex;justify-content:space-between;margin-top:4px;color:#8B2020;"><span>Store Credit (${escHtml(posSale?.creditVoucherCode || "Voucher")})</span><span>-${escHtml(formatINR(creditApplied))}</span></div>` : ""}
+          ${posSale ? `<div style="display:flex;justify-content:space-between;margin-top:4px;font-size:11px;color:#444;"><span>Paid at Counter</span><strong>${escHtml(formatINR(posSale.moneyCollected))}</strong></div>` : ""}
         </div>
       </div>
     </div>
@@ -372,15 +427,16 @@ export function buildPosReturnReceiptHtml({
   settings: StoreSettings;
 }): string {
   const itemRows = posReturn.items
-    .map(
-      (item) => `<div style="margin-bottom:6px;border-bottom:1px dashed #e5e5e5;padding-bottom:4px;">
+    .map((item) => {
+      const variant = [item.size, item.color].filter(Boolean).join("/");
+      return `<div style="margin-bottom:6px;border-bottom:1px dashed #e5e5e5;padding-bottom:4px;">
         <div style="display:flex;justify-content:space-between;font-weight:600;font-size:11px;">
           <span>${escHtml(item.name)}</span>
           <span>${escHtml(formatINR(item.lineRefund))}</span>
         </div>
-        <div style="font-size:10px;color:#555;">${item.quantity} × ${escHtml(formatINR(item.unitPaidPrice))} (${escHtml(item.sku)})</div>
-      </div>`,
-    )
+        <div style="font-size:10px;color:#555;">${item.quantity} × ${escHtml(formatINR(item.unitPaidPrice))} (${escHtml(item.sku)})${variant ? ` · ${escHtml(variant)}` : ""}</div>
+      </div>`;
+    })
     .join("");
 
   return `
@@ -395,6 +451,7 @@ export function buildPosReturnReceiptHtml({
         <div style="display:flex;justify-content:space-between;"><span>Orig. Invoice:</span><span>${escHtml(posReturn.invoiceNumber)}</span></div>
         <div style="display:flex;justify-content:space-between;"><span>Date (IST):</span><span>${escHtml(formatISTDateTime(posReturn.createdAt))}</span></div>
         <div style="display:flex;justify-content:space-between;"><span>Customer:</span><span>${escHtml(posReturn.customerName)}</span></div>
+        ${posReturn.customerPhone ? `<div style="display:flex;justify-content:space-between;"><span>Phone:</span><span>${escHtml(posReturn.customerPhone)}</span></div>` : ""}
         <div style="display:flex;justify-content:space-between;"><span>Reason:</span><span>${escHtml(posReturn.reason)}</span></div>
       </div>
       <div>${itemRows}</div>
@@ -405,6 +462,9 @@ export function buildPosReturnReceiptHtml({
         </div>
         <div style="display:flex;justify-content:space-between;font-size:11px;margin-top:2px;">
           <span>Mode:</span><span>${escHtml(posReturn.refundMethod)}</span>
+        </div>
+        <div style="display:flex;justify-content:space-between;font-size:10px;margin-top:2px;color:#555;">
+          <span>Restocked:</span><span>${posReturn.restockItems ? "Yes" : "No"}</span>
         </div>
       </div>
       ${

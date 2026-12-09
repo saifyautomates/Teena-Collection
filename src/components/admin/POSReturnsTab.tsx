@@ -41,6 +41,7 @@ type DiscoveryMode = "customer" | "barcode" | "invoice";
 interface ReturnCartEntry {
   saleId: string;
   invoiceNumber: string;
+  saleItemIndex: number;
   productId: string;
   variantId?: string;
   isCustom?: boolean;
@@ -67,7 +68,7 @@ export interface POSReturnsTabProps {
 }
 
 export function POSReturnsTab({ onUseCreditInPOS }: POSReturnsTabProps) {
-  const { db, apiFetch } = useAdminStore();
+  const { db, apiFetch, refresh, broadcastChange } = useAdminStore();
   const { toast } = useToast();
 
   const posSales = useMemo(
@@ -189,7 +190,7 @@ export function POSReturnsTab({ onUseCreditInPOS }: POSReturnsTabProps) {
   // Mode 2: Product Barcode / Walk-in Candidate Matches
   const barcodeMatches = useMemo(() => {
     const q = barcodeQuery.trim().toLowerCase();
-    const matches: Array<{ sale: POSSale; item: OrderItem }> = [];
+    const matches: Array<{ sale: POSSale; item: OrderItem; saleItemIndex: number }> = [];
 
     for (const sale of posSales) {
       if (dateFilter.trim()) {
@@ -215,21 +216,21 @@ export function POSReturnsTab({ onUseCreditInPOS }: POSReturnsTabProps) {
         }
       }
 
-      for (const item of sale.items) {
+      sale.items.forEach((item, idx) => {
         const meta = getSaleItemReturnMeta(sale, item);
-        if (onlyReturnableFilter && meta.maxReturnableQty <= 0) continue;
+        if (onlyReturnableFilter && meta.maxReturnableQty <= 0) return;
 
         if (!q) {
-          matches.push({ sale, item });
-          continue;
+          matches.push({ sale, item, saleItemIndex: idx });
+          return;
         }
 
         const hit =
           (item.barcode || "").toLowerCase().includes(q) ||
           item.sku.toLowerCase().includes(q) ||
           item.name.toLowerCase().includes(q);
-        if (hit) matches.push({ sale, item });
-      }
+        if (hit) matches.push({ sale, item, saleItemIndex: idx });
+      });
     }
 
     return matches;
@@ -255,7 +256,11 @@ export function POSReturnsTab({ onUseCreditInPOS }: POSReturnsTabProps) {
     );
   }, [posSales, invoiceQuery]);
 
-  const addSaleItemToReturnCart = (sale: POSSale, item: OrderItem) => {
+  const addSaleItemToReturnCart = (
+    sale: POSSale,
+    item: OrderItem,
+    saleItemIndex: number,
+  ) => {
     const meta = getSaleItemReturnMeta(sale, item);
     if (meta.maxReturnableQty <= 0) {
       toast.warning(`${item.name} in ${sale.invoiceNumber} has already been fully returned.`);
@@ -268,6 +273,7 @@ export function POSReturnsTab({ onUseCreditInPOS }: POSReturnsTabProps) {
         {
           saleId: sale.id,
           invoiceNumber: sale.invoiceNumber,
+          saleItemIndex,
           productId: item.productId,
           variantId: item.variantId,
           isCustom: item.isCustom,
@@ -290,11 +296,7 @@ export function POSReturnsTab({ onUseCreditInPOS }: POSReturnsTabProps) {
 
     setSelectedSaleId(sale.id);
     const existingIdx = cart.findIndex(
-      (c) =>
-        c.saleId === sale.id &&
-        c.productId === item.productId &&
-        (c.variantId || "") === (item.variantId || "") &&
-        c.sku === item.sku,
+      (c) => c.saleId === sale.id && c.saleItemIndex === saleItemIndex,
     );
     if (existingIdx >= 0) {
       const existing = cart[existingIdx];
@@ -315,6 +317,7 @@ export function POSReturnsTab({ onUseCreditInPOS }: POSReturnsTabProps) {
         {
           saleId: sale.id,
           invoiceNumber: sale.invoiceNumber,
+          saleItemIndex,
           productId: item.productId,
           variantId: item.variantId,
           isCustom: item.isCustom,
@@ -356,12 +359,24 @@ export function POSReturnsTab({ onUseCreditInPOS }: POSReturnsTabProps) {
     );
   };
 
-  const priorRefundsOnSelectedSale = useMemo(() => {
-    if (!selectedSale) return 0;
-    return posReturns
-      .filter((r) => r.posSaleId === selectedSale.id)
-      .reduce((sum, r) => round2(sum + r.totalRefund), 0);
+  const priorReturnsOnSelectedSale = useMemo(() => {
+    if (!selectedSale) return [];
+    return posReturns.filter((r) => r.posSaleId === selectedSale.id);
   }, [selectedSale, posReturns]);
+
+  const priorRefundsOnSelectedSale = useMemo(
+    () =>
+      priorReturnsOnSelectedSale.reduce((sum, r) => round2(sum + r.totalRefund), 0),
+    [priorReturnsOnSelectedSale],
+  );
+
+  const priorCashRefundsOnSelectedSale = useMemo(
+    () =>
+      priorReturnsOnSelectedSale
+        .filter((r) => r.refundMethod !== "StoreCredit")
+        .reduce((sum, r) => round2(sum + r.totalRefund), 0),
+    [priorReturnsOnSelectedSale],
+  );
 
   const rawRefundTotal = useMemo(
     () =>
@@ -371,14 +386,44 @@ export function POSReturnsTab({ onUseCreditInPOS }: POSReturnsTabProps) {
     [cart],
   );
 
+  const maxRemainingRefund = useMemo(() => {
+    if (!selectedSale) return rawRefundTotal;
+    return round2(Math.max(0, selectedSale.total - priorRefundsOnSelectedSale));
+  }, [selectedSale, priorRefundsOnSelectedSale, rawRefundTotal]);
+
+  const maxRemainingCashRefund = useMemo(() => {
+    if (!selectedSale) return rawRefundTotal;
+    const saleCashCollected =
+      typeof selectedSale.moneyCollected === "number" &&
+      Number.isFinite(selectedSale.moneyCollected)
+        ? selectedSale.moneyCollected
+        : round2(Math.max(0, selectedSale.total - (selectedSale.creditApplied || 0)));
+    return round2(Math.max(0, saleCashCollected - priorCashRefundsOnSelectedSale));
+  }, [selectedSale, priorCashRefundsOnSelectedSale, rawRefundTotal]);
+
   const cappedRefundTotal = useMemo(() => {
     if (!selectedSale) return rawRefundTotal;
-    const remaining = round2(Math.max(0, selectedSale.total - priorRefundsOnSelectedSale));
-    return round2(Math.min(rawRefundTotal, remaining));
-  }, [rawRefundTotal, selectedSale, priorRefundsOnSelectedSale]);
+    return round2(Math.min(rawRefundTotal, maxRemainingRefund));
+  }, [rawRefundTotal, selectedSale, maxRemainingRefund]);
+
+  const exceedsCashCap = useMemo(
+    () =>
+      Boolean(
+        selectedSale &&
+          refundMethod !== "StoreCredit" &&
+          cappedRefundTotal > maxRemainingCashRefund,
+      ),
+    [selectedSale, refundMethod, cappedRefundTotal, maxRemainingCashRefund],
+  );
 
   const handleSubmitReturn = async () => {
     if (!selectedSale || cart.length === 0) return;
+    if (exceedsCashCap) {
+      toast.warning(
+        `${refundMethod} refund (${formatINR(cappedRefundTotal)}) exceeds remaining cash/UPI/card collected (${formatINR(maxRemainingCashRefund)}). Switch to Store Credit.`,
+      );
+      return;
+    }
     setProcessingReturn(true);
     try {
       const data = await apiFetch<{
@@ -387,10 +432,12 @@ export function POSReturnsTab({ onUseCreditInPOS }: POSReturnsTabProps) {
         duplicate?: boolean;
       }>("/api/admin/pos/returns", {
         method: "POST",
+        skipRefresh: true,
         body: JSON.stringify({
           idempotencyKey,
           posSaleId: selectedSale.id,
           items: cart.map((c) => ({
+            saleItemIndex: c.saleItemIndex,
             productId: c.productId,
             variantId: c.variantId,
             name: c.name,
@@ -418,6 +465,8 @@ export function POSReturnsTab({ onUseCreditInPOS }: POSReturnsTabProps) {
           ? `Return ${data.posReturn.returnNumber} processed · Voucher ${data.voucher.code} issued`
           : `Return ${data.posReturn.returnNumber} processed via ${refundMethod}`,
       );
+      void refresh(true);
+      broadcastChange("/api/admin/pos/returns");
     } catch {
       // handled by apiFetch
     } finally {
@@ -650,7 +699,8 @@ export function POSReturnsTab({ onUseCreditInPOS }: POSReturnsTabProps) {
                                             </p>
                                             <p className="text-[10.5px] text-muted-foreground tabular-nums">
                                               {item.sku} · Sold: {meta.soldQty} · Returned:{" "}
-                                              {meta.alreadyReturnedQty} · Net Paid:{" "}
+                                              {meta.alreadyReturnedQty} · Left:{" "}
+                                              <strong className="text-foreground">{meta.maxReturnableQty}</strong> · Net Paid:{" "}
                                               <strong className="text-foreground">
                                                 {formatINR(meta.unitPaidPrice)}
                                               </strong>
@@ -660,7 +710,7 @@ export function POSReturnsTab({ onUseCreditInPOS }: POSReturnsTabProps) {
                                             type="button"
                                             disabled={meta.maxReturnableQty <= 0}
                                             onClick={() =>
-                                              addSaleItemToReturnCart(sale, item)
+                                              addSaleItemToReturnCart(sale, item, idx)
                                             }
                                             className="shrink-0 rounded-lg bg-primary px-3 py-1 text-[11px] font-bold text-primary-foreground shadow-2xs hover:bg-[var(--primary-hover)] disabled:opacity-40 transition cursor-pointer tabular-nums"
                                           >
@@ -739,11 +789,11 @@ export function POSReturnsTab({ onUseCreditInPOS }: POSReturnsTabProps) {
                       No matching sold items found for these filters.
                     </div>
                   ) : (
-                    barcodeMatches.map(({ sale, item }, idx) => {
+                    barcodeMatches.map(({ sale, item, saleItemIndex }) => {
                       const meta = getSaleItemReturnMeta(sale, item);
                       return (
                         <div
-                          key={`${sale.id}-${item.sku}-${idx}`}
+                          key={`${sale.id}-${saleItemIndex}`}
                           className="flex flex-wrap items-center justify-between gap-2 p-3 text-xs hover:bg-[var(--surface-hover)] transition-colors"
                         >
                           <div className="min-w-0">
@@ -754,15 +804,14 @@ export function POSReturnsTab({ onUseCreditInPOS }: POSReturnsTabProps) {
                               </span>
                             </p>
                             <p className="text-[10.5px] text-muted-foreground tabular-nums">
-                              {sale.invoiceNumber} · {sale.customerName} ·{" "}
-                              {formatISTDateTime(sale.createdAt)} · Net Paid:{" "}
+                              {sale.invoiceNumber} · {sale.customerName} · Sold: {meta.soldQty} · Left: {meta.maxReturnableQty} · Net Paid:{" "}
                               <strong className="text-foreground">{formatINR(meta.unitPaidPrice)}</strong>
                             </p>
                           </div>
                           <button
                             type="button"
                             disabled={meta.maxReturnableQty <= 0}
-                            onClick={() => addSaleItemToReturnCart(sale, item)}
+                            onClick={() => addSaleItemToReturnCart(sale, item, saleItemIndex)}
                             className="rounded-lg bg-primary px-3 py-1.5 text-[11px] font-bold text-primary-foreground shadow-2xs hover:bg-[var(--primary-hover)] disabled:opacity-40 transition cursor-pointer tabular-nums"
                           >
                             {meta.maxReturnableQty <= 0
@@ -826,14 +875,15 @@ export function POSReturnsTab({ onUseCreditInPOS }: POSReturnsTabProps) {
                                 <div>
                                   <p className="font-bold text-foreground">{item.name}</p>
                                   <p className="text-[10.5px] text-muted-foreground tabular-nums">
-                                    Sold: {meta.soldQty} · Returned: {meta.alreadyReturnedQty} · Net:{" "}
+                                    Sold: {meta.soldQty} · Returned: {meta.alreadyReturnedQty} · Left:{" "}
+                                    <strong className="text-foreground">{meta.maxReturnableQty}</strong> · Net:{" "}
                                     <strong className="text-foreground">{formatINR(meta.unitPaidPrice)}</strong>
                                   </p>
                                 </div>
                                 <button
                                   type="button"
                                   disabled={meta.maxReturnableQty <= 0}
-                                  onClick={() => addSaleItemToReturnCart(sale, item)}
+                                  onClick={() => addSaleItemToReturnCart(sale, item, idx)}
                                   className="rounded-lg bg-primary px-3 py-1 text-[11px] font-bold text-primary-foreground shadow-2xs hover:bg-[var(--primary-hover)] disabled:opacity-40 transition cursor-pointer tabular-nums"
                                 >
                                   {meta.maxReturnableQty <= 0
@@ -1006,9 +1056,21 @@ export function POSReturnsTab({ onUseCreditInPOS }: POSReturnsTabProps) {
                   />
                 </div>
 
-                {/* Refund Total */}
-                <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3 text-xs space-y-1">
-                  <div className="flex justify-between font-black text-emerald-800 dark:text-emerald-300 text-sm">
+                {/* Refund Total & Cash/Credit Cap Enforcement */}
+                <div
+                  className={`rounded-xl border p-3 text-xs space-y-1.5 ${
+                    exceedsCashCap
+                      ? "border-rose-500/40 bg-rose-500/10"
+                      : "border-emerald-500/30 bg-emerald-500/10"
+                  }`}
+                >
+                  <div
+                    className={`flex justify-between font-black text-sm ${
+                      exceedsCashCap
+                        ? "text-rose-700 dark:text-rose-300"
+                        : "text-emerald-800 dark:text-emerald-300"
+                    }`}
+                  >
                     <span>
                       {refundMethod === "StoreCredit"
                         ? "Store Credit Voucher Value"
@@ -1016,17 +1078,41 @@ export function POSReturnsTab({ onUseCreditInPOS }: POSReturnsTabProps) {
                     </span>
                     <span className="tabular-nums">{formatINR(cappedRefundTotal)}</span>
                   </div>
-                  {refundMethod === "StoreCredit" && (
-                    <p className="text-[10.5px] text-emerald-700 dark:text-emerald-400">
-                      Generates instant TC-CR-XXXX voucher usable immediately at POS.
-                    </p>
+                  {selectedSale && (
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-[10.5px] text-muted-foreground tabular-nums">
+                      <span>Bill Refund Cap Left: {formatINR(maxRemainingRefund)}</span>
+                      <span>Cash/UPI Cash-Out Left: {formatINR(maxRemainingCashRefund)}</span>
+                    </div>
+                  )}
+                  {exceedsCashCap ? (
+                    <div className="space-y-1.5 pt-1 text-[11px] text-rose-700 dark:text-rose-300">
+                      <p className="font-semibold">
+                        {refundMethod} refund ({formatINR(cappedRefundTotal)}) exceeds remaining
+                        cash/UPI/card collected on {selectedSale?.invoiceNumber} (
+                        {formatINR(maxRemainingCashRefund)}). Issue Store Credit instead.
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => setRefundMethod("StoreCredit")}
+                        className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-emerald-700 transition cursor-pointer"
+                      >
+                        Switch to Store Credit
+                      </button>
+                    </div>
+                  ) : (
+                    refundMethod === "StoreCredit" && (
+                      <p className="text-[10.5px] text-emerald-700 dark:text-emerald-400">
+                        Generates instant TC-CR-XXXX voucher usable immediately at POS.
+                      </p>
+                    )
                   )}
                 </div>
 
                 <button
                   type="button"
+                  disabled={exceedsCashCap || cappedRefundTotal <= 0}
                   onClick={() => setConfirmReturnOpen(true)}
-                  className="w-full rounded-xl bg-primary py-3 text-sm font-extrabold text-primary-foreground shadow-xs hover:bg-[var(--primary-hover)] transition cursor-pointer"
+                  className="w-full rounded-xl bg-primary py-3 text-sm font-extrabold text-primary-foreground shadow-xs hover:bg-[var(--primary-hover)] disabled:opacity-50 transition cursor-pointer"
                 >
                   Review &amp; Confirm Return →
                 </button>
@@ -1256,7 +1342,7 @@ export function POSReturnsTab({ onUseCreditInPOS }: POSReturnsTabProps) {
             </button>
             <button
               type="button"
-              disabled={processingReturn}
+              disabled={processingReturn || exceedsCashCap || cappedRefundTotal <= 0}
               onClick={() => void handleSubmitReturn()}
               className="inline-flex items-center gap-1.5 rounded-full bg-primary px-5 py-2 text-xs font-bold text-primary-foreground shadow-xs hover:bg-[var(--primary-hover)] disabled:opacity-50 transition cursor-pointer"
             >

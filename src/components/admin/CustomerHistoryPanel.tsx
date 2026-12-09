@@ -55,6 +55,7 @@ export function CustomerHistoryPanel() {
     () => (db?.posSales || []).filter((s) => s.status !== "voided"),
     [db?.posSales],
   );
+  const posReturns = useMemo(() => db?.posReturns || [], [db?.posReturns]);
   const vouchers = useMemo(() => db?.returnVouchers || [], [db?.returnVouchers]);
   const customers = useMemo(() => db?.customers || [], [db?.customers]);
   const products = useMemo(() => db?.products || [], [db?.products]);
@@ -120,15 +121,25 @@ export function CustomerHistoryPanel() {
       }
     }
 
-    // Attach vouchers to customers
+    // Attach vouchers & deduct non-deleted POS returns
     for (const entry of map.values()) {
       const digits = phoneDigits(entry.phone);
+      const saleIds = new Set(entry.sales.map((s) => s.id));
+      const entryRefunds = posReturns
+        .filter(
+          (r) =>
+            !(r as { isDeleted?: boolean }).isDeleted &&
+            (saleIds.has(r.posSaleId) ||
+              (entry.customerId && r.customerId === entry.customerId) ||
+              (digits.length >= 10 && phoneDigits(r.customerPhone) === digits)),
+        )
+        .reduce((sum, r) => sum + Number(r.totalRefund || 0), 0);
+      entry.totalSpent = Math.max(0, round2(entry.totalSpent - entryRefunds));
+
       entry.vouchers = vouchers.filter(
         (v) =>
           (entry.customerId && v.customerId === entry.customerId) ||
-          (digits.length >= 8 && phoneDigits(v.customerPhone) === digits) ||
-          (entry.name !== "Walk-in Customer" &&
-            v.customerName.toLowerCase() === entry.name.toLowerCase()),
+          (digits.length >= 10 && phoneDigits(v.customerPhone) === digits),
       );
       entry.activeCreditBalance = round2(
         entry.vouchers
@@ -143,7 +154,7 @@ export function CustomerHistoryPanel() {
     return Array.from(map.values()).sort(
       (a, b) => new Date(b.lastVisit).getTime() - new Date(a.lastVisit).getTime(),
     );
-  }, [posSales, vouchers, customers]);
+  }, [posSales, posReturns, vouchers, customers]);
 
   const summary = useMemo(() => {
     const totalCustomers = aggregatedCustomers.length;

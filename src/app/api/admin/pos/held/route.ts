@@ -59,20 +59,43 @@ export async function POST(req: Request) {
       return jsonError("Discount value must be a non-negative finite number.", 400);
     }
 
+    const hasOverride =
+      body?.finalPaidOverride !== undefined &&
+      body?.finalPaidOverride !== null &&
+      String(body.finalPaidOverride).trim() !== "";
+    const parsedFinalPaidOverride = hasOverride ? Number(body.finalPaidOverride) : undefined;
+    if (
+      hasOverride &&
+      (!Number.isFinite(parsedFinalPaidOverride) || parsedFinalPaidOverride! < 0)
+    ) {
+      return jsonError("Final paid override must be a non-negative finite number.", 400);
+    }
+
+    const rawCouponCode = body?.appliedCouponCode ?? body?.couponCode;
+    const appliedCouponCode = rawCouponCode
+      ? String(rawCouponCode).trim().toUpperCase() || undefined
+      : undefined;
+    const creditVoucherCode = body?.creditVoucherCode
+      ? String(body.creditVoucherCode).trim().toUpperCase() || undefined
+      : undefined;
+
     const heldCart = await withDbWrite((db) => {
       const cart: HeldPOSCart = {
         id: generateId("held"),
         tabName: String(body?.tabName || `Held Order #${db.heldPosCarts.length + 1}`).trim(),
         items,
-        customerId: body?.customerId ? String(body.customerId) : undefined,
-        customerName: body?.customerName ? String(body.customerName) : undefined,
-        customerPhone: body?.customerPhone ? String(body.customerPhone) : undefined,
+        customerId: body?.customerId ? String(body.customerId).trim() || undefined : undefined,
+        customerName: body?.customerName ? String(body.customerName).trim() || undefined : undefined,
+        customerPhone: body?.customerPhone ? String(body.customerPhone).trim() || undefined : undefined,
         discountType:
           body?.discountType === "percentage" || body?.discountType === "fixed"
             ? body.discountType
             : "none",
         discountValue: rawDiscountValue,
-        notes: body?.notes ? String(body.notes) : undefined,
+        appliedCouponCode,
+        creditVoucherCode,
+        finalPaidOverride: parsedFinalPaidOverride,
+        notes: body?.notes ? String(body.notes).trim() || undefined : undefined,
         heldAt: nowISO(),
       };
       db.heldPosCarts.unshift(cart);

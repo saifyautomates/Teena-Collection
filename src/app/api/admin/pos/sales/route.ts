@@ -5,13 +5,13 @@ import {
   jsonOk,
   jsonError,
   generateId,
-  normalizePhone,
   phoneDigits,
   validateAndDecrementCatalogStock,
 } from "@/lib/db";
 import { nowISO, getISTDateKey } from "@/lib/date-utils";
 import { calculatePosTotals, round2 } from "@/lib/pricing";
 import type { Customer, OrderItem, POSSale } from "@/lib/types";
+import { parseIndianPhone } from "../_phone";
 
 export async function GET(req: Request) {
   const auth = await requireAdminAuth(req);
@@ -161,6 +161,7 @@ export async function POST(req: Request) {
           }
         }
 
+        let unitCost = prod.costPrice;
         if (
           raw?.unitCost !== undefined &&
           raw?.unitCost !== null &&
@@ -173,6 +174,7 @@ export async function POST(req: Request) {
               status: 400 as const,
             };
           }
+          unitCost = round2(parsedUnitCost);
         }
 
         let gstRate = prod.gstRate;
@@ -202,7 +204,7 @@ export async function POST(req: Request) {
           color: raw?.color || variant?.color,
           quantity: qty,
           unitPrice,
-          unitCost: prod.costPrice,
+          unitCost,
           gstRate,
           hsnCode: raw?.hsnCode ? String(raw.hsnCode) : prod.hsnCode,
           image: prod.image,
@@ -276,12 +278,12 @@ export async function POST(req: Request) {
         };
       }
 
-      if (
+      const hasOverride =
         body?.finalPaidOverride !== undefined &&
         body.finalPaidOverride !== null &&
-        String(body.finalPaidOverride).trim() !== "" &&
-        (!Number.isFinite(Number(body.finalPaidOverride)) || Number(body.finalPaidOverride) < 0)
-      ) {
+        String(body.finalPaidOverride).trim() !== "";
+      const finalPaidOverride = hasOverride ? Number(body.finalPaidOverride) : undefined;
+      if (hasOverride && (!Number.isFinite(finalPaidOverride) || finalPaidOverride! < 0)) {
         return {
           error: "Final paid override must be a non-negative number.",
           status: 400 as const,
@@ -300,6 +302,18 @@ export async function POST(req: Request) {
         };
       }
 
+      const customerPhoneRaw = body?.customerPhone ? String(body.customerPhone).trim() : "";
+      let validatedPhone: string | undefined;
+      let validatedPhone10 = "";
+      if (customerPhoneRaw) {
+        const phoneCheck = parseIndianPhone(customerPhoneRaw);
+        if (!phoneCheck.ok) {
+          return { error: phoneCheck.error, status: 400 as const };
+        }
+        validatedPhone = phoneCheck.normalized;
+        validatedPhone10 = phoneCheck.digits10;
+      }
+
       let cashTendered: number | undefined;
       if (
         body?.cashTendered !== undefined &&
@@ -316,37 +330,29 @@ export async function POST(req: Request) {
         cashTendered = round2(parsedCash);
       }
 
-      const preCreditTotals = calculatePosTotals({
-        items: resolvedItems,
-        discountType,
-        discountValue,
-        coupon,
-        creditApplied: 0,
-      });
-
-      // Optional manual Final Paid Override at counter
-      let finalTotal = preCreditTotals.total;
-      let finalDiscountAmount = preCreditTotals.discountAmount;
-      if (
-        body?.finalPaidOverride !== undefined &&
-        body.finalPaidOverride !== null &&
-        String(body.finalPaidOverride).trim() !== "" &&
-        Number.isFinite(Number(body.finalPaidOverride)) &&
-        Number(body.finalPaidOverride) >= 0
-      ) {
-        finalTotal = Math.min(preCreditTotals.subtotal, round2(Number(body.finalPaidOverride)));
-        finalDiscountAmount = round2(Math.max(0, preCreditTotals.subtotal - finalTotal));
-      }
+      const autoRoundOff = Boolean(body?.autoRoundOff);
 
       const requestedCredit =
         body?.creditApplied !== undefined && Number(body.creditApplied) > 0
           ? Number(body.creditApplied)
           : voucher?.remainingBalance || 0;
 
-      const creditApplied = voucher
-        ? round2(Math.min(finalTotal, voucher.remainingBalance, Math.max(0, requestedCredit)))
-        : 0;
-      const moneyCollected = Math.max(0, round2(finalTotal - creditApplied));
+      const totals = calculatePosTotals({
+        items: resolvedItems,
+        discountType,
+        discountValue,
+        coupon,
+        creditApplied: voucher
+          ? Math.min(voucher.remainingBalance, Math.max(0, requestedCredit))
+          : 0,
+        finalPaidOverride,
+        autoRoundOff,
+      });
+
+      const finalTotal = totals.total;
+      const finalDiscountAmount = totals.discountAmount;
+      const creditApplied = voucher ? totals.creditApplied : 0;
+      const moneyCollected = totals.moneyCollected;
 
       let splitBreakdown: POSSale["splitBreakdown"] = undefined;
       if (paymentMethod === "Split") {
@@ -403,10 +409,12 @@ export async function POST(req: Request) {
       const invoiceNumber = `POS-2026-${String(maxInvNum + 1).padStart(3, "0")}`;
 
       const todayKey = getISTDateKey(ts);
-      const todayTokenCount = db.posSales.filter(
-        (s) => getISTDateKey(s.createdAt) === todayKey,
-      ).length;
-      const tokenNumber = todayTokenCount + 1;
+      const maxTodayToken = db.posSales.reduce((max, s) => {
+        if (getISTDateKey(s.createdAt) !== todayKey) return max;
+        const tok = Number(s.tokenNumber || 0);
+        return Number.isFinite(tok) ? Math.max(max, tok) : max;
+      }, 0);
+      const tokenNumber = maxTodayToken + 1;
 
       if (voucher && creditApplied > 0) {
         voucher.remainingBalance = round2(Math.max(0, voucher.remainingBalance - creditApplied));
@@ -422,42 +430,54 @@ export async function POST(req: Request) {
         });
       }
 
-      if (coupon && preCreditTotals.couponDiscount > 0) {
+      if (coupon && totals.couponDiscount > 0) {
         coupon.usageCount += 1;
         coupon.totalRevenue = round2(coupon.totalRevenue + finalTotal);
-        coupon.totalSavings = round2(coupon.totalSavings + preCreditTotals.couponDiscount);
+        coupon.totalSavings = round2(coupon.totalSavings + totals.couponDiscount);
       }
 
-      const customerName = String(body?.customerName || "Walk-in Customer").trim() || "Walk-in Customer";
-      const customerPhoneRaw = body?.customerPhone ? String(body.customerPhone).trim() : "";
-      const customerPhone = customerPhoneRaw ? normalizePhone(customerPhoneRaw) : undefined;
-      let customerId = body?.customerId ? String(body.customerId) : undefined;
+      const rawCustomerName = String(body?.customerName || "").trim();
+      let customerName = rawCustomerName || "Walk-in Customer";
+      let customerPhone = validatedPhone;
+      let customerId = body?.customerId ? String(body.customerId).trim() || undefined : undefined;
 
-      if (customerPhone) {
-        const digits = phoneDigits(customerPhone);
-        let customer: Customer | undefined = db.customers.find(
-          (c) => (customerId && c.id === customerId) || (digits.length >= 8 && phoneDigits(c.phone) === digits),
-        );
-        if (!customer) {
-          customer = {
-            id: generateId("cust"),
-            name: customerName,
-            phone: customerPhone,
-            email: "",
-            address: "Boutique Walk-in",
-            city: "Jaipur",
-            channel: "POS",
-            totalOrders: 0,
-            totalSpent: 0,
-            createdAt: ts,
-          };
-          db.customers.unshift(customer);
-        } else if (customer.channel === "Online") {
+      let customer: Customer | undefined = customerId
+        ? db.customers.find((c) => c.id === customerId)
+        : undefined;
+      if (!customer && validatedPhone10) {
+        customer = db.customers.find((c) => phoneDigits(c.phone) === validatedPhone10);
+      }
+
+      if (customer) {
+        if (customer.channel === "Online") {
           customer.channel = "Both";
         }
         customer.totalOrders += 1;
         customer.totalSpent = round2(customer.totalSpent + finalTotal);
         customer.lastOrderAt = ts;
+        customerId = customer.id;
+        if (!rawCustomerName || customerName === "Walk-in Customer") {
+          customerName = customer.name;
+        }
+        if (!customerPhone && customer.phone) {
+          const existingPhoneCheck = parseIndianPhone(customer.phone);
+          customerPhone = existingPhoneCheck.ok ? existingPhoneCheck.normalized : customer.phone;
+        }
+      } else if (validatedPhone10 && validatedPhone) {
+        customer = {
+          id: generateId("cust"),
+          name: customerName,
+          phone: validatedPhone,
+          email: "",
+          address: "Boutique Walk-in",
+          city: "Jaipur",
+          channel: "POS",
+          totalOrders: 1,
+          totalSpent: finalTotal,
+          lastOrderAt: ts,
+          createdAt: ts,
+        };
+        db.customers.unshift(customer);
         customerId = customer.id;
       }
 
@@ -476,14 +496,16 @@ export async function POST(req: Request) {
         customerName,
         customerPhone,
         items: resolvedItems,
-        subtotal: preCreditTotals.subtotal,
+        subtotal: totals.subtotal,
         discountType,
         discountValue,
         discountAmount: finalDiscountAmount,
-        couponCode: coupon && preCreditTotals.couponDiscount > 0 ? coupon.code : undefined,
+        couponCode: coupon && totals.couponDiscount > 0 ? coupon.code : undefined,
         creditVoucherCode: voucher && creditApplied > 0 ? voucher.code : undefined,
         creditApplied,
-        gstTotal: preCreditTotals.gstTotal,
+        taxableSubtotal: totals.taxableSubtotal,
+        gstTotal: totals.gstTotal,
+        roundOff: totals.roundOff,
         total: finalTotal,
         moneyCollected,
         paymentMethod,
@@ -497,7 +519,7 @@ export async function POST(req: Request) {
 
       db.posSales.unshift(sale);
 
-      if (customerPhone) {
+      if (customerPhone && parseIndianPhone(customerPhone).ok) {
         db.smsLogs.unshift({
           id: generateId("sms"),
           eventType: "offline_pos_sale",

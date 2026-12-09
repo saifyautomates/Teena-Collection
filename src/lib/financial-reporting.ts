@@ -332,10 +332,13 @@ export function calculateFinancialMetrics({
 
   // Period partial online refunds for still-valid (partially_refunded) orders
   const orderById = new Map(orders.map((o) => [o.id, o]));
+  const posSaleById = new Map(posSales.map((s) => [s.id, s]));
   let onlinePartialRefundsTotal = 0;
   let onlinePartialCashRefunds = 0;
+  let onlineReturnsCount = 0;
   for (const ret of onlineReturns || []) {
     if (ret.status !== "refunded" || !inPeriod(ret.updatedAt || ret.createdAt)) continue;
+    onlineReturnsCount++;
     const linked = orderById.get(ret.orderId);
     if (linked && isValidOnlineOrder(linked)) {
       const amt = Math.min(
@@ -381,7 +384,7 @@ export function calculateFinancialMetrics({
 
   const moneyCollected = round2(posMoneyCollected + onlineCollected);
 
-  const netSales = Math.max(0, round2(grossSales - totalReturns));
+  const netSales = round2(grossSales - totalReturns);
 
   // COGS using historical unitCost snapshot first, falling back to product costPrice
   let onlineCogs = 0;
@@ -400,12 +403,68 @@ export function calculateFinancialMetrics({
   for (const sale of validPos) {
     for (const item of sale.items || []) {
       const soldQty = Math.max(0, Number(item.quantity || 0));
-      const retQty = Math.min(soldQty, Math.max(0, Number(item.returnedQty || 0)));
-      const netQty = Math.max(0, soldQty - retQty);
-      unitsSold += netQty;
+      unitsSold += soldQty;
       const fallbackCost = productById.get(item.productId)?.costPrice || 0;
       const unitCost = Number(item.unitCost || 0) > 0 ? Number(item.unitCost) : fallbackCost;
-      posCogs = round2(posCogs + unitCost * netQty);
+      posCogs = round2(posCogs + unitCost * soldQty);
+    }
+  }
+
+  // Attribute returned COGS & returned units to the return's own period
+  for (const ret of periodReturns) {
+    const linkedSale = posSaleById.get(ret.posSaleId);
+    for (const retItem of ret.items || []) {
+      const retQty = Math.max(0, Number(retItem.quantity || 0));
+      if (retQty <= 0) continue;
+      unitsSold -= retQty;
+
+      let unitCost =
+        retItem.unitCost !== undefined &&
+        retItem.unitCost !== null &&
+        Number.isFinite(Number(retItem.unitCost))
+          ? Number(retItem.unitCost)
+          : 0;
+
+      if (!(unitCost > 0) && linkedSale && Array.isArray(linkedSale.items)) {
+        let matchedSaleItem =
+          retItem.saleItemIndex !== undefined &&
+          Number.isInteger(retItem.saleItemIndex) &&
+          retItem.saleItemIndex >= 0 &&
+          retItem.saleItemIndex < linkedSale.items.length
+            ? linkedSale.items[retItem.saleItemIndex]
+            : undefined;
+
+        if (!matchedSaleItem) {
+          matchedSaleItem =
+            (retItem.variantId
+              ? linkedSale.items.find(
+                  (si) =>
+                    si.variantId === retItem.variantId &&
+                    (!retItem.productId || si.productId === retItem.productId),
+                )
+              : undefined) ||
+            (retItem.sku
+              ? linkedSale.items.find(
+                  (si) =>
+                    si.sku === retItem.sku &&
+                    (!retItem.productId || si.productId === retItem.productId),
+                )
+              : undefined) ||
+            (retItem.productId
+              ? linkedSale.items.find((si) => si.productId === retItem.productId)
+              : undefined);
+        }
+
+        if (matchedSaleItem && Number(matchedSaleItem.unitCost || 0) > 0) {
+          unitCost = Number(matchedSaleItem.unitCost);
+        }
+      }
+
+      if (!(unitCost > 0) && !retItem.isCustom) {
+        unitCost = productById.get(retItem.productId)?.costPrice || 0;
+      }
+
+      posCogs = round2(posCogs - unitCost * retQty);
     }
   }
 
@@ -454,7 +513,7 @@ export function calculateFinancialMetrics({
     onlineOrdersCount: validOrders.length,
     posSalesCount: validPos.length,
     totalTransactionsCount,
-    returnsCount: periodReturns.length,
+    returnsCount: periodReturns.length + onlineReturnsCount,
     unitsSold,
     avgOrderValue,
     stockValuation: calculateStockValuation(products),

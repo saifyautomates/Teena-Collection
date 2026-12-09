@@ -3,15 +3,52 @@
 import React, { useMemo, useState } from "react";
 import { Archive, ChevronDown, ChevronUp, Info, Layers, Package, Tag } from "lucide-react";
 import type { Order, OrderItem, POSSale, Product } from "@/lib/types";
-import { calculateGstBreakdown, formatINR, round2 } from "@/lib/pricing";
+import { calculateProRataLineBreakdowns, formatINR, round2 } from "@/lib/pricing";
 
-const PLACEHOLDER_IMG = `data:image/svg+xml;utf8,${encodeURIComponent(
-  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" width="120" height="120">
-    <rect width="120" height="120" fill="#FAF8F5"/>
-    <rect x="8" y="8" width="104" height="104" rx="14" fill="none" stroke="#9F1239" stroke-opacity="0.28" stroke-width="2"/>
-    <text x="60" y="67" text-anchor="middle" font-family="Georgia, serif" font-size="24" font-weight="700" fill="#9F1239">TC</text>
-  </svg>`,
-)}`;
+function getItemInitials(name: string): string {
+  const words = String(name || "").trim().split(/\s+/).filter(Boolean);
+  if (words.length >= 2) {
+    return `${words[0][0] || ""}${words[1][0] || ""}`.toUpperCase();
+  }
+  return (words[0] || "TC").slice(0, 2).toUpperCase();
+}
+
+function OrderItemThumb({
+  src,
+  name,
+  compact = false,
+}: {
+  src?: string;
+  name: string;
+  compact?: boolean;
+}) {
+  const [failedSrc, setFailedSrc] = useState<string | null>(null);
+  const validSrc =
+    src && !src.startsWith("data:image/svg+xml") && failedSrc !== src ? src : "";
+
+  if (validSrc) {
+    return (
+      <img
+        src={validSrc}
+        alt={name}
+        className="size-full object-cover"
+        onError={() => setFailedSrc(validSrc)}
+      />
+    );
+  }
+
+  return (
+    <div className="size-full flex items-center justify-center bg-gradient-to-br from-primary/12 to-amber-500/10 text-primary">
+      {compact ? (
+        <span className="font-serif text-[10px] font-bold leading-none">
+          {getItemInitials(name)}
+        </span>
+      ) : (
+        <Package className="size-5 opacity-75" />
+      )}
+    </div>
+  );
+}
 
 export interface AdminOrderItemsListProps {
   order?: Order | null;
@@ -54,18 +91,18 @@ export function AdminOrderItemsList({
   const shippingFee = Number(order?.shippingFee ?? 0);
   const codFee = Number(order?.codFee ?? 0);
   const creditApplied = Number(posSale?.creditApplied ?? 0);
-  const gstTotal = Number(
-    order?.gstTotal ??
-      posSale?.gstTotal ??
-      items.reduce(
-        (acc, it) =>
-          acc +
-          calculateGstBreakdown(round2(it.unitPrice * it.quantity), it.gstRate || 5, true)
-            .gstAmount,
-        0,
-      ),
+  const netGoodsTotal = Math.max(0, round2(subtotal - discountAmount));
+  const proRata = useMemo(
+    () => calculateProRataLineBreakdowns(items, netGoodsTotal),
+    [items, netGoodsTotal],
   );
-  const grandTotal = Number(order?.total ?? posSale?.total ?? Math.max(0, subtotal - discountAmount + shippingFee + codFee));
+  const gstTotal = Number(order?.gstTotal ?? posSale?.gstTotal ?? proRata.gstTotal);
+  const roundOff = Number(posSale?.roundOff ?? 0);
+  const grandTotal = Number(
+    order?.total ??
+      posSale?.total ??
+      Math.max(0, round2(netGoodsTotal + roundOff + shippingFee + codFee)),
+  );
 
   if (items.length === 0) {
     return (
@@ -114,21 +151,14 @@ export function AdminOrderItemsList({
                 <div className="flex items-center gap-1.5 mt-2 overflow-x-auto py-0.5">
                   {items.slice(0, 5).map((it, idx) => {
                     const catalogProduct = products.find((p) => p.id === it.productId);
-                    const thumb = it.image || catalogProduct?.image || PLACEHOLDER_IMG;
+                    const thumb = it.image || catalogProduct?.image;
                     return (
                       <div
                         key={`${it.sku}-${idx}`}
                         title={`${it.name} (Qty: ${it.quantity})`}
                         className="size-7 rounded-md border border-border bg-card overflow-hidden shrink-0 relative"
                       >
-                        <img
-                          src={thumb}
-                          alt={it.name}
-                          className="size-full object-cover"
-                          onError={(e) => {
-                            (e.currentTarget as HTMLImageElement).src = PLACEHOLDER_IMG;
-                          }}
-                        />
+                        <OrderItemThumb src={thumb} name={it.name} compact />
                         {it.quantity > 1 && (
                           <span className="absolute bottom-0 right-0 bg-foreground/90 text-background text-[9px] font-bold px-1 rounded-tl tabular-nums">
                             ×{it.quantity}
@@ -185,22 +215,15 @@ export function AdminOrderItemsList({
                       (item.sku && v.sku.toLowerCase() === item.sku.toLowerCase()),
                   );
                   const lineTotal = round2(item.unitPrice * item.quantity);
-                  const gstInfo = calculateGstBreakdown(lineTotal, item.gstRate ?? 5, true);
-                  const thumb = item.image || catalogProduct?.image || PLACEHOLDER_IMG;
+                  const lineGstAmount = proRata.lines[idx]?.gstAmount ?? 0;
+                  const thumb = item.image || catalogProduct?.image;
 
                   return (
                     <tr key={`${item.productId}-${item.variantId || ""}-${idx}`} className="align-top">
                       <td className="py-3 pr-3">
                         <div className="flex items-start gap-3 min-w-[200px]">
                           <div className="size-12 rounded-xl border border-border bg-[var(--surface-subtle)] overflow-hidden shrink-0">
-                            <img
-                              src={thumb}
-                              alt={item.name}
-                              className="size-full object-cover"
-                              onError={(e) => {
-                                (e.currentTarget as HTMLImageElement).src = PLACEHOLDER_IMG;
-                              }}
-                            />
+                            <OrderItemThumb src={thumb} name={item.name} />
                           </div>
                           <div className="min-w-0 space-y-1">
                             <p className="font-bold text-foreground leading-snug break-words">
@@ -264,7 +287,7 @@ export function AdminOrderItemsList({
                       </td>
                       <td className="py-3 px-2 text-right text-muted-foreground tabular-nums whitespace-nowrap">
                         <div>{item.gstRate ?? 5}%</div>
-                        <div className="text-[10px]">{formatINR(gstInfo.gstAmount)}</div>
+                        <div className="text-[10px]">{formatINR(lineGstAmount)}</div>
                       </td>
                       <td className="py-3 pl-2 text-right font-extrabold text-foreground tabular-nums whitespace-nowrap">
                         {formatINR(lineTotal)}
@@ -315,6 +338,14 @@ export function AdminOrderItemsList({
               <span>Included GST (CGST + SGST)</span>
               <span className="tabular-nums">{formatINR(gstTotal)}</span>
             </div>
+            {Math.abs(roundOff) > 0.001 && (
+              <div className="flex items-center justify-between text-muted-foreground">
+                <span>Round Off</span>
+                <span className="tabular-nums">
+                  {roundOff < 0 ? `-${formatINR(Math.abs(roundOff))}` : `+${formatINR(roundOff)}`}
+                </span>
+              </div>
+            )}
             <div className="flex items-center justify-between border-t border-border/70 pt-2 text-sm font-extrabold text-foreground">
               <span>Grand Total</span>
               <span className="text-primary tabular-nums">{formatINR(grandTotal)}</span>

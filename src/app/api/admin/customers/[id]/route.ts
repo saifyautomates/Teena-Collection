@@ -1,4 +1,12 @@
-import { withDbWrite, requireAdminAuth, jsonOk, jsonError, normalizePhone } from "@/lib/db";
+import {
+  withDbWrite,
+  requireAdminAuth,
+  jsonOk,
+  jsonError,
+  isValidEmail,
+  phoneDigits,
+} from "@/lib/db";
+import { parseIndianPhone } from "../../pos/_phone";
 
 export async function PATCH(
   req: Request,
@@ -11,19 +19,63 @@ export async function PATCH(
 
   try {
     const body = await req.json();
-    const customer = await withDbWrite((db) => {
+
+    let nextPhone: string | undefined;
+    let nextPhone10 = "";
+    if (body.phone !== undefined) {
+      const rawPhone = String(body.phone || "").trim();
+      if (!rawPhone) {
+        return jsonError("Phone number must be a valid 10-digit Indian mobile number.", 400);
+      }
+      const phoneCheck = parseIndianPhone(rawPhone);
+      if (!phoneCheck.ok) {
+        return jsonError(phoneCheck.error, 400);
+      }
+      nextPhone = phoneCheck.normalized;
+      nextPhone10 = phoneCheck.digits10;
+    }
+
+    if (body.email !== undefined) {
+      const email = String(body.email || "").trim();
+      if (email && !isValidEmail(email)) {
+        return jsonError("Please enter a valid email address.", 400);
+      }
+    }
+
+    if (body.name !== undefined && !String(body.name).trim()) {
+      return jsonError("Customer name cannot be empty.", 400);
+    }
+
+    const result = await withDbWrite((db) => {
       const target = db.customers.find((c) => c.id === id);
-      if (!target) return null;
-      if (body.name !== undefined) target.name = String(body.name).trim() || target.name;
-      if (body.phone !== undefined) target.phone = normalizePhone(String(body.phone));
+      if (!target) {
+        return { error: "Customer not found.", status: 404 as const };
+      }
+
+      if (nextPhone !== undefined) {
+        const duplicate = db.customers.some(
+          (c) => c.id !== id && phoneDigits(c.phone) === nextPhone10,
+        );
+        if (duplicate) {
+          return {
+            error: `Another customer with phone ${nextPhone} already exists.`,
+            status: 409 as const,
+          };
+        }
+        target.phone = nextPhone;
+      }
+
+      if (body.name !== undefined) target.name = String(body.name).trim();
       if (body.email !== undefined) target.email = String(body.email).trim();
       if (body.address !== undefined) target.address = String(body.address).trim();
       if (body.city !== undefined) target.city = String(body.city).trim();
-      return target;
+      return { customer: target, status: 200 as const };
     });
 
-    if (!customer) return jsonError("Customer not found.", 404);
-    return jsonOk({ customer });
+    if ("error" in result && result.error) {
+      return jsonError(result.error, result.status);
+    }
+    return jsonOk({ customer: result.customer });
   } catch (err) {
     return jsonError((err as Error).message || "Failed to update customer", 400);
   }

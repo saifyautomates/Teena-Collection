@@ -207,10 +207,13 @@ export function POSCameraScanner({ open, onClose, onScan }: POSCameraScannerProp
 
   const isCameraActive = open && cameraReady;
 
-  const sampleBarcodes = (db?.products || []).slice(0, 4).map((p) => ({
-    label: `${p.sku} (${p.name.split(" ").slice(0, 2).join(" ")})`,
-    code: p.barcode || p.sku,
-  }));
+  const sampleBarcodes = (db?.products || [])
+    .filter((p) => p.isActive)
+    .slice(0, 4)
+    .map((p) => ({
+      label: `${p.sku} (${p.name.split(" ").slice(0, 2).join(" ")})`,
+      code: p.barcode || p.sku,
+    }));
 
   return (
     <Modal

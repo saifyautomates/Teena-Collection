@@ -438,15 +438,6 @@ export const BULK_IMPORT_COLUMNS: BulkTemplateColumn[] = [
     sample2: 8,
     sample3: 4,
   },
-  {
-    header: "Image URL",
-    key: "image_url",
-    required: false,
-    description: "Optional image URL or /uploads/ path.",
-    sample1: "",
-    sample2: "",
-    sample3: "",
-  },
 ];
 
 export function createBulkImportCsvTemplate(): string {
@@ -726,7 +717,7 @@ export function validateBulkImportRows(
             .map((h) => h.trim())
             .filter(Boolean)
         : [],
-      imageUrl: first.image_url || undefined,
+      imageUrl: first.image_url || "",
       variants: variants.length > 0 ? variants : undefined,
     };
 

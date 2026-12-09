@@ -43,6 +43,7 @@ export function Header() {
 
           <Link
             href="/admin"
+            prefetch={false}
             className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full border border-[#EAE4DC] bg-white px-3.5 py-2 text-xs sm:text-sm font-medium text-[#2C1E24] hover:bg-[#EFEAE3] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8B2020] focus-visible:ring-offset-2"
           >
             <span>Admin Panel</span>

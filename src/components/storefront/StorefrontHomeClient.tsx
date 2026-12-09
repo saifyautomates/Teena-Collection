@@ -18,7 +18,7 @@ import {
 import { AnnouncementBar } from "@/components/storefront/AnnouncementBar";
 import { Header } from "@/components/storefront/Header";
 import { StorefrontFooter } from "@/components/storefront/StorefrontFooter";
-import { FadeIn } from "@/components/ui/motion-primitives";
+import type { StoreBootstrapPayload } from "@/lib/types";
 
 function MaintenanceGate() {
   const { data, isAdmin, setMaintenanceBypass } = useStorefront();
@@ -159,7 +159,7 @@ function StorefrontContent() {
         </main>
       ) : (
         <main className="flex-1 flex items-center justify-center px-4 py-10 sm:py-20">
-          <FadeIn
+          <div
             id="visit"
             className="scroll-mt-24 max-w-4xl w-full rounded-2xl border border-[#E6DDD3] bg-white overflow-hidden shadow-[0_24px_60px_-24px_rgba(30,20,24,0.14)] grid md:grid-cols-2"
           >
@@ -222,7 +222,7 @@ function StorefrontContent() {
                 </div>
               </div>
             </div>
-          </FadeIn>
+          </div>
         </main>
       )}
 
@@ -231,9 +231,13 @@ function StorefrontContent() {
   );
 }
 
-export function StorefrontHomeClient() {
+export function StorefrontHomeClient({
+  initialData = null,
+}: {
+  initialData?: StoreBootstrapPayload | null;
+}) {
   return (
-    <StorefrontProvider>
+    <StorefrontProvider initialData={initialData}>
       <StorefrontContent />
     </StorefrontProvider>
   );

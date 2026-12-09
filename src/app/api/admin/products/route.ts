@@ -189,7 +189,6 @@ export async function POST(req: Request) {
       const defaultImage =
         String(body?.image || "").trim() ||
         (validatedGallery && validatedGallery[0]?.url) ||
-        db.products[0]?.image ||
         "";
 
       const newProduct: Product = {
@@ -198,7 +197,7 @@ export async function POST(req: Request) {
         barcode: String(body?.barcode || generateBarcode13()),
         name,
         slug: uniqueSlug,
-        brand: String(body?.brand || "Teena Collection"),
+        brand: String(body?.brand || "").trim() || "Teena Collection",
         categoryId: matchedCat?.id || "designer-suits",
         category: matchedCat?.name || String(body?.category || "Designer Suits"),
         collectionTag: body?.collectionTag ? String(body.collectionTag) : undefined,

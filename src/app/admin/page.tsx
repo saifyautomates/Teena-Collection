@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import { AdminWorkspace } from "@/components/admin/AdminWorkspace";
 
 export const metadata: Metadata = {
-  title: "Admin Portal | Teena Collection",
+  title: "Admin Portal",
   description:
     "Teena Collection boutique management portal: POS billing, inventory catalog, customers, analytics & settings.",
   robots: {

@@ -2,43 +2,33 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  ArrowLeft,
-  ArrowRight,
   Check,
   ChevronDown,
   ChevronUp,
-  FolderOpen,
   Layers,
   Loader2,
+  Package,
   Plus,
   Printer,
   RefreshCw,
   Search,
   Settings2,
   Sparkles,
-  Star,
   Store,
   Tag,
   Trash2,
-  UploadCloud,
   X,
 } from "lucide-react";
-import type {
-  MediaAsset,
-  Product,
-  ProductGalleryItem,
-  ProductVariant,
-  SalesChannel,
-} from "@/lib/types";
+import type { Product, ProductVariant, SalesChannel } from "@/lib/types";
 import { useAdminStore } from "@/lib/admin-store";
 import { useToast } from "@/components/admin/ui/Toast";
 import { Modal } from "@/components/admin/ui/Overlays";
 import { PrintLabelsModal } from "@/components/admin/PrintLabelsModal";
-import { MediaLibraryPicker } from "@/components/admin/MediaLibrary";
 import {
   HSN_PRESET_LIST,
   calculateProfitAndMargin,
   formatINR,
+  normalizeGstRate,
   resolveGstRateForHsn,
 } from "@/lib/pricing";
 import { encodeCode128B } from "@/lib/barcode-svg";
@@ -71,7 +61,6 @@ interface ProductDraftState {
   salesChannel: SalesChannel;
   isActive: boolean;
   isFeatured: boolean;
-  gallery: ProductGalleryItem[];
   description: string;
   highlightsText: string;
   variants: ProductVariant[];
@@ -191,22 +180,22 @@ const SIZE_PRESETS: Array<{ label: string; sizes: string[] }> = [
 
 const COLOR_SWATCH_MAP: Record<string, string> = {
   "pastel rose": "#E8B4B8",
-  "rose": "#D98892",
-  "mint": "#B7D9C9",
+  rose: "#D98892",
+  mint: "#B7D9C9",
   "mint green": "#B7D9C9",
-  "lilac": "#C8A2C8",
-  "ivory": "#F5EFE0",
+  lilac: "#C8A2C8",
+  ivory: "#F5EFE0",
   "champagne gold": "#D8BC7A",
-  "gold": "#C49B54",
-  "sage": "#9DB5A0",
-  "emerald": "#1F6E52",
-  "maroon": "#9F1239",
-  "wine": "#6B1D2F",
-  "blush": "#F2C6C2",
-  "peach": "#F4BFA6",
-  "navy": "#1E3050",
-  "mustard": "#D49B27",
-  "black": "#222222",
+  gold: "#C49B54",
+  sage: "#9DB5A0",
+  emerald: "#1F6E52",
+  maroon: "#9F1239",
+  wine: "#6B1D2F",
+  blush: "#F2C6C2",
+  peach: "#F4BFA6",
+  navy: "#1E3050",
+  mustard: "#D49B27",
+  black: "#222222",
 };
 
 function guessColorHex(colorName: string): string {
@@ -249,62 +238,13 @@ function makeVariantSku(baseSku: string, color?: string, size?: string, idx = 1)
   return `${cleanBase}-${suffix}`;
 }
 
-async function compressImageForUpload(file: File): Promise<File> {
-  if (!file.type.startsWith("image/") || file.type === "image/svg+xml" || file.type === "image/gif") {
-    return file;
-  }
-  if (typeof window === "undefined" || typeof document === "undefined") return file;
-
-  return new Promise((resolve) => {
-    const img = new Image();
-    const objUrl = URL.createObjectURL(file);
-    img.onload = () => {
-      URL.revokeObjectURL(objUrl);
-      const maxDim = 1200;
-      const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
-      if (scale >= 1 && file.size < 450 * 1024) {
-        resolve(file);
-        return;
-      }
-      const w = Math.max(1, Math.round(img.width * scale));
-      const h = Math.max(1, Math.round(img.height * scale));
-      const canvas = document.createElement("canvas");
-      canvas.width = w;
-      canvas.height = h;
-      const ctx = canvas.getContext("2d");
-      if (!ctx) {
-        resolve(file);
-        return;
-      }
-      ctx.drawImage(img, 0, 0, w, h);
-      canvas.toBlob(
-        (blob) => {
-          if (!blob || blob.size >= file.size) {
-            resolve(file);
-            return;
-          }
-          const nextName = file.name.replace(/\.[^.]+$/, ".webp");
-          resolve(new File([blob], nextName, { type: "image/webp" }));
-        },
-        "image/webp",
-        0.86,
-      );
-    };
-    img.onerror = () => {
-      URL.revokeObjectURL(objUrl);
-      resolve(file);
-    };
-    img.src = objUrl;
-  });
-}
-
 function Code128SvgPreview({ value }: { value: string }) {
   const encoded = useMemo(() => encodeCode128B(value || "TC-0001"), [value]);
   const quiet = 6;
   const modW = 1.4;
-  const barH = 38;
+  const barH = 34;
   const width = Math.round((encoded.totalModules + quiet * 2) * modW);
-  const height = barH + 18;
+  const height = barH + 16;
 
   return (
     <svg
@@ -328,7 +268,7 @@ function Code128SvgPreview({ value }: { value: string }) {
       ))}
       <text
         x={width / 2}
-        y={barH + 13}
+        y={barH + 12}
         textAnchor="middle"
         fontFamily="ui-monospace, SFMono-Regular, Menlo, monospace"
         fontSize={10}
@@ -376,7 +316,7 @@ function ProductFormInner({
   onClose: () => void;
   onSaved?: (saved: Product) => void;
 }) {
-  const { db, apiFetch } = useAdminStore();
+  const { db, apiFetch, ensureFullBootstrap, hasFullData } = useAdminStore();
   const { toast } = useToast();
 
   const categories = useMemo(
@@ -415,32 +355,12 @@ function ProductFormInner({
         salesChannel: "ONLINE_AND_OFFLINE",
         isActive: true,
         isFeatured: false,
-        gallery: [],
         description: "",
         highlightsText: "",
         variants: [],
         sectionIds: [],
         relatedProductIds: [],
       };
-    }
-
-    const baseGallery: ProductGalleryItem[] = [];
-    const seen = new Set<string>();
-    if (product.image && !seen.has(product.image)) {
-      seen.add(product.image);
-      const match = product.gallery?.find((g) => g.url === product.image);
-      baseGallery.push({
-        url: product.image,
-        color: match?.color,
-        alt: match?.alt || product.name,
-        isVideo: match?.isVideo,
-      });
-    }
-    for (const g of product.gallery || []) {
-      if (g.url && !seen.has(g.url)) {
-        seen.add(g.url);
-        baseGallery.push({ ...g });
-      }
     }
 
     const nextSku = isDuplicate
@@ -460,14 +380,13 @@ function ProductFormInner({
       mrp: product.mrp || 0,
       costPrice: product.costPrice || 0,
       hsnCode: product.hsnCode || "6204",
-      gstRate: product.gstRate ?? 5,
+      gstRate: normalizeGstRate(product.gstRate, 5),
       deliveryFee: product.deliveryFee ?? 0,
       stock: product.stock ?? 0,
       lowStockAt: product.lowStockAt ?? 5,
       salesChannel: product.salesChannel || "ONLINE_AND_OFFLINE",
       isActive: product.isActive ?? true,
       isFeatured: product.isFeatured ?? false,
-      gallery: baseGallery,
       description: product.description || "",
       highlightsText: (product.highlights || []).join("\n"),
       variants: (product.variants || []).map((v, idx) => ({
@@ -488,10 +407,7 @@ function ProductFormInner({
     const fromVars = (product?.variants || [])
       .map((v) => v.color?.trim())
       .filter(Boolean) as string[];
-    const fromGallery = (product?.gallery || [])
-      .map((g) => g.color?.trim())
-      .filter(Boolean) as string[];
-    return Array.from(new Set([...fromVars, ...fromGallery]));
+    return Array.from(new Set(fromVars));
   });
   const [newColorInput, setNewColorInput] = useState("");
   const [matrixSizes, setMatrixSizes] = useState<string[]>(() => {
@@ -503,21 +419,28 @@ function ProductFormInner({
   const [customSizeInput, setCustomSizeInput] = useState("");
 
   const [isSaving, setIsSaving] = useState(false);
-  const [isUploading, setIsUploading] = useState(false);
-  const [isDragging, setIsDragging] = useState(false);
-  const [dragMediaIdx, setDragMediaIdx] = useState<number | null>(null);
-  const [mediaPickerOpen, setMediaPickerOpen] = useState(false);
-
+  const [showVariants, setShowVariants] = useState(() => (product?.variants?.length || 0) > 0);
+  const [showMoreDetails, setShowMoreDetails] = useState(false);
   const [sectionsExpanded, setSectionsExpanded] = useState(false);
   const [sectionSearch, setSectionSearch] = useState("");
-  const [showAdvanced, setShowAdvanced] = useState(false);
   const [relatedSearch, setRelatedSearch] = useState("");
+  const touchedAdvancedRelationsRef = useRef(false);
 
   const [savedForPrint, setSavedForPrint] = useState<Product | null>(null);
   const [showPostSavePrompt, setShowPostSavePrompt] = useState(false);
   const [printModalOpen, setPrintModalOpen] = useState(false);
 
-  const fileInputRef = useRef<HTMLInputElement>(null);
+  // Sync full sectionIds / relatedProductIds once full bootstrap loads in edit mode
+  useEffect(() => {
+    if (!showMoreDetails && !isEditing) return;
+    if (!hasFullData) return;
+    if (!isEditing || !product || touchedAdvancedRelationsRef.current) return;
+    setDraft((prev) => ({
+      ...prev,
+      sectionIds: [...(product.sectionIds || [])],
+      relatedProductIds: [...(product.relatedProductIds || [])],
+    }));
+  }, [hasFullData, isEditing, product, showMoreDetails]);
 
   const setField = <K extends keyof ProductDraftState>(
     key: K,
@@ -542,77 +465,6 @@ function ProductFormInner({
     }
     return Math.max(0, Number(draft.stock) || 0);
   }, [draft.variants, draft.stock]);
-
-  // Upload files via /api/admin/upload
-  const uploadFiles = useCallback(
-    async (filesInput: FileList | File[]) => {
-      const files = Array.from(filesInput).filter(
-        (f) => f.type.startsWith("image/") || f.type.startsWith("video/"),
-      );
-      if (files.length === 0) return;
-
-      const remainingSlots = Math.max(0, 10 - draft.gallery.length);
-      if (remainingSlots <= 0) {
-        toast.warning("Maximum 10 media items per product.");
-        return;
-      }
-      const batch = files.slice(0, remainingSlots);
-      setIsUploading(true);
-      try {
-        const uploaded: ProductGalleryItem[] = [];
-        for (const raw of batch) {
-          const prepared = await compressImageForUpload(raw);
-          const fd = new FormData();
-          fd.append("file", prepared);
-          fd.append("name", draft.name.trim() || "Product Media");
-          fd.append("tags", `product,${draft.sku}`);
-
-          const res = await apiFetch<{ url: string; mediaAsset: MediaAsset }>(
-            "/api/admin/upload",
-            {
-              method: "POST",
-              body: fd,
-              skipRefresh: true,
-            },
-          );
-          uploaded.push({
-            url: res.url,
-            alt: draft.name.trim() || "Product media",
-            isVideo: res.mediaAsset?.type === "video",
-          });
-        }
-        setDraft((prev) => ({
-          ...prev,
-          gallery: [...prev.gallery, ...uploaded],
-        }));
-        toast.success(`Uploaded ${uploaded.length} media file${uploaded.length > 1 ? "s" : ""}.`);
-      } catch {
-        // apiFetch shows toast
-      } finally {
-        setIsUploading(false);
-      }
-    },
-    [apiFetch, draft.gallery.length, draft.name, draft.sku, toast],
-  );
-
-  // Ctrl+V clipboard image paste
-  useEffect(() => {
-    const onPaste = (e: ClipboardEvent) => {
-      if (mediaPickerOpen || printModalOpen || showPostSavePrompt) return;
-      const items = e.clipboardData?.files;
-      if (items && items.length > 0) {
-        const mediaFiles = Array.from(items).filter(
-          (f) => f.type.startsWith("image/") || f.type.startsWith("video/"),
-        );
-        if (mediaFiles.length > 0) {
-          e.preventDefault();
-          void uploadFiles(mediaFiles);
-        }
-      }
-    };
-    window.addEventListener("paste", onPaste);
-    return () => window.removeEventListener("paste", onPaste);
-  }, [mediaPickerOpen, printModalOpen, showPostSavePrompt, uploadFiles]);
 
   const handleApplyTemplate = (tpl: EthnicTemplate) => {
     const matchedCat =
@@ -647,7 +499,7 @@ function ProductFormInner({
       return;
     }
     const lower = title.toLowerCase();
-    let matchedTpl = ETHNIC_TEMPLATES[1]; // default Anarkali Suit
+    let matchedTpl = ETHNIC_TEMPLATES[1];
     if (lower.includes("saree") || lower.includes("banarasi") || lower.includes("organza")) {
       matchedTpl = ETHNIC_TEMPLATES[0];
     } else if (lower.includes("lehenga") || lower.includes("bridal") || lower.includes("zardozi")) {
@@ -665,7 +517,7 @@ function ProductFormInner({
       gstRate: resolveGstRateForHsn(matchedTpl.hsnCode, prev.price || matchedTpl.price),
       description:
         prev.description.trim() ||
-        `Crafted for Teena Collection, this ${title} showcases refined handloom artistry, rich colour depth, and comfortable boutique tailoring for festive and everyday elegance.`,
+        `Crafted for Teena Collection, this ${title} showcases refined handloom artistry, rich colour depth, and comfortable boutique tailoring.`,
       highlightsText:
         prev.highlightsText.trim() || matchedTpl.highlights.join("\n"),
       mrp:
@@ -675,7 +527,7 @@ function ProductFormInner({
             ? Math.round(prev.price * 1.35)
             : matchedTpl.mrp,
     }));
-    toast.success("Auto-filled ethnic wear description, highlights & HSN/GST.");
+    toast.success("Auto-filled category, HSN/GST & boutique details.");
   };
 
   const handleAddColor = () => {
@@ -689,12 +541,6 @@ function ProductFormInner({
 
   const handleRemoveColor = (colorToRemove: string) => {
     setColors((prev) => prev.filter((c) => c !== colorToRemove));
-    setDraft((prev) => ({
-      ...prev,
-      gallery: prev.gallery.map((g) =>
-        g.color === colorToRemove ? { ...g, color: undefined } : g,
-      ),
-    }));
   };
 
   const handleGenerateMatrix = () => {
@@ -751,6 +597,7 @@ function ProductFormInner({
       barcode: generateBarcodeDigits(),
       stock: 5,
     };
+    setShowVariants(true);
     setDraft((prev) => ({
       ...prev,
       variants: [...prev.variants, newVar],
@@ -759,10 +606,12 @@ function ProductFormInner({
 
   const handleSave = useCallback(
     async (keepOpenForNext = false) => {
-      if (isSaving || isUploading) return;
+      if (isSaving) return;
 
       const cleanName = draft.name.trim();
-      const cleanSku = (draft.sku.trim() || generateSkuCode(draft.categoryId, cleanName)).toUpperCase();
+      const cleanSku = (
+        draft.sku.trim() || generateSkuCode(draft.categoryId, cleanName)
+      ).toUpperCase();
       if (!cleanName) {
         toast.error("Product name is required.");
         return;
@@ -775,11 +624,9 @@ function ProductFormInner({
       setIsSaving(true);
       try {
         const matchedCat = categories.find((c) => c.id === draft.categoryId) || categories[0];
-        const finalMrp =
-          draft.mrp >= draft.price ? draft.mrp : Math.round(draft.price * 1.3);
+        const finalMrp = draft.mrp >= draft.price ? draft.mrp : draft.price;
         const cleanBarcode = draft.barcode.trim() || generateBarcodeDigits();
-        const cleanSlug =
-          slugify(draft.slug.trim() || cleanName) || slugify(cleanSku);
+        const cleanSlug = slugify(draft.slug.trim() || cleanName) || slugify(cleanSku);
 
         const highlights = draft.highlightsText
           .split("\n")
@@ -805,7 +652,7 @@ function ProductFormInner({
             ? normalizedVariants.reduce((sum, v) => sum + v.stock, 0)
             : Math.max(0, Math.floor(Number(draft.stock) || 0));
 
-        const payload = {
+        const basePayload: Record<string, unknown> = {
           name: cleanName,
           slug: cleanSlug,
           brand: draft.brand.trim() || "Teena Collection",
@@ -827,31 +674,42 @@ function ProductFormInner({
           lowStockAt: Math.max(1, Math.floor(Number(draft.lowStockAt) || 5)),
           salesChannel: draft.salesChannel,
           isActive: draft.isActive,
-          isFeatured:
-            draft.salesChannel === "OFFLINE_ONLY" ? false : draft.isFeatured,
-          image: draft.gallery[0]?.url || "",
-          gallery: draft.gallery,
+          isFeatured: draft.salesChannel === "OFFLINE_ONLY" ? false : draft.isFeatured,
           description:
             draft.description.trim() || `${cleanName} crafted for Teena Collection.`,
           highlights,
           variants: normalizedVariants,
-          sectionIds:
-            draft.salesChannel === "OFFLINE_ONLY" ? [] : draft.sectionIds,
-          relatedProductIds: draft.relatedProductIds,
         };
 
-        const res = isEditing && product
-          ? await apiFetch<{ product: Product }>(
-              `/api/admin/products/${encodeURIComponent(product.id)}`,
-              {
-                method: "PATCH",
-                body: JSON.stringify(payload),
-              },
-            )
-          : await apiFetch<{ product: Product }>("/api/admin/products", {
-              method: "POST",
-              body: JSON.stringify(payload),
-            });
+        if (isEditing) {
+          // Preserve existing legacy image/gallery on edit; only update section/related IDs if full data or edited
+          if (hasFullData || touchedAdvancedRelationsRef.current) {
+            basePayload.sectionIds =
+              draft.salesChannel === "OFFLINE_ONLY" ? [] : draft.sectionIds;
+            basePayload.relatedProductIds = draft.relatedProductIds;
+          }
+        } else {
+          // Photo-free quick create
+          basePayload.image = "";
+          basePayload.gallery = [];
+          basePayload.sectionIds =
+            draft.salesChannel === "OFFLINE_ONLY" ? [] : draft.sectionIds;
+          basePayload.relatedProductIds = draft.relatedProductIds;
+        }
+
+        const res =
+          isEditing && product
+            ? await apiFetch<{ product: Product }>(
+                `/api/admin/products/${encodeURIComponent(product.id)}`,
+                {
+                  method: "PATCH",
+                  body: JSON.stringify(basePayload),
+                },
+              )
+            : await apiFetch<{ product: Product }>("/api/admin/products", {
+                method: "POST",
+                body: JSON.stringify(basePayload),
+              });
 
         const saved = res.product;
         onSaved?.(saved);
@@ -878,7 +736,6 @@ function ProductFormInner({
             salesChannel: "ONLINE_AND_OFFLINE",
             isActive: true,
             isFeatured: false,
-            gallery: [],
             description: "",
             highlightsText: "",
             variants: [],
@@ -887,6 +744,7 @@ function ProductFormInner({
           });
           setColors([]);
           setMatrixSizes([]);
+          setShowVariants(false);
           return;
         }
 
@@ -908,9 +766,9 @@ function ProductFormInner({
       apiFetch,
       categories,
       draft,
+      hasFullData,
       isEditing,
       isSaving,
-      isUploading,
       onClose,
       onSaved,
       product,
@@ -921,7 +779,7 @@ function ProductFormInner({
   // Ctrl+S shortcut (guarded while sub-modals are open)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (mediaPickerOpen || printModalOpen || showPostSavePrompt) return;
+      if (printModalOpen || showPostSavePrompt) return;
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
         e.preventDefault();
         void handleSave(false);
@@ -929,7 +787,7 @@ function ProductFormInner({
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [handleSave, mediaPickerOpen, printModalOpen, showPostSavePrompt]);
+  }, [handleSave, printModalOpen, showPostSavePrompt]);
 
   const filteredSections = useMemo(() => {
     const q = sectionSearch.trim().toLowerCase();
@@ -954,6 +812,14 @@ function ProductFormInner({
     });
   }, [allProducts, isEditing, product, relatedSearch]);
 
+  const toggleMoreDetails = () => {
+    const next = !showMoreDetails;
+    setShowMoreDetails(next);
+    if (next) {
+      void ensureFullBootstrap();
+    }
+  };
+
   const inputCls =
     "mt-1 w-full rounded-xl border border-[var(--input)] bg-[var(--surface-subtle)] px-3 py-2 text-sm text-foreground outline-none focus:bg-card focus:border-primary focus:ring-2 focus:ring-primary/15 transition";
 
@@ -962,9 +828,9 @@ function ProductFormInner({
       <Modal
         open
         onClose={onClose}
-        maxWidthClass="max-w-4xl"
+        maxWidthClass="max-w-3xl"
         zIndexClass="z-[150]"
-        closeOnBackdrop={!isSaving && !isUploading}
+        closeOnBackdrop={!isSaving}
         title={
           <div className="flex items-center gap-2.5">
             <span>
@@ -972,14 +838,14 @@ function ProductFormInner({
                 ? "Edit Product"
                 : isDuplicate
                   ? "Duplicate Product"
-                  : "Add New Product"}
+                  : "Quick Add Product"}
             </span>
             <span className="rounded-full bg-primary/10 px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-primary">
-              Boutique Studio
+              Boutique Fast-Entry
             </span>
           </div>
         }
-        subtitle="Auto SKU & Code128 barcode · Ctrl+S to save"
+        subtitle="Auto SKU & Code128 barcode · No photos required · Ctrl+S to save"
         footer={
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2">
@@ -1016,7 +882,7 @@ function ProductFormInner({
                 <button
                   type="button"
                   onClick={() => void handleSave(true)}
-                  disabled={isSaving || isUploading || !draft.name.trim()}
+                  disabled={isSaving || !draft.name.trim()}
                   className="rounded-full border border-primary/40 bg-primary/10 px-4 py-2 text-xs font-bold text-primary hover:bg-primary/20 transition cursor-pointer disabled:opacity-50"
                 >
                   Save &amp; Add Another
@@ -1025,13 +891,13 @@ function ProductFormInner({
               <button
                 type="button"
                 onClick={() => void handleSave(false)}
-                disabled={isSaving || isUploading || !draft.name.trim()}
+                disabled={isSaving || !draft.name.trim()}
                 className="inline-flex items-center gap-1.5 rounded-full bg-primary px-5 py-2 text-xs font-bold text-primary-foreground shadow-xs hover:bg-[var(--primary-hover)] transition cursor-pointer disabled:opacity-50"
               >
-                {isSaving || isUploading ? (
+                {isSaving ? (
                   <>
                     <Loader2 className="size-3.5 animate-spin" />
-                    <span>{isUploading ? "Uploading…" : "Saving…"}</span>
+                    <span>Saving…</span>
                   </>
                 ) : (
                   <>
@@ -1044,53 +910,55 @@ function ProductFormInner({
           </div>
         }
       >
-        <div className="space-y-6">
-          {/* 2. Quick Ethnic Wear Templates */}
-          <div className="rounded-2xl border border-primary/25 bg-gradient-to-r from-primary/[0.06] via-card to-amber-500/[0.08] p-4 shadow-[var(--shadow-card)]">
-            <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
-              <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-primary">
-                <Sparkles className="size-3.5 text-amber-500" />
-                1-Click Ethnic Wear Templates
+        <div className="space-y-4">
+          {/* 1-Click Ethnic Wear Templates */}
+          <div className="rounded-2xl border border-primary/20 bg-gradient-to-r from-primary/[0.05] via-card to-amber-500/[0.06] px-3.5 py-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="inline-flex items-center gap-1.5 text-[10.5px] font-extrabold uppercase tracking-wider text-primary">
+                <Sparkles className="size-3 text-amber-500" />
+                1-Click Templates
               </span>
-              <span className="text-[11px] text-muted-foreground">
-                Pre-fills category, HSN/GST, highlights &amp; sizes
-              </span>
-            </div>
-            <div className="flex flex-wrap gap-2">
-              {ETHNIC_TEMPLATES.map((tpl) => (
-                <button
-                  key={tpl.id}
-                  type="button"
-                  onClick={() => handleApplyTemplate(tpl)}
-                  className="inline-flex items-center gap-2 rounded-xl border border-border bg-card px-3 py-1.5 text-xs font-bold text-foreground shadow-2xs hover:border-primary hover:bg-primary/10 transition cursor-pointer"
-                >
-                  <span>{tpl.label}</span>
-                  <span className="rounded-md bg-[var(--surface-subtle)] border border-border/70 px-1.5 py-0.5 text-[10px] font-semibold text-muted-foreground tabular-nums">
-                    {tpl.badge}
-                  </span>
-                </button>
-              ))}
+              <div className="flex flex-wrap gap-1.5">
+                {ETHNIC_TEMPLATES.map((tpl) => (
+                  <button
+                    key={tpl.id}
+                    type="button"
+                    onClick={() => handleApplyTemplate(tpl)}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-card px-2.5 py-1 text-[11px] font-bold text-foreground hover:border-primary hover:bg-primary/10 transition cursor-pointer"
+                  >
+                    <span>{tpl.label}</span>
+                    <span className="rounded bg-[var(--surface-subtle)] px-1 text-[9.5px] font-semibold text-muted-foreground tabular-nums">
+                      {tpl.badge}
+                    </span>
+                  </button>
+                ))}
+              </div>
             </div>
           </div>
 
-          {/* 3. Basic Details & Identifiers */}
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div className="sm:col-span-2">
+          {/* Core Boutique Fields — Single-Screen Fast Entry */}
+          <div className="grid gap-3.5 sm:grid-cols-12">
+            <div className="sm:col-span-7">
               <div className="flex items-center justify-between gap-2">
-                <label className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+                <label
+                  htmlFor="pf-product-name"
+                  className="text-xs font-bold uppercase tracking-wider text-muted-foreground"
+                >
                   Product Name *
                 </label>
                 <button
                   type="button"
                   onClick={handleAiAutoFillFromTitle}
                   disabled={!draft.name.trim()}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-primary/25 bg-primary/10 px-2.5 py-1 text-[11px] font-bold text-primary hover:bg-primary/20 transition cursor-pointer disabled:opacity-40"
+                  className="inline-flex items-center gap-1 rounded-md border border-primary/25 bg-primary/10 px-2 py-0.5 text-[10px] font-bold text-primary hover:bg-primary/20 transition cursor-pointer disabled:opacity-40"
                 >
-                  <Sparkles className="size-3" />
-                  Smart Auto-Fill from Title
+                  <Sparkles className="size-2.5" />
+                  Auto-Fill
                 </button>
               </div>
               <input
+                id="pf-product-name"
+                autoFocus={!isEditing}
                 className={inputCls}
                 placeholder="e.g. Pastel Rose Chanderi Suit Set"
                 value={draft.name}
@@ -1105,19 +973,15 @@ function ProductFormInner({
               />
             </div>
 
-            <label className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
-              Brand / Label
-              <input
-                className={inputCls}
-                value={draft.brand}
-                onChange={(e) => setField("brand", e.target.value)}
-                placeholder="Teena Collection"
-              />
-            </label>
-
-            <label className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
-              Category
+            <div className="sm:col-span-5">
+              <label
+                htmlFor="pf-category"
+                className="text-xs font-bold uppercase tracking-wider text-muted-foreground"
+              >
+                Category
+              </label>
               <select
+                id="pf-category"
                 className={inputCls}
                 value={draft.categoryId}
                 onChange={(e) => setField("categoryId", e.target.value)}
@@ -1128,129 +992,18 @@ function ProductFormInner({
                   </option>
                 ))}
               </select>
-            </label>
-
-            <label className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
-              Collection Tag (Optional)
-              <input
-                className={inputCls}
-                value={draft.collectionTag}
-                onChange={(e) => setField("collectionTag", e.target.value)}
-                placeholder="e.g. Festive '26, Trousseau, Handloom"
-              />
-            </label>
-
-            <label className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
-              Sales Channel
-              <select
-                className={inputCls}
-                value={draft.salesChannel}
-                onChange={(e) => {
-                  const nextCh = e.target.value as SalesChannel;
-                  setDraft((prev) => ({
-                    ...prev,
-                    salesChannel: nextCh,
-                    isFeatured: nextCh === "OFFLINE_ONLY" ? false : prev.isFeatured,
-                    deliveryFee: nextCh === "OFFLINE_ONLY" ? 0 : prev.deliveryFee,
-                  }));
-                }}
-              >
-                <option value="ONLINE_AND_OFFLINE">Catalog Showcase + Offline POS</option>
-                <option value="OFFLINE_ONLY">Offline POS Counter Only</option>
-              </select>
-            </label>
-          </div>
-
-          {/* 4. SKU, Barcode & Live Code128 SVG Preview */}
-          <div className="rounded-2xl border border-border bg-[var(--surface-subtle)] p-4 space-y-4 shadow-[var(--shadow-card)]">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <Tag className="size-4 text-primary" />
-                <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
-                  SKU, Barcode &amp; Live Code128 Preview
-                </span>
-              </div>
-            </div>
-
-            <div className="grid gap-4 sm:grid-cols-3 items-center">
-              <label className="text-xs font-bold text-muted-foreground">
-                Product SKU *
-                <div className="mt-1 flex gap-1.5">
-                  <input
-                    className="w-full rounded-xl border border-[var(--input)] bg-card px-3 py-2 text-sm font-mono uppercase text-foreground outline-none focus:border-primary focus:ring-2 focus:ring-primary/15"
-                    value={draft.sku}
-                    onChange={(e) => setField("sku", e.target.value.toUpperCase())}
-                    placeholder="TC-SUIT-101"
-                  />
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setField("sku", generateSkuCode(draft.categoryId, draft.name))
-                    }
-                    title="Auto-generate SKU"
-                    className="shrink-0 rounded-xl border border-border bg-card px-2.5 text-muted-foreground hover:text-foreground hover:bg-[var(--surface-hover)] cursor-pointer transition"
-                  >
-                    <RefreshCw className="size-3.5" />
-                  </button>
-                </div>
-              </label>
-
-              <label className="text-xs font-bold text-muted-foreground">
-                Barcode (EAN / Code128)
-                <div className="mt-1 flex gap-1.5">
-                  <input
-                    className="w-full rounded-xl border border-[var(--input)] bg-card px-3 py-2 text-sm font-mono text-foreground outline-none focus:border-primary focus:ring-2 focus:ring-primary/15"
-                    value={draft.barcode}
-                    onChange={(e) => setField("barcode", e.target.value)}
-                    placeholder="8904100101011"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setField("barcode", generateBarcodeDigits())}
-                    title="Auto-generate Barcode"
-                    className="shrink-0 rounded-xl border border-border bg-card px-2.5 text-muted-foreground hover:text-foreground hover:bg-[var(--surface-hover)] cursor-pointer transition"
-                  >
-                    <RefreshCw className="size-3.5" />
-                  </button>
-                </div>
-              </label>
-
-              <div className="flex flex-col items-center justify-center rounded-xl border border-border bg-card p-2.5 shadow-2xs">
-                <Code128SvgPreview value={draft.barcode || draft.sku || "TC-0001"} />
-              </div>
             </div>
           </div>
 
-          {/* 5. Pricing, Cost, Profit/Margin % & HSN/GST */}
-          <div className="rounded-2xl border border-border bg-[var(--surface-subtle)] p-4 space-y-4 shadow-[var(--shadow-card)]">
-            <div className="flex items-center gap-2">
-              <Tag className="size-4 text-primary" />
-              <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
-                Pricing, Profit &amp; HSN / GST
-              </span>
-            </div>
-
-            <div className="grid gap-4 sm:grid-cols-3">
-              <label className="text-xs font-bold text-muted-foreground">
-                Cost Price / COGS (₹)
-                <input
-                  type="number"
-                  min={0}
-                  className={inputCls}
-                  value={draft.costPrice === 0 ? "" : draft.costPrice}
-                  placeholder="0"
-                  onChange={(e) =>
-                    setField("costPrice", Math.max(0, Number(e.target.value) || 0))
-                  }
-                />
-              </label>
-
+          {/* Pricing, Cost, Stock & GST Row */}
+          <div className="rounded-2xl border border-border bg-[var(--surface-subtle)] p-3.5 space-y-3">
+            <div className="grid gap-3 grid-cols-2 sm:grid-cols-4">
               <label className="text-xs font-bold text-muted-foreground">
                 Selling Price (₹) *
                 <input
                   type="number"
                   min={0}
-                  className={inputCls}
+                  className={`${inputCls} font-bold`}
                   value={draft.price === 0 ? "" : draft.price}
                   placeholder="0"
                   onChange={(e) => {
@@ -1267,9 +1020,23 @@ function ProductFormInner({
                 />
               </label>
 
+              <label className="text-xs font-bold text-muted-foreground">
+                Cost Price (₹)
+                <input
+                  type="number"
+                  min={0}
+                  className={inputCls}
+                  value={draft.costPrice === 0 ? "" : draft.costPrice}
+                  placeholder="0"
+                  onChange={(e) =>
+                    setField("costPrice", Math.max(0, Number(e.target.value) || 0))
+                  }
+                />
+              </label>
+
               <div>
                 <div className="flex items-center justify-between text-xs font-bold text-muted-foreground">
-                  <span>MRP (₹)</span>
+                  <label htmlFor="pf-mrp">MRP (₹)</label>
                   {discountPercentage > 0 && (
                     <span className="text-[10px] font-extrabold text-emerald-600 dark:text-emerald-400">
                       {discountPercentage}% OFF
@@ -1277,17 +1044,18 @@ function ProductFormInner({
                   )}
                 </div>
                 <input
+                  id="pf-mrp"
                   type="number"
                   min={0}
                   className={inputCls}
                   value={draft.mrp === 0 ? "" : draft.mrp}
-                  placeholder="0"
+                  placeholder={draft.price > 0 ? String(draft.price) : "0"}
                   onChange={(e) =>
                     setField("mrp", Math.max(0, Number(e.target.value) || 0))
                   }
                 />
                 {draft.price > 0 && (
-                  <div className="mt-1.5 flex flex-wrap gap-1">
+                  <div className="mt-1 flex gap-1">
                     {[
                       { label: "+30%", factor: 1.3 },
                       { label: "+50%", factor: 1.5 },
@@ -1297,7 +1065,7 @@ function ProductFormInner({
                         key={btn.label}
                         type="button"
                         onClick={() => setField("mrp", Math.round(draft.price * btn.factor))}
-                        className="rounded-md bg-muted px-2 py-0.5 text-[10px] font-bold text-muted-foreground hover:text-foreground cursor-pointer"
+                        className="rounded bg-muted px-1.5 py-0.5 text-[9.5px] font-bold text-muted-foreground hover:text-foreground cursor-pointer"
                       >
                         {btn.label}
                       </button>
@@ -1305,12 +1073,26 @@ function ProductFormInner({
                   </div>
                 )}
               </div>
+
+              <label className="text-xs font-bold text-muted-foreground">
+                {draft.variants.length > 0 ? "Total Stock (Variants)" : "Stock Qty"}
+                <input
+                  type="number"
+                  min={0}
+                  disabled={draft.variants.length > 0}
+                  value={draft.variants.length > 0 ? effectiveTotalStock : draft.stock}
+                  onChange={(e) =>
+                    setField("stock", Math.max(0, Math.floor(Number(e.target.value) || 0)))
+                  }
+                  aria-label="Stock"
+                  className={`${inputCls} font-bold text-center tabular-nums disabled:opacity-60`}
+                />
+              </label>
             </div>
 
-            {/* HSN & GST */}
-            <div className="grid gap-3 sm:grid-cols-3">
+            <div className="grid gap-3 grid-cols-2 sm:grid-cols-4 items-end">
               <label className="text-xs font-bold text-muted-foreground">
-                HSN / GST Quick-Fill
+                HSN Preset
                 <select
                   className={inputCls}
                   value=""
@@ -1326,7 +1108,7 @@ function ProductFormInner({
                     toast.info(`Applied HSN ${code} (${resolvedGst}% GST)`);
                   }}
                 >
-                  <option value="">Select HSN Preset…</option>
+                  <option value="">Select HSN…</option>
                   {HSN_PRESET_LIST.map((preset) => (
                     <option key={preset.hsnCode} value={preset.hsnCode}>
                       {preset.label}
@@ -1359,107 +1141,167 @@ function ProductFormInner({
                   <option value="18">18% GST</option>
                 </select>
               </label>
-            </div>
 
-            {/* Profit & Margin Box */}
-            <div className="grid grid-cols-3 gap-3 rounded-xl border border-border bg-card p-3.5">
-              <div>
-                <p className="text-[11px] font-semibold text-muted-foreground">Expected Profit</p>
-                <p
-                  className={`text-base sm:text-lg font-extrabold tabular-nums ${
-                    profitStats.profit < 0
-                      ? "text-rose-600 dark:text-rose-400"
-                      : "text-emerald-600 dark:text-emerald-400"
-                  }`}
-                >
-                  {profitStats.profit < 0 ? "-" : ""}
-                  {formatINR(Math.abs(profitStats.profit))}
-                </p>
-              </div>
-              <div>
-                <p className="text-[11px] font-semibold text-muted-foreground">Gross Margin</p>
-                <p
-                  className={`text-base sm:text-lg font-extrabold tabular-nums ${
-                    profitStats.marginPct < 0
-                      ? "text-rose-600 dark:text-rose-400"
-                      : "text-emerald-600 dark:text-emerald-400"
-                  }`}
-                >
-                  {profitStats.marginPct.toFixed(1)}%
-                </p>
-              </div>
-              <div>
-                <p className="text-[11px] font-semibold text-muted-foreground">Cost Markup</p>
-                <p className="text-base sm:text-lg font-extrabold text-foreground tabular-nums">
-                  {profitStats.markupPct.toFixed(1)}%
-                </p>
+              <div className="rounded-xl border border-border bg-card px-3 py-2 flex items-center justify-between text-xs">
+                <div>
+                  <p className="text-[10px] font-semibold text-muted-foreground">Profit</p>
+                  <p
+                    className={`font-extrabold tabular-nums ${
+                      profitStats.profit < 0
+                        ? "text-rose-600 dark:text-rose-400"
+                        : "text-emerald-600 dark:text-emerald-400"
+                    }`}
+                  >
+                    {profitStats.profit < 0 ? "-" : ""}
+                    {formatINR(Math.abs(profitStats.profit))}
+                  </p>
+                </div>
+                <div className="text-right">
+                  <p className="text-[10px] font-semibold text-muted-foreground">Margin</p>
+                  <p className="font-extrabold text-foreground tabular-nums">
+                    {profitStats.marginPct.toFixed(1)}%
+                  </p>
+                </div>
               </div>
             </div>
           </div>
 
-          {/* 6. Variant Matrix Generator & Stock */}
-          <div className="rounded-2xl border border-border bg-[var(--surface-subtle)] p-4 space-y-4 shadow-[var(--shadow-card)]">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <Layers className="size-4 text-primary" />
-                <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
-                  Variants Matrix &amp; Stock ({draft.variants.length} variants · {effectiveTotalStock}{" "}
-                  units)
-                </span>
-              </div>
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={handleAddSingleVariant}
-                  className="inline-flex items-center gap-1 rounded-xl border border-primary/40 bg-primary/10 px-3 py-1.5 text-xs font-bold text-primary hover:bg-primary/20 transition cursor-pointer"
-                >
-                  <Plus className="size-3.5" />
-                  Add Variant Row
-                </button>
+          {/* Auto-generated SKU / Barcode & Channel */}
+          <div className="rounded-2xl border border-border bg-[var(--surface-subtle)] p-3.5 space-y-3">
+            <div className="grid gap-3 sm:grid-cols-12 items-center">
+              <label className="sm:col-span-4 text-xs font-bold text-muted-foreground">
+                Product SKU *
+                <div className="mt-1 flex gap-1.5">
+                  <input
+                    className="w-full rounded-xl border border-[var(--input)] bg-card px-2.5 py-1.5 text-xs font-mono uppercase text-foreground outline-none focus:border-primary focus:ring-2 focus:ring-primary/15"
+                    value={draft.sku}
+                    onChange={(e) => setField("sku", e.target.value.toUpperCase())}
+                    placeholder="TC-SUIT-101"
+                  />
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setField("sku", generateSkuCode(draft.categoryId, draft.name))
+                    }
+                    title="Auto-generate SKU"
+                    className="shrink-0 rounded-xl border border-border bg-card px-2 text-muted-foreground hover:text-foreground hover:bg-[var(--surface-hover)] cursor-pointer transition"
+                  >
+                    <RefreshCw className="size-3.5" />
+                  </button>
+                </div>
+              </label>
+
+              <label className="sm:col-span-4 text-xs font-bold text-muted-foreground">
+                Barcode
+                <div className="mt-1 flex gap-1.5">
+                  <input
+                    className="w-full rounded-xl border border-[var(--input)] bg-card px-2.5 py-1.5 text-xs font-mono text-foreground outline-none focus:border-primary focus:ring-2 focus:ring-primary/15"
+                    value={draft.barcode}
+                    onChange={(e) => setField("barcode", e.target.value)}
+                    placeholder="8904100101011"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setField("barcode", generateBarcodeDigits())}
+                    title="Auto-generate Barcode"
+                    className="shrink-0 rounded-xl border border-border bg-card px-2 text-muted-foreground hover:text-foreground hover:bg-[var(--surface-hover)] cursor-pointer transition"
+                  >
+                    <RefreshCw className="size-3.5" />
+                  </button>
+                </div>
+              </label>
+
+              <div className="sm:col-span-4 flex items-center justify-center rounded-xl border border-border bg-card p-1.5">
+                <Code128SvgPreview value={draft.barcode || draft.sku || "TC-0001"} />
               </div>
             </div>
 
-            {draft.variants.length === 0 && (
-              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-background px-4 py-3">
-                <div>
-                  <p className="text-xs font-bold text-foreground">Simple Product Stock</p>
-                  <p className="text-[11px] text-muted-foreground">
-                    Set base stock below, or generate Color × Size variants.
-                  </p>
-                </div>
-                <input
-                  type="number"
-                  min={0}
-                  value={draft.stock}
-                  onChange={(e) =>
-                    setField("stock", Math.max(0, Math.floor(Number(e.target.value) || 0)))
-                  }
-                  aria-label="Simple product stock"
-                  className="w-24 rounded-xl border border-border bg-background px-3 py-1.5 text-sm font-bold text-center text-foreground outline-none focus:border-primary tabular-nums"
-                />
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-1 border-t border-border/70">
+              <div className="flex items-center gap-2">
+                <Tag className="size-3.5 text-primary" />
+                <select
+                  aria-label="Sales Channel"
+                  className="rounded-xl border border-[var(--input)] bg-card px-2.5 py-1.5 text-xs font-semibold text-foreground outline-none focus:border-primary"
+                  value={draft.salesChannel}
+                  onChange={(e) => {
+                    const nextCh = e.target.value as SalesChannel;
+                    setDraft((prev) => ({
+                      ...prev,
+                      salesChannel: nextCh,
+                      isFeatured: nextCh === "OFFLINE_ONLY" ? false : prev.isFeatured,
+                      deliveryFee: nextCh === "OFFLINE_ONLY" ? 0 : prev.deliveryFee,
+                    }));
+                  }}
+                >
+                  <option value="ONLINE_AND_OFFLINE">Catalog + Offline POS</option>
+                  <option value="OFFLINE_ONLY">Offline POS Counter Only</option>
+                </select>
               </div>
-            )}
 
-            {/* Matrix Builder */}
-            <div className="rounded-xl border border-border bg-card p-3.5 space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <p className="text-xs font-bold text-foreground">
-                  Quick Matrix Generator (Colors × Sizes)
-                </p>
+              <div className="flex items-center gap-2">
                 <button
                   type="button"
-                  onClick={handleGenerateMatrix}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-1.5 text-xs font-bold text-white hover:bg-emerald-700 transition cursor-pointer"
+                  onClick={() => setField("isActive", !draft.isActive)}
+                  className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold transition cursor-pointer ${
+                    draft.isActive
+                      ? "border-emerald-500/40 bg-emerald-500/12 text-emerald-700 dark:text-emerald-300"
+                      : "border-border bg-card text-muted-foreground"
+                  }`}
                 >
-                  Generate Matrix
+                  <Check className="size-3.5" />
+                  <span>{draft.isActive ? "Active in POS" : "Archived"}</span>
                 </button>
               </div>
+            </div>
+          </div>
 
-              {/* Colors */}
-              <div className="space-y-2">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-xs font-semibold text-muted-foreground">Colors:</span>
-                  <div className="flex items-center gap-1.5">
+          {/* Size / Color Variants Section (Collapsible when 0 variants) */}
+          <div className="rounded-2xl border border-border bg-[var(--surface-subtle)] overflow-hidden">
+            <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5">
+              <button
+                type="button"
+                onClick={() => setShowVariants((prev) => !prev)}
+                className="flex items-center gap-2 text-xs font-bold text-foreground cursor-pointer"
+              >
+                <Layers className="size-4 text-primary" />
+                <span>
+                  Size &amp; Color Variants ({draft.variants.length} · {effectiveTotalStock} units)
+                </span>
+                {showVariants ? (
+                  <ChevronUp className="size-3.5 text-muted-foreground" />
+                ) : (
+                  <ChevronDown className="size-3.5 text-muted-foreground" />
+                )}
+              </button>
+              <button
+                type="button"
+                onClick={handleAddSingleVariant}
+                className="inline-flex items-center gap-1 rounded-xl border border-primary/40 bg-primary/10 px-2.5 py-1 text-[11px] font-bold text-primary hover:bg-primary/20 transition cursor-pointer"
+              >
+                <Plus className="size-3" />
+                Add Variant
+              </button>
+            </div>
+
+            {showVariants && (
+              <div className="border-t border-border p-3.5 space-y-3 bg-card">
+                <div className="rounded-xl border border-border bg-[var(--surface-subtle)] p-3 space-y-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="text-xs font-bold text-foreground">
+                      Quick Matrix Generator (Colors × Sizes)
+                    </p>
+                    <button
+                      type="button"
+                      onClick={handleGenerateMatrix}
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3 py-1 text-xs font-bold text-white hover:bg-emerald-700 transition cursor-pointer"
+                    >
+                      Generate Matrix
+                    </button>
+                  </div>
+
+                  {/* Colors */}
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-xs font-semibold text-muted-foreground">Colors:</span>
                     <input
                       type="text"
                       value={newColorInput}
@@ -1470,27 +1312,23 @@ function ProductFormInner({
                           handleAddColor();
                         }
                       }}
-                      placeholder="e.g. Pastel Rose, Mint, Maroon"
-                      className="rounded-lg border border-border bg-background px-2.5 py-1 text-xs text-foreground outline-none focus:border-primary"
+                      placeholder="e.g. Pastel Rose, Mint"
+                      className="rounded-lg border border-border bg-card px-2.5 py-1 text-xs text-foreground outline-none focus:border-primary"
                     />
                     <button
                       type="button"
                       onClick={handleAddColor}
-                      className="rounded-lg border border-border bg-muted px-2.5 py-1 text-xs font-bold text-foreground hover:bg-muted/80 cursor-pointer"
+                      className="rounded-lg border border-border bg-card px-2.5 py-1 text-xs font-bold text-foreground hover:bg-muted cursor-pointer"
                     >
                       + Color
                     </button>
-                  </div>
-                </div>
-                {colors.length > 0 && (
-                  <div className="flex flex-wrap gap-1.5">
                     {colors.map((c) => (
                       <span
                         key={c}
-                        className="inline-flex items-center gap-1.5 rounded-full border border-border bg-muted px-2.5 py-0.5 text-xs font-semibold text-foreground"
+                        className="inline-flex items-center gap-1 rounded-full border border-border bg-card px-2 py-0.5 text-[11px] font-semibold text-foreground"
                       >
                         <span
-                          className="size-2.5 rounded-full border border-black/20"
+                          className="size-2 rounded-full border border-black/20"
                           style={{ backgroundColor: guessColorHex(c) }}
                         />
                         {c}
@@ -1505,434 +1343,251 @@ function ProductFormInner({
                       </span>
                     ))}
                   </div>
-                )}
-              </div>
 
-              {/* Sizes */}
-              <div className="space-y-2">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-xs font-semibold text-muted-foreground">
-                    Sizes ({matrixSizes.length} selected):
-                  </span>
-                  <div className="flex flex-wrap items-center gap-1">
-                    {SIZE_PRESETS.map((preset) => {
-                      const active = preset.sizes.every((s) => matrixSizes.includes(s));
-                      return (
-                        <button
-                          key={preset.label}
-                          type="button"
-                          onClick={() => {
-                            if (active) {
+                  {/* Sizes */}
+                  <div className="space-y-1.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-xs font-semibold text-muted-foreground">
+                        Sizes ({matrixSizes.length}):
+                      </span>
+                      <div className="flex flex-wrap items-center gap-1">
+                        {SIZE_PRESETS.map((preset) => {
+                          const active = preset.sizes.every((s) => matrixSizes.includes(s));
+                          return (
+                            <button
+                              key={preset.label}
+                              type="button"
+                              onClick={() => {
+                                if (active) {
+                                  setMatrixSizes((prev) =>
+                                    prev.filter((s) => !preset.sizes.includes(s)),
+                                  );
+                                } else {
+                                  setMatrixSizes((prev) =>
+                                    Array.from(new Set([...prev, ...preset.sizes])),
+                                  );
+                                }
+                              }}
+                              className={`rounded-md px-2 py-0.5 text-[10px] font-bold transition cursor-pointer ${
+                                active
+                                  ? "bg-primary text-primary-foreground"
+                                  : "bg-card border border-border text-muted-foreground hover:text-foreground"
+                              }`}
+                            >
+                              {preset.label}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {["XS", "S", "M", "L", "XL", "XXL", "Free Size", "Unstitched"].map((sz) => {
+                        const selected = matrixSizes.includes(sz);
+                        return (
+                          <button
+                            key={sz}
+                            type="button"
+                            onClick={() =>
                               setMatrixSizes((prev) =>
-                                prev.filter((s) => !preset.sizes.includes(s)),
-                              );
-                            } else {
-                              setMatrixSizes((prev) =>
-                                Array.from(new Set([...prev, ...preset.sizes])),
-                              );
+                                selected ? prev.filter((s) => s !== sz) : [...prev, sz],
+                              )
                             }
-                          }}
-                          className={`rounded-md px-2 py-0.5 text-[11px] font-bold transition cursor-pointer ${
-                            active
-                              ? "bg-primary text-primary-foreground"
-                              : "bg-muted text-muted-foreground hover:text-foreground"
-                          }`}
-                        >
-                          {preset.label}
-                        </button>
-                      );
-                    })}
-                    {matrixSizes.length > 0 && (
-                      <button
-                        type="button"
-                        onClick={() => setMatrixSizes([])}
-                        className="rounded-md px-2 py-0.5 text-[11px] font-bold text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 cursor-pointer"
-                      >
-                        Clear
-                      </button>
-                    )}
-                  </div>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-1.5">
-                  {["XS", "S", "M", "L", "XL", "XXL", "Free Size", "Unstitched"].map((sz) => {
-                    const selected = matrixSizes.includes(sz);
-                    return (
-                      <button
-                        key={sz}
-                        type="button"
-                        onClick={() =>
-                          setMatrixSizes((prev) =>
-                            selected ? prev.filter((s) => s !== sz) : [...prev, sz],
-                          )
-                        }
-                        className={`rounded-lg border px-2.5 py-1 text-xs font-semibold transition cursor-pointer ${
-                          selected
-                            ? "border-primary bg-primary text-primary-foreground"
-                            : "border-border bg-card text-muted-foreground hover:text-foreground"
-                        }`}
-                      >
-                        {sz}
-                      </button>
-                    );
-                  })}
-                  <div className="flex items-center gap-1 ml-1">
-                    <input
-                      type="text"
-                      value={customSizeInput}
-                      onChange={(e) => setCustomSizeInput(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter") {
-                          e.preventDefault();
-                          const clean = customSizeInput.trim();
-                          if (clean && !matrixSizes.includes(clean)) {
-                            setMatrixSizes((prev) => [...prev, clean]);
+                            className={`rounded-lg border px-2 py-0.5 text-[11px] font-semibold transition cursor-pointer ${
+                              selected
+                                ? "border-primary bg-primary text-primary-foreground"
+                                : "border-border bg-card text-muted-foreground hover:text-foreground"
+                            }`}
+                          >
+                            {sz}
+                          </button>
+                        );
+                      })}
+                      <input
+                        type="text"
+                        value={customSizeInput}
+                        onChange={(e) => setCustomSizeInput(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") {
+                            e.preventDefault();
+                            const clean = customSizeInput.trim();
+                            if (clean && !matrixSizes.includes(clean)) {
+                              setMatrixSizes((prev) => [...prev, clean]);
+                            }
+                            setCustomSizeInput("");
                           }
-                          setCustomSizeInput("");
-                        }
-                      }}
-                      placeholder="Custom size"
-                      className="w-24 rounded-lg border border-border bg-background px-2 py-1 text-xs text-foreground outline-none focus:border-primary"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const clean = customSizeInput.trim();
-                        if (clean && !matrixSizes.includes(clean)) {
-                          setMatrixSizes((prev) => [...prev, clean]);
-                        }
-                        setCustomSizeInput("");
-                      }}
-                      className="rounded-lg border border-border bg-muted px-2 py-1 text-xs font-bold cursor-pointer"
-                    >
-                      +
-                    </button>
+                        }}
+                        placeholder="Custom size"
+                        className="w-20 rounded-lg border border-border bg-card px-2 py-0.5 text-[11px] text-foreground outline-none focus:border-primary"
+                      />
+                    </div>
                   </div>
                 </div>
-              </div>
-            </div>
 
-            {/* Variant Rows */}
-            {draft.variants.length > 0 && (
-              <div className="space-y-2 max-h-72 overflow-y-auto admin-scrollbar pr-1">
-                {draft.variants.map((v, idx) => (
-                  <div
-                    key={v.id || idx}
-                    className="grid grid-cols-2 sm:grid-cols-12 gap-2 items-center rounded-xl border border-border bg-card p-2.5"
-                  >
-                    <input
-                      value={v.color}
-                      onChange={(e) => {
-                        const val = e.target.value;
-                        setDraft((prev) => ({
-                          ...prev,
-                          variants: prev.variants.map((item, i) =>
-                            i === idx
-                              ? { ...item, color: val, colorHex: guessColorHex(val) }
-                              : item,
-                          ),
-                        }));
-                      }}
-                      placeholder="Color"
-                      aria-label="Variant color"
-                      className="sm:col-span-2 rounded-lg border border-border bg-background px-2 py-1.5 text-xs font-semibold text-foreground outline-none focus:border-primary"
-                    />
-                    <input
-                      value={v.size}
-                      onChange={(e) => {
-                        const val = e.target.value;
-                        setDraft((prev) => ({
-                          ...prev,
-                          variants: prev.variants.map((item, i) =>
-                            i === idx ? { ...item, size: val } : item,
-                          ),
-                        }));
-                      }}
-                      placeholder="Size"
-                      aria-label="Variant size"
-                      className="sm:col-span-2 rounded-lg border border-border bg-background px-2 py-1.5 text-xs font-semibold text-foreground outline-none focus:border-primary"
-                    />
-                    <input
-                      value={v.sku}
-                      onChange={(e) => {
-                        const val = e.target.value.toUpperCase();
-                        setDraft((prev) => ({
-                          ...prev,
-                          variants: prev.variants.map((item, i) =>
-                            i === idx ? { ...item, sku: val } : item,
-                          ),
-                        }));
-                      }}
-                      placeholder="Variant SKU"
-                      aria-label="Variant SKU"
-                      className="sm:col-span-3 rounded-lg border border-border bg-background px-2 py-1.5 text-xs font-mono text-foreground outline-none focus:border-primary"
-                    />
-                    <input
-                      value={v.barcode}
-                      onChange={(e) => {
-                        const val = e.target.value;
-                        setDraft((prev) => ({
-                          ...prev,
-                          variants: prev.variants.map((item, i) =>
-                            i === idx ? { ...item, barcode: val } : item,
-                          ),
-                        }));
-                      }}
-                      placeholder="Barcode"
-                      aria-label="Variant barcode"
-                      className="sm:col-span-2 rounded-lg border border-border bg-background px-2 py-1.5 text-xs font-mono text-foreground outline-none focus:border-primary"
-                    />
-                    <input
-                      type="number"
-                      min={0}
-                      value={v.stock}
-                      onChange={(e) => {
-                        const val = Math.max(0, Math.floor(Number(e.target.value) || 0));
-                        setDraft((prev) => ({
-                          ...prev,
-                          variants: prev.variants.map((item, i) =>
-                            i === idx ? { ...item, stock: val } : item,
-                          ),
-                        }));
-                      }}
-                      aria-label="Variant stock"
-                      className="sm:col-span-1 rounded-lg border border-border bg-background px-2 py-1.5 text-xs font-bold text-center text-foreground outline-none focus:border-primary tabular-nums"
-                    />
-                    <input
-                      type="number"
-                      min={0}
-                      value={v.priceOverride ?? ""}
-                      onChange={(e) => {
-                        const val = e.target.value ? Number(e.target.value) : undefined;
-                        setDraft((prev) => ({
-                          ...prev,
-                          variants: prev.variants.map((item, i) =>
-                            i === idx ? { ...item, priceOverride: val } : item,
-                          ),
-                        }));
-                      }}
-                      placeholder="₹ Price"
-                      aria-label="Variant price override"
-                      className="sm:col-span-1 rounded-lg border border-border bg-background px-2 py-1.5 text-xs text-foreground outline-none focus:border-primary tabular-nums"
-                    />
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setDraft((prev) => ({
-                          ...prev,
-                          variants: prev.variants.filter((_, i) => i !== idx),
-                        }))
-                      }
-                      aria-label="Delete variant row"
-                      className="sm:col-span-1 flex items-center justify-center rounded-lg border border-rose-500/30 bg-rose-500/12 p-1.5 text-rose-700 hover:bg-rose-500/20 dark:text-rose-300 cursor-pointer transition"
-                    >
-                      <Trash2 className="size-3.5" />
-                    </button>
+                {draft.variants.length > 0 && (
+                  <div className="space-y-1.5 max-h-60 overflow-y-auto admin-scrollbar pr-1">
+                    {draft.variants.map((v, idx) => (
+                      <div
+                        key={v.id || idx}
+                        className="grid grid-cols-2 sm:grid-cols-12 gap-1.5 items-center rounded-xl border border-border bg-[var(--surface-subtle)] p-2"
+                      >
+                        <input
+                          value={v.color}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setDraft((prev) => ({
+                              ...prev,
+                              variants: prev.variants.map((item, i) =>
+                                i === idx
+                                  ? { ...item, color: val, colorHex: guessColorHex(val) }
+                                  : item,
+                              ),
+                            }));
+                          }}
+                          placeholder="Color"
+                          aria-label="Variant color"
+                          className="sm:col-span-2 rounded-lg border border-border bg-card px-2 py-1 text-xs font-semibold text-foreground outline-none focus:border-primary"
+                        />
+                        <input
+                          value={v.size}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setDraft((prev) => ({
+                              ...prev,
+                              variants: prev.variants.map((item, i) =>
+                                i === idx ? { ...item, size: val } : item,
+                              ),
+                            }));
+                          }}
+                          placeholder="Size"
+                          aria-label="Variant size"
+                          className="sm:col-span-2 rounded-lg border border-border bg-card px-2 py-1 text-xs font-semibold text-foreground outline-none focus:border-primary"
+                        />
+                        <input
+                          value={v.sku}
+                          onChange={(e) => {
+                            const val = e.target.value.toUpperCase();
+                            setDraft((prev) => ({
+                              ...prev,
+                              variants: prev.variants.map((item, i) =>
+                                i === idx ? { ...item, sku: val } : item,
+                              ),
+                            }));
+                          }}
+                          placeholder="Variant SKU"
+                          aria-label="Variant SKU"
+                          className="sm:col-span-3 rounded-lg border border-border bg-card px-2 py-1 text-xs font-mono text-foreground outline-none focus:border-primary"
+                        />
+                        <input
+                          value={v.barcode}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setDraft((prev) => ({
+                              ...prev,
+                              variants: prev.variants.map((item, i) =>
+                                i === idx ? { ...item, barcode: val } : item,
+                              ),
+                            }));
+                          }}
+                          placeholder="Barcode"
+                          aria-label="Variant barcode"
+                          className="sm:col-span-2 rounded-lg border border-border bg-card px-2 py-1 text-xs font-mono text-foreground outline-none focus:border-primary"
+                        />
+                        <input
+                          type="number"
+                          min={0}
+                          value={v.stock}
+                          onChange={(e) => {
+                            const val = Math.max(0, Math.floor(Number(e.target.value) || 0));
+                            setDraft((prev) => ({
+                              ...prev,
+                              variants: prev.variants.map((item, i) =>
+                                i === idx ? { ...item, stock: val } : item,
+                              ),
+                            }));
+                          }}
+                          aria-label="Variant stock"
+                          className="sm:col-span-1 rounded-lg border border-border bg-card px-1.5 py-1 text-xs font-bold text-center text-foreground outline-none focus:border-primary tabular-nums"
+                        />
+                        <input
+                          type="number"
+                          min={0}
+                          value={v.priceOverride ?? ""}
+                          onChange={(e) => {
+                            const val = e.target.value ? Number(e.target.value) : undefined;
+                            setDraft((prev) => ({
+                              ...prev,
+                              variants: prev.variants.map((item, i) =>
+                                i === idx ? { ...item, priceOverride: val } : item,
+                              ),
+                            }));
+                          }}
+                          placeholder="₹"
+                          aria-label="Variant price override"
+                          className="sm:col-span-1 rounded-lg border border-border bg-card px-1.5 py-1 text-xs text-foreground outline-none focus:border-primary tabular-nums"
+                        />
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setDraft((prev) => ({
+                              ...prev,
+                              variants: prev.variants.filter((_, i) => i !== idx),
+                            }))
+                          }
+                          aria-label="Delete variant row"
+                          className="sm:col-span-1 flex items-center justify-center rounded-lg border border-rose-500/30 bg-rose-500/12 p-1 text-rose-700 hover:bg-rose-500/20 dark:text-rose-300 cursor-pointer transition"
+                        >
+                          <Trash2 className="size-3.5" />
+                        </button>
+                      </div>
+                    ))}
                   </div>
-                ))}
+                )}
               </div>
             )}
           </div>
 
-          {/* 7. Description & Highlights */}
-          <div className="grid gap-4 sm:grid-cols-2">
-            <label className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
-              Description
-              <textarea
-                rows={4}
-                className={inputCls}
-                value={draft.description}
-                onChange={(e) => setField("description", e.target.value)}
-                placeholder="Fabric craft, zari details, blouse piece, care notes…"
-              />
-            </label>
-            <label className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
-              Key Highlights (1 per line)
-              <textarea
-                rows={4}
-                className={inputCls}
-                value={draft.highlightsText}
-                onChange={(e) => setField("highlightsText", e.target.value)}
-                placeholder={"Pure Chanderi Silk-Cotton\nHand-Embroidered Yoke\nScalloped Organza Dupatta"}
-              />
-            </label>
-          </div>
-
-          {/* 8. Visibility, Featured & Homepage Sections */}
-          {draft.salesChannel !== "OFFLINE_ONLY" && (
-            <div className="space-y-3">
-              <div className="grid gap-3 sm:grid-cols-2">
-                <button
-                  type="button"
-                  onClick={() => setField("isFeatured", !draft.isFeatured)}
-                  className={`flex items-center justify-between rounded-2xl border p-3.5 text-left transition cursor-pointer ${
-                    draft.isFeatured
-                      ? "border-amber-500/50 bg-amber-500/10"
-                      : "border-border bg-card hover:bg-[var(--surface-hover)]"
-                  }`}
-                >
-                  <div>
-                    <p className="text-xs font-bold text-foreground">Featured Product</p>
-                    <p className="text-[11px] text-muted-foreground">
-                      Highlight in curated boutique picks
-                    </p>
-                  </div>
-                  <span
-                    className={`flex size-5 items-center justify-center rounded-md border ${
-                      draft.isFeatured
-                        ? "border-amber-500 bg-amber-500 text-white"
-                        : "border-border bg-background"
-                    }`}
-                  >
-                    {draft.isFeatured && <Check className="size-3.5" />}
-                  </span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setField("isActive", !draft.isActive)}
-                  className={`flex items-center justify-between rounded-2xl border p-3.5 text-left transition cursor-pointer ${
-                    draft.isActive
-                      ? "border-emerald-500/50 bg-emerald-500/10"
-                      : "border-border bg-card hover:bg-[var(--surface-hover)]"
-                  }`}
-                >
-                  <div>
-                    <p className="text-xs font-bold text-foreground">Active in Catalog &amp; POS</p>
-                    <p className="text-[11px] text-muted-foreground">
-                      {draft.isActive ? "Available for POS billing" : "Archived / Hidden"}
-                    </p>
-                  </div>
-                  <span
-                    className={`flex size-5 items-center justify-center rounded-md border ${
-                      draft.isActive
-                        ? "border-emerald-600 bg-emerald-600 text-white"
-                        : "border-border bg-background"
-                    }`}
-                  >
-                    {draft.isActive && <Check className="size-3.5" />}
-                  </span>
-                </button>
-              </div>
-
-              {/* Homepage Sections Multi-select */}
-              <div className="rounded-2xl border border-border bg-card p-4">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <Store className="size-4 text-primary" />
-                    <div>
-                      <p className="text-xs font-bold text-foreground">
-                        Homepage Sections ({draft.sectionIds.length} selected)
-                      </p>
-                      <p className="text-[11px] text-muted-foreground">
-                        Assign this product to themed storefront sections
-                      </p>
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setSectionsExpanded((prev) => !prev)}
-                    className="inline-flex items-center gap-1 rounded-xl border border-border bg-muted/40 px-3 py-1.5 text-xs font-bold text-foreground hover:bg-muted transition cursor-pointer"
-                  >
-                    <span>{sectionsExpanded ? "Hide Sections" : "Select Sections"}</span>
-                    {sectionsExpanded ? (
-                      <ChevronUp className="size-3.5" />
-                    ) : (
-                      <ChevronDown className="size-3.5" />
-                    )}
-                  </button>
-                </div>
-
-                {sectionsExpanded && (
-                  <div className="mt-3 pt-3 border-t border-border space-y-2.5">
-                    <div className="relative">
-                      <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 size-3.5 text-muted-foreground" />
-                      <input
-                        type="text"
-                        value={sectionSearch}
-                        onChange={(e) => setSectionSearch(e.target.value)}
-                        placeholder="Search homepage sections…"
-                        className="w-full rounded-xl border border-border bg-background pl-8 pr-3 py-1.5 text-xs text-foreground outline-none focus:border-primary"
-                      />
-                    </div>
-                    <div className="grid sm:grid-cols-2 gap-2 max-h-48 overflow-y-auto">
-                      {filteredSections.map((sec) => {
-                        const checked = draft.sectionIds.includes(sec.id);
-                        return (
-                          <button
-                            key={sec.id}
-                            type="button"
-                            onClick={() =>
-                              setField(
-                                "sectionIds",
-                                checked
-                                  ? draft.sectionIds.filter((id) => id !== sec.id)
-                                  : [...draft.sectionIds, sec.id],
-                              )
-                            }
-                            className={`flex items-center justify-between gap-2 rounded-xl border p-2.5 text-left transition cursor-pointer ${
-                              checked
-                                ? "border-primary bg-primary/10"
-                                : "border-border bg-background hover:bg-muted/40"
-                            }`}
-                          >
-                            <div className="min-w-0">
-                              <p className="text-xs font-bold text-foreground truncate">
-                                {sec.title}
-                              </p>
-                              <p className="text-[10px] text-muted-foreground truncate">
-                                {sec.subtitle}
-                              </p>
-                            </div>
-                            <span
-                              className={`flex size-4 shrink-0 items-center justify-center rounded border ${
-                                checked
-                                  ? "border-primary bg-primary text-primary-foreground"
-                                  : "border-border"
-                              }`}
-                            >
-                              {checked && <Check className="size-3" />}
-                            </span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                )}
-              </div>
-            </div>
-          )}
-
-          {/* 9. Collapsible SEO Slug, LowStockAt & Related Products */}
+          {/* Collapsed Secondary / Online-Era Fields */}
           <div className="rounded-2xl border border-border bg-[var(--surface-subtle)] overflow-hidden">
             <button
               type="button"
-              onClick={() => setShowAdvanced((prev) => !prev)}
-              className="flex w-full items-center justify-between px-4 py-3 text-left text-xs font-bold text-foreground hover:bg-[var(--surface-hover)] transition cursor-pointer"
+              onClick={toggleMoreDetails}
+              className="flex w-full items-center justify-between px-4 py-2.5 text-left text-xs font-bold text-foreground hover:bg-[var(--surface-hover)] transition cursor-pointer"
             >
               <span className="flex items-center gap-2">
                 <Settings2 className="size-4 text-primary" />
-                Advanced SEO Slug, Low-Stock Alert &amp; Related Products
+                More Details (Optional)
               </span>
-              {showAdvanced ? (
+              {showMoreDetails ? (
                 <ChevronUp className="size-4 text-muted-foreground" />
               ) : (
                 <ChevronDown className="size-4 text-muted-foreground" />
               )}
             </button>
 
-            {showAdvanced && (
+            {showMoreDetails && (
               <div className="border-t border-border bg-card p-4 space-y-4">
-                <div className="grid gap-4 sm:grid-cols-2">
+                <div className="grid gap-3.5 sm:grid-cols-3">
                   <label className="text-xs font-bold text-muted-foreground">
-                    SEO URL Slug
+                    Brand / Label
                     <input
-                      className={`${inputCls} font-mono`}
-                      value={draft.slug}
-                      onChange={(e) => setField("slug", slugify(e.target.value))}
-                      placeholder="pastel-rose-chanderi-suit-set"
+                      className={inputCls}
+                      value={draft.brand}
+                      onChange={(e) => setField("brand", e.target.value)}
+                      placeholder="Teena Collection"
                     />
                   </label>
+
+                  <label className="text-xs font-bold text-muted-foreground">
+                    Collection Tag
+                    <input
+                      className={inputCls}
+                      value={draft.collectionTag}
+                      onChange={(e) => setField("collectionTag", e.target.value)}
+                      placeholder="e.g. Festive '26"
+                    />
+                  </label>
+
                   <label className="text-xs font-bold text-muted-foreground">
                     Low Stock Alert Threshold
                     <input
@@ -1947,6 +1602,165 @@ function ProductFormInner({
                   </label>
                 </div>
 
+                <div className="grid gap-3.5 sm:grid-cols-2">
+                  <label className="text-xs font-bold text-muted-foreground">
+                    SEO URL Slug
+                    <input
+                      className={`${inputCls} font-mono`}
+                      value={draft.slug}
+                      onChange={(e) => setField("slug", slugify(e.target.value))}
+                      placeholder="pastel-rose-chanderi-suit-set"
+                    />
+                  </label>
+
+                  <label className="text-xs font-bold text-muted-foreground">
+                    Delivery Fee (₹)
+                    <input
+                      type="number"
+                      min={0}
+                      className={inputCls}
+                      value={draft.deliveryFee}
+                      onChange={(e) =>
+                        setField("deliveryFee", Math.max(0, Number(e.target.value) || 0))
+                      }
+                    />
+                  </label>
+                </div>
+
+                <div className="grid gap-3.5 sm:grid-cols-2">
+                  <label className="text-xs font-bold text-muted-foreground">
+                    Description
+                    <textarea
+                      rows={3}
+                      className={inputCls}
+                      value={draft.description}
+                      onChange={(e) => setField("description", e.target.value)}
+                      placeholder="Fabric craft, zari details, blouse piece, care notes…"
+                    />
+                  </label>
+                  <label className="text-xs font-bold text-muted-foreground">
+                    Key Highlights (1 per line)
+                    <textarea
+                      rows={3}
+                      className={inputCls}
+                      value={draft.highlightsText}
+                      onChange={(e) => setField("highlightsText", e.target.value)}
+                      placeholder={"Pure Chanderi Silk-Cotton\nHand-Embroidered Yoke"}
+                    />
+                  </label>
+                </div>
+
+                {draft.salesChannel !== "OFFLINE_ONLY" && (
+                  <div className="space-y-3">
+                    <button
+                      type="button"
+                      onClick={() => setField("isFeatured", !draft.isFeatured)}
+                      className={`flex w-full items-center justify-between rounded-xl border p-3 text-left transition cursor-pointer ${
+                        draft.isFeatured
+                          ? "border-amber-500/50 bg-amber-500/10"
+                          : "border-border bg-[var(--surface-subtle)] hover:bg-[var(--surface-hover)]"
+                      }`}
+                    >
+                      <div>
+                        <p className="text-xs font-bold text-foreground">Featured Product</p>
+                        <p className="text-[11px] text-muted-foreground">
+                          Highlight in curated boutique picks
+                        </p>
+                      </div>
+                      <span
+                        className={`flex size-5 items-center justify-center rounded-md border ${
+                          draft.isFeatured
+                            ? "border-amber-500 bg-amber-500 text-white"
+                            : "border-border bg-background"
+                        }`}
+                      >
+                        {draft.isFeatured && <Check className="size-3.5" />}
+                      </span>
+                    </button>
+
+                    <div className="rounded-xl border border-border bg-[var(--surface-subtle)] p-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <Store className="size-4 text-primary" />
+                          <span className="text-xs font-bold text-foreground">
+                            Homepage Sections ({draft.sectionIds.length} selected)
+                          </span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setSectionsExpanded((prev) => !prev)}
+                          className="inline-flex items-center gap-1 rounded-lg border border-border bg-card px-2.5 py-1 text-xs font-bold text-foreground hover:bg-muted transition cursor-pointer"
+                        >
+                          <span>{sectionsExpanded ? "Hide" : "Select"}</span>
+                          {sectionsExpanded ? (
+                            <ChevronUp className="size-3.5" />
+                          ) : (
+                            <ChevronDown className="size-3.5" />
+                          )}
+                        </button>
+                      </div>
+
+                      {sectionsExpanded && (
+                        <div className="mt-3 pt-3 border-t border-border space-y-2">
+                          <div className="relative">
+                            <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 size-3.5 text-muted-foreground" />
+                            <input
+                              type="text"
+                              value={sectionSearch}
+                              onChange={(e) => setSectionSearch(e.target.value)}
+                              placeholder="Search homepage sections…"
+                              className="w-full rounded-xl border border-border bg-card pl-8 pr-3 py-1.5 text-xs text-foreground outline-none focus:border-primary"
+                            />
+                          </div>
+                          <div className="grid sm:grid-cols-2 gap-2 max-h-40 overflow-y-auto">
+                            {filteredSections.map((sec) => {
+                              const checked = draft.sectionIds.includes(sec.id);
+                              return (
+                                <button
+                                  key={sec.id}
+                                  type="button"
+                                  onClick={() => {
+                                    touchedAdvancedRelationsRef.current = true;
+                                    setField(
+                                      "sectionIds",
+                                      checked
+                                        ? draft.sectionIds.filter((id) => id !== sec.id)
+                                        : [...draft.sectionIds, sec.id],
+                                    );
+                                  }}
+                                  className={`flex items-center justify-between gap-2 rounded-xl border p-2 text-left transition cursor-pointer ${
+                                    checked
+                                      ? "border-primary bg-primary/10"
+                                      : "border-border bg-card hover:bg-muted/40"
+                                  }`}
+                                >
+                                  <div className="min-w-0">
+                                    <p className="text-xs font-bold text-foreground truncate">
+                                      {sec.title}
+                                    </p>
+                                    <p className="text-[10px] text-muted-foreground truncate">
+                                      {sec.subtitle}
+                                    </p>
+                                  </div>
+                                  <span
+                                    className={`flex size-4 shrink-0 items-center justify-center rounded border ${
+                                      checked
+                                        ? "border-primary bg-primary text-primary-foreground"
+                                        : "border-border"
+                                    }`}
+                                  >
+                                    {checked && <Check className="size-3" />}
+                                  </span>
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                )}
+
                 <div>
                   <div className="flex items-center justify-between mb-2">
                     <span className="text-xs font-bold text-muted-foreground">
@@ -1960,7 +1774,7 @@ function ProductFormInner({
                       className="w-44 rounded-lg border border-border bg-background px-2.5 py-1 text-xs text-foreground outline-none focus:border-primary"
                     />
                   </div>
-                  <div className="max-h-44 overflow-y-auto rounded-xl border border-border bg-background divide-y divide-border">
+                  <div className="max-h-40 overflow-y-auto rounded-xl border border-border bg-background divide-y divide-border">
                     {filteredRelatedProducts.map((p) => {
                       const checked = draft.relatedProductIds.includes(p.id);
                       return (
@@ -1971,25 +1785,20 @@ function ProductFormInner({
                           <input
                             type="checkbox"
                             checked={checked}
-                            onChange={(e) =>
+                            onChange={(e) => {
+                              touchedAdvancedRelationsRef.current = true;
                               setField(
                                 "relatedProductIds",
                                 e.target.checked
                                   ? [...draft.relatedProductIds, p.id]
                                   : draft.relatedProductIds.filter((id) => id !== p.id),
-                              )
-                            }
+                              );
+                            }}
                             className="accent-primary cursor-pointer"
                           />
-                          {p.image ? (
-                            <img
-                              src={p.image}
-                              alt={p.name}
-                              className="size-8 rounded-lg object-cover border border-border shrink-0"
-                            />
-                          ) : (
-                            <div className="size-8 rounded-lg bg-muted shrink-0" />
-                          )}
+                          <div className="size-7 rounded-lg bg-primary/10 text-primary border border-primary/20 flex items-center justify-center shrink-0 text-[10px] font-bold">
+                            <Package className="size-3.5" />
+                          </div>
                           <div className="min-w-0 flex-1">
                             <p className="text-xs font-semibold text-foreground truncate">
                               {p.name}
@@ -2008,26 +1817,6 @@ function ProductFormInner({
           </div>
         </div>
       </Modal>
-
-      <MediaLibraryPicker
-        open={mediaPickerOpen}
-        onClose={() => setMediaPickerOpen(false)}
-        onSelect={(asset) => {
-          setMediaPickerOpen(false);
-          if (draft.gallery.some((g) => g.url === asset.url)) {
-            toast.info("Already added to gallery.");
-            return;
-          }
-          setField("gallery", [
-            ...draft.gallery,
-            {
-              url: asset.url,
-              alt: asset.name || draft.name || "Product image",
-              isVideo: asset.type === "video",
-            },
-          ]);
-        }}
-      />
 
       {/* Post-save Print Labels Prompt */}
       <Modal

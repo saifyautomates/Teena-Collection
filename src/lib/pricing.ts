@@ -69,6 +69,14 @@ export function resolveGstRateForHsn(hsnCode: string, unitPrice = 0): number {
   return preset.defaultGstRate;
 }
 
+export function normalizeGstRate(gstRate: unknown, fallback = 5): number {
+  if (gstRate === null || gstRate === undefined || gstRate === "") {
+    return fallback;
+  }
+  const num = Number(gstRate);
+  return Number.isFinite(num) && num >= 0 ? num : fallback;
+}
+
 export function round2(amount: number): number {
   if (!Number.isFinite(amount)) return 0;
   return Math.round((amount + Number.EPSILON) * 100) / 100;
@@ -187,6 +195,98 @@ export interface PricingLineInput {
   gstRate?: number;
 }
 
+export interface ProRataLineBreakdown {
+  index: number;
+  grossLineTotal: number;
+  netLineTotal: number;
+  gstRate: number;
+  taxableAmount: number;
+  gstAmount: number;
+  cgst: number;
+  sgst: number;
+}
+
+/**
+ * Distributes a net goods total pro-rata across line items with penny-remainder
+ * reconciliation on the largest line so sum(netLineTotal) === netGoodsTotal
+ * and taxableSubtotal + gstTotal === netGoodsTotal.
+ */
+export function calculateProRataLineBreakdowns(
+  items: PricingLineInput[],
+  netGoodsTotal?: number,
+): {
+  lines: ProRataLineBreakdown[];
+  subtotal: number;
+  netGoodsTotal: number;
+  taxableSubtotal: number;
+  gstTotal: number;
+} {
+  let subtotal = 0;
+  const rawLines = items.map((item, index) => {
+    const qty = Math.max(0, Math.floor(item.quantity || 0));
+    const price = Math.max(0, Number(item.unitPrice || 0));
+    const grossLineTotal = round2(price * qty);
+    const gstRate = normalizeGstRate(item.gstRate, 5);
+    subtotal = round2(subtotal + grossLineTotal);
+    return { index, grossLineTotal, gstRate };
+  });
+
+  const targetNet =
+    netGoodsTotal !== undefined
+      ? Math.max(0, round2(Number.isFinite(netGoodsTotal) ? netGoodsTotal : 0))
+      : subtotal;
+  const scale = subtotal > 0 ? targetNet / subtotal : 0;
+
+  const netTotals = rawLines.map((l) => round2(l.grossLineTotal * scale));
+  let largestIdx = -1;
+  let largestGross = -1;
+  for (let i = 0; i < rawLines.length; i++) {
+    if (rawLines[i].grossLineTotal > largestGross && rawLines[i].grossLineTotal > 0) {
+      largestGross = rawLines[i].grossLineTotal;
+      largestIdx = i;
+    }
+  }
+
+  const netSum = netTotals.reduce((s, v) => round2(s + v), 0);
+  const diff = round2(targetNet - netSum);
+  if (diff !== 0 && largestIdx !== -1) {
+    netTotals[largestIdx] = Math.max(0, round2(netTotals[largestIdx] + diff));
+  }
+
+  let gstTotal = 0;
+  const lines: ProRataLineBreakdown[] = rawLines.map((l, i) => {
+    const netLineTotal = netTotals[i];
+    const gstAmount =
+      l.gstRate === 0 || netLineTotal === 0
+        ? 0
+        : round2(netLineTotal - netLineTotal / (1 + l.gstRate / 100));
+    const taxableAmount = round2(netLineTotal - gstAmount);
+    const cgst = round2(gstAmount / 2);
+    const sgst = round2(gstAmount - cgst);
+    gstTotal = round2(gstTotal + gstAmount);
+    return {
+      index: l.index,
+      grossLineTotal: l.grossLineTotal,
+      netLineTotal,
+      gstRate: l.gstRate,
+      taxableAmount,
+      gstAmount,
+      cgst,
+      sgst,
+    };
+  });
+
+  const taxableSubtotal = round2(targetNet - gstTotal);
+
+  return {
+    lines,
+    subtotal,
+    netGoodsTotal: targetNet,
+    taxableSubtotal,
+    gstTotal,
+  };
+}
+
 export function calculateCartTotals({
   items,
   coupon,
@@ -204,7 +304,6 @@ export function calculateCartTotals({
 }) {
   let subtotal = 0;
   let mrpTotal = 0;
-  let gstTotal = 0;
 
   for (const item of items) {
     const qty = Math.max(0, Math.floor(item.quantity || 0));
@@ -213,13 +312,12 @@ export function calculateCartTotals({
     const lineTotal = round2(price * qty);
     subtotal = round2(subtotal + lineTotal);
     mrpTotal = round2(mrpTotal + round2(mrp * qty));
-    gstTotal = round2(
-      gstTotal + calculateGstBreakdown(lineTotal, item.gstRate ?? 5, true).gstAmount,
-    );
   }
 
   const discountAmount = calculateCouponDiscount(subtotal, coupon);
   const netSubtotal = Math.max(0, round2(subtotal - discountAmount));
+  const proRata = calculateProRataLineBreakdowns(items, netSubtotal);
+  const gstTotal = proRata.gstTotal;
   const isFreeDelivery =
     subtotal > 0 && freeDeliveryEnabled && netSubtotal >= Math.max(0, freeDeliveryThreshold);
   const shippingFee =
@@ -251,16 +349,19 @@ export function calculatePosTotals({
   discountValue = 0,
   coupon = null,
   creditApplied = 0,
+  finalPaidOverride,
+  autoRoundOff = false,
 }: {
   items: PricingLineInput[];
   discountType?: "none" | "percentage" | "fixed";
   discountValue?: number;
   coupon?: Pick<Coupon, "discountType" | "discountValue" | "minimumOrderValue"> | null;
   creditApplied?: number;
+  finalPaidOverride?: number;
+  autoRoundOff?: boolean;
 }) {
   let subtotal = 0;
   let mrpTotal = 0;
-  let gstTotal = 0;
 
   for (const item of items) {
     const qty = Math.max(0, Math.floor(item.quantity || 0));
@@ -269,9 +370,6 @@ export function calculatePosTotals({
     const lineTotal = round2(price * qty);
     subtotal = round2(subtotal + lineTotal);
     mrpTotal = round2(mrpTotal + round2(mrp * qty));
-    gstTotal = round2(
-      gstTotal + calculateGstBreakdown(lineTotal, item.gstRate ?? 5, true).gstAmount,
-    );
   }
 
   const couponDiscount = calculateCouponDiscount(subtotal, coupon);
@@ -285,8 +383,32 @@ export function calculatePosTotals({
     manualDiscount = round2(Math.min(afterCoupon, safeVal));
   }
 
-  const discountAmount = round2(couponDiscount + manualDiscount);
-  const total = Math.max(0, round2(subtotal - discountAmount));
+  const hasOverride =
+    finalPaidOverride !== undefined &&
+    finalPaidOverride !== null &&
+    Number.isFinite(finalPaidOverride) &&
+    finalPaidOverride >= 0;
+
+  const netGoodsTotal = Math.max(
+    0,
+    hasOverride
+      ? round2(finalPaidOverride!)
+      : round2(subtotal - couponDiscount - manualDiscount),
+  );
+
+  const discountAmount = hasOverride
+    ? Math.max(0, round2(subtotal - netGoodsTotal))
+    : round2(couponDiscount + manualDiscount);
+
+  const proRata = calculateProRataLineBreakdowns(items, netGoodsTotal);
+  const gstTotal = proRata.gstTotal;
+  const taxableSubtotal = proRata.taxableSubtotal;
+
+  const roundOff =
+    autoRoundOff && !hasOverride
+      ? round2(Math.round(netGoodsTotal) - netGoodsTotal)
+      : 0;
+  const total = Math.max(0, round2(netGoodsTotal + roundOff));
   const safeCredit = Math.min(total, Math.max(0, round2(creditApplied)));
   const moneyCollected = Math.max(0, round2(total - safeCredit));
 
@@ -297,7 +419,9 @@ export function calculatePosTotals({
     couponDiscount,
     manualDiscount,
     discountAmount,
+    taxableSubtotal,
     gstTotal,
+    roundOff,
     total,
     creditApplied: safeCredit,
     moneyCollected,

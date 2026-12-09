@@ -1,9 +1,9 @@
 "use client";
 
-import React, { createContext, useCallback, useContext, useMemo, useState } from "react";
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
-import { useRouter, useSearchParams } from "next/navigation";
-import { AdminDataProvider } from "@/lib/admin-store";
+import { useSearchParams } from "next/navigation";
+import { AdminDataProvider, useAdminStore } from "@/lib/admin-store";
 import { ToastProvider } from "@/components/admin/ui/Toast";
 import { ChunkErrorBoundary } from "@/components/admin/ui/ChunkErrorBoundary";
 import {
@@ -21,6 +21,44 @@ const TabLoader = () => (
   </div>
 );
 
+const loadBillingCenterTab = () =>
+  import("@/components/admin/BillingCenterTab").then((m) => m.BillingCenterTab);
+const loadProductsTab = () =>
+  import("@/components/admin/ProductsTab").then((m) => m.ProductsTab);
+const loadCategoriesManager = () =>
+  import("@/components/admin/CategoriesManager").then((m) => m.CategoriesManager);
+const loadCustomersTab = () =>
+  import("@/components/admin/CustomersTab").then((m) => m.CustomersTab);
+const loadSettingsTab = () =>
+  import("@/components/admin/SettingsTab").then((m) => m.SettingsTab);
+const loadAdminsTab = () =>
+  import("@/components/admin/AdminsTab").then((m) => m.AdminsTab);
+
+export function preloadAdminTab(tabId: string): void {
+  switch (tabId) {
+    case "billing":
+      void loadBillingCenterTab();
+      break;
+    case "products":
+      void loadProductsTab();
+      break;
+    case "categories":
+      void loadCategoriesManager();
+      break;
+    case "customers":
+      void loadCustomersTab();
+      break;
+    case "settings":
+      void loadSettingsTab();
+      break;
+    case "admins":
+      void loadAdminsTab();
+      break;
+    default:
+      break;
+  }
+}
+
 // Lazy-loaded tabs & drilldowns so /admin only compiles & bundles what is active
 const DashboardDrillDown = dynamic(
   () => import("@/components/admin/DashboardDrillDown").then((m) => m.DashboardDrillDown),
@@ -30,30 +68,30 @@ const CustomerCreditsDrillDown = dynamic(
   () => import("@/components/admin/CustomerCreditsDrillDown").then((m) => m.CustomerCreditsDrillDown),
   { ssr: false, loading: TabLoader },
 );
-const BillingCenterTab = dynamic(
-  () => import("@/components/admin/BillingCenterTab").then((m) => m.BillingCenterTab),
-  { ssr: false, loading: TabLoader },
-);
-const ProductsTab = dynamic(
-  () => import("@/components/admin/ProductsTab").then((m) => m.ProductsTab),
-  { ssr: false, loading: TabLoader },
-);
-const CategoriesManager = dynamic(
-  () => import("@/components/admin/CategoriesManager").then((m) => m.CategoriesManager),
-  { ssr: false, loading: TabLoader },
-);
-const CustomersTab = dynamic(
-  () => import("@/components/admin/CustomersTab").then((m) => m.CustomersTab),
-  { ssr: false, loading: TabLoader },
-);
-const SettingsTab = dynamic(
-  () => import("@/components/admin/SettingsTab").then((m) => m.SettingsTab),
-  { ssr: false, loading: TabLoader },
-);
-const AdminsTab = dynamic(
-  () => import("@/components/admin/AdminsTab").then((m) => m.AdminsTab),
-  { ssr: false, loading: TabLoader },
-);
+const BillingCenterTab = dynamic(loadBillingCenterTab, {
+  ssr: false,
+  loading: TabLoader,
+});
+const ProductsTab = dynamic(loadProductsTab, {
+  ssr: false,
+  loading: TabLoader,
+});
+const CategoriesManager = dynamic(loadCategoriesManager, {
+  ssr: false,
+  loading: TabLoader,
+});
+const CustomersTab = dynamic(loadCustomersTab, {
+  ssr: false,
+  loading: TabLoader,
+});
+const SettingsTab = dynamic(loadSettingsTab, {
+  ssr: false,
+  loading: TabLoader,
+});
+const AdminsTab = dynamic(loadAdminsTab, {
+  ssr: false,
+  loading: TabLoader,
+});
 
 export type DrillDownType =
   | "revenue"
@@ -108,6 +146,15 @@ function normalizeTabId(rawTab?: string | null): AdminTabId {
   return "dashboard";
 }
 
+interface NavRouteState {
+  tab: AdminTabId;
+  subtab?: string;
+  filter?: string;
+  entityId?: string;
+  voucherCode?: string;
+  showBulkImport: boolean;
+}
+
 function AdminWorkspaceInner({
   initialTab,
   initialSubtab,
@@ -116,7 +163,6 @@ function AdminWorkspaceInner({
   initialVoucherCode,
   initialShowBulkImport,
 }: AdminWorkspaceProps) {
-  const router = useRouter();
   const searchParams = useSearchParams();
 
   const urlTab = searchParams.get("tab");
@@ -125,32 +171,89 @@ function AdminWorkspaceInner({
   const urlEntityId = searchParams.get("entityId");
   const urlVoucherCode = searchParams.get("voucherCode");
 
-  const activeTab = useMemo<AdminTabId>(() => {
-    if (urlTab) return normalizeTabId(urlTab);
-    if (initialTab) return normalizeTabId(initialTab);
-    return "dashboard";
-  }, [urlTab, initialTab]);
-
-  const activeSubtab = useMemo(() => {
-    if (urlSubtab) return urlSubtab;
-    if (urlTab) {
+  const resolvedFromPropsAndUrl = useMemo<NavRouteState>(() => {
+    const tab = urlTab
+      ? normalizeTabId(urlTab)
+      : initialTab
+        ? normalizeTabId(initialTab)
+        : "dashboard";
+    let subtab = urlSubtab || undefined;
+    if (!subtab && urlTab) {
       const t = urlTab.trim().toLowerCase();
-      if (t === "labels") return "labels";
-      if (t === "analytics") return "sales";
-      if (t === "pos/returns" || t === "pos-returns") return "returns";
+      if (t === "labels") subtab = "labels";
+      else if (t === "analytics") subtab = "sales";
+      else if (t === "pos/returns" || t === "pos-returns") subtab = "returns";
+    } else if (!subtab && !urlTab && initialSubtab) {
+      subtab = initialSubtab;
     }
-    if (!urlTab && initialSubtab) return initialSubtab;
-    return undefined;
-  }, [urlSubtab, urlTab, initialSubtab]);
+    const filter = urlFilter || initialFilter || undefined;
+    const entityId = urlEntityId || initialEntityId || undefined;
+    const voucherCode = urlVoucherCode || initialVoucherCode || undefined;
+    const showBulkImport = Boolean(
+      urlTab?.trim().toLowerCase() === "bulk-import" ||
+        filter === "bulk-import" ||
+        (!urlTab && initialShowBulkImport),
+    );
+    return { tab, subtab, filter, entityId, voucherCode, showBulkImport };
+  }, [
+    urlTab,
+    urlSubtab,
+    urlFilter,
+    urlEntityId,
+    urlVoucherCode,
+    initialTab,
+    initialSubtab,
+    initialFilter,
+    initialEntityId,
+    initialVoucherCode,
+    initialShowBulkImport,
+  ]);
 
-  const activeFilter = urlFilter || initialFilter || undefined;
-  const activeEntityId = urlEntityId || initialEntityId || undefined;
-  const activeVoucherCode = urlVoucherCode || initialVoucherCode || undefined;
-  const activeShowBulkImport = Boolean(
-    urlTab?.trim().toLowerCase() === "bulk-import" ||
-      activeFilter === "bulk-import" ||
-      (!urlTab && initialShowBulkImport),
-  );
+  const { ensureFullBootstrap, hasFullData } = useAdminStore();
+  const [navState, setNavState] = useState<NavRouteState>(resolvedFromPropsAndUrl);
+
+  // Sync if URL searchParams or initial props change externally (e.g. browser back/forward)
+  const searchParamsKey = searchParams.toString();
+  const externalSyncKey = `${searchParamsKey}|${initialTab ?? ""}|${initialSubtab ?? ""}|${initialFilter ?? ""}|${initialEntityId ?? ""}|${initialVoucherCode ?? ""}|${initialShowBulkImport ? "1" : "0"}`;
+  const prevExternalSyncKeyRef = useRef(externalSyncKey);
+  useEffect(() => {
+    if (prevExternalSyncKeyRef.current === externalSyncKey) return;
+    prevExternalSyncKeyRef.current = externalSyncKey;
+    let cancelled = false;
+    queueMicrotask(() => {
+      if (!cancelled) {
+        setNavState(resolvedFromPropsAndUrl);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [externalSyncKey, resolvedFromPropsAndUrl]);
+
+  // Warm-preload primary admin tab chunks during browser idle time for <10ms tab switching
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const timer = window.setTimeout(() => {
+      preloadAdminTab("billing");
+      preloadAdminTab("products");
+      preloadAdminTab("customers");
+    }, 250);
+    return () => window.clearTimeout(timer);
+  }, []);
+
+  const activeTab = navState.tab;
+  const activeSubtab = navState.subtab;
+  const activeFilter = navState.filter;
+  const activeEntityId = navState.entityId;
+  const activeVoucherCode = navState.voucherCode;
+  const activeShowBulkImport = navState.showBulkImport;
+
+  // Lazily load full bootstrap payload only when secondary tabs require it
+  useEffect(() => {
+    if (!hasFullData && (activeTab === "settings" || (activeTab as string) === "queries")) {
+      void ensureFullBootstrap();
+    }
+  }, [activeTab, ensureFullBootstrap, hasFullData]);
 
   const [drillDown, setDrillDown] = useState<string | null>(null);
   const [deepLinkToken, setDeepLinkToken] = useState(0);
@@ -163,7 +266,18 @@ function AdminWorkspaceInner({
       nextFilter?: string,
       nextEntityId?: string,
       nextVoucherCode?: string,
+      nextShowBulkImport = false,
     ) => {
+      setNavState({
+        tab: nextTab,
+        subtab: nextSubtab,
+        filter: nextFilter,
+        entityId: nextEntityId,
+        voucherCode: nextVoucherCode,
+        showBulkImport: nextShowBulkImport,
+      });
+
+      if (typeof window === "undefined") return;
       const params = new URLSearchParams();
       if (nextTab !== "dashboard" || nextSubtab || nextFilter || nextEntityId || nextVoucherCode) {
         params.set("tab", nextTab);
@@ -174,9 +288,10 @@ function AdminWorkspaceInner({
       if (nextVoucherCode) params.set("voucherCode", nextVoucherCode);
 
       const qs = params.toString();
-      router.replace(qs ? `/admin?${qs}` : "/admin", { scroll: false });
+      const targetUrl = qs ? `/admin?${qs}` : "/admin";
+      window.history.replaceState(null, "", targetUrl);
     },
-    [router],
+    [],
   );
 
   const handleNavigate = useCallback(
@@ -201,7 +316,14 @@ function AdminWorkspaceInner({
         filter ?? (rawLower === "bulk-import" ? "bulk-import" : undefined);
       setDrillDown(null);
       setDeepLinkToken((prev) => prev + 1);
-      pushRouteParams(resolvedTab, resolvedSubtab, resolvedFilter, entityId, undefined);
+      pushRouteParams(
+        resolvedTab,
+        resolvedSubtab,
+        resolvedFilter,
+        entityId,
+        undefined,
+        rawLower === "bulk-import" || resolvedFilter === "bulk-import",
+      );
     },
     [pushRouteParams],
   );
@@ -214,6 +336,7 @@ function AdminWorkspaceInner({
         undefined,
         undefined,
         nextSubtab === "pos" ? activeVoucherCode : undefined,
+        false,
       );
     },
     [pushRouteParams, activeVoucherCode],

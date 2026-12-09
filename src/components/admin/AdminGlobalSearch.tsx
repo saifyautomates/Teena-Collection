@@ -134,11 +134,17 @@ function AdminGlobalSearchModal({
   onClose,
   onNavigate,
 }: Omit<AdminGlobalSearchProps, "isOpen">) {
-  const { db } = useAdminStore();
+  const { db, ensureFullBootstrap, hasFullData } = useAdminStore();
   const [query, setQuery] = useState("");
   const debouncedQuery = useDebounce(query, 120);
   const [selectedIndex, setSelectedIndex] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (!hasFullData) {
+      void ensureFullBootstrap();
+    }
+  }, [hasFullData, ensureFullBootstrap]);
 
   useEffect(() => {
     const t = setTimeout(() => inputRef.current?.focus(), 40);

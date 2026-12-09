@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
+import Image from "next/image";
 import Link from "next/link";
 import { ChevronLeft, ChevronRight, Store } from "lucide-react";
 import { useStorefront } from "@/components/storefront/StorefrontContext";
@@ -16,6 +17,7 @@ export function HeroCarousel() {
   const settings = data?.settings;
 
   const [activeIndex, setActiveIndex] = useState(0);
+  const [failedSlideIds, setFailedSlideIds] = useState<Record<string, boolean>>({});
 
   const safeIndex = slides.length > 0 ? activeIndex % slides.length : 0;
   const activeSlide = slides[safeIndex];
@@ -46,6 +48,9 @@ export function HeroCarousel() {
         fallback: "",
       })
     : "";
+  const canRenderSlideMedia =
+    Boolean(activeSlide && slideMediaUrl.trim()) &&
+    !failedSlideIds[activeSlide.id];
 
   return (
     <section className="relative overflow-hidden pt-10 pb-14 sm:pt-16 sm:pb-20">
@@ -90,7 +95,7 @@ export function HeroCarousel() {
 
         {/* Hero Slide / Visual Showcase */}
         <div className="lg:col-span-5">
-          {activeSlide && slideMediaUrl ? (
+          {canRenderSlideMedia && activeSlide ? (
             <div className="relative rounded-[2rem] overflow-hidden border border-[#EADFD8] bg-white shadow-sm aspect-[4/4.4]">
               {activeSlide.type === "video" ? (
                 <video
@@ -103,11 +108,20 @@ export function HeroCarousel() {
                   className="size-full object-cover"
                 />
               ) : (
-                <img
+                <Image
                   key={activeSlide.id}
                   src={slideMediaUrl}
                   alt={activeSlide.alt}
-                  className="size-full object-cover"
+                  fill
+                  unoptimized
+                  sizes="(max-width: 1024px) 100vw, 480px"
+                  onError={() =>
+                    setFailedSlideIds((prev) => ({
+                      ...prev,
+                      [activeSlide.id]: true,
+                    }))
+                  }
+                  className="object-cover"
                 />
               )}
 

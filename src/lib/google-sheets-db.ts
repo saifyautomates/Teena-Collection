@@ -149,6 +149,8 @@ export const SHEET_HEADERS: Record<SheetTabName, readonly string[]> = {
     "creditVoucherCode",
     "creditApplied",
     "gstTotal",
+    "taxableSubtotal",
+    "roundOff",
     "total",
     "moneyCollected",
     "paymentMethod",
@@ -202,6 +204,9 @@ export const SHEET_HEADERS: Record<SheetTabName, readonly string[]> = {
     "customerPhone",
     "discountType",
     "discountValue",
+    "appliedCouponCode",
+    "creditVoucherCode",
+    "finalPaidOverride",
     "notes",
     "heldAt",
     "itemsJson",
@@ -479,422 +484,461 @@ function getDataRows(
 // Serialization & Validation
 // ---------------------------------------------------------------------------
 
+export function serializeTab(
+  tab: SheetTabName,
+  db: StoreDatabase,
+  configUpdatedAt = "",
+): SheetCellValue[][] {
+  switch (tab) {
+    case "admins":
+      return [
+        [...SHEET_HEADERS.admins],
+        ...(db.admins || []).map((a) => [
+          a.id ?? "",
+          a.name ?? "",
+          a.email ?? "",
+          a.phone ?? "",
+          a.role ?? "admin",
+          a.status ?? "active",
+          a.passwordHash ?? "",
+          a.createdAt ?? "",
+        ]),
+      ];
+    case "sessions":
+      return [
+        [...SHEET_HEADERS.sessions],
+        ...(db.sessions || []).map((s) => [
+          s.id ?? "",
+          s.publicId ?? "",
+          s.userId ?? "",
+          s.userName ?? "",
+          s.userEmail ?? "",
+          s.role ?? "admin",
+          s.deviceType ?? "desktop",
+          s.browser ?? "",
+          s.os ?? "",
+          s.ip ?? "",
+          s.location ?? "",
+          Boolean(s.isCurrentDevice),
+          s.lastActiveAt ?? "",
+          s.expiresAt ?? "",
+        ]),
+      ];
+    case "products":
+      return [
+        [...SHEET_HEADERS.products],
+        ...(db.products || []).map((p) => [
+          p.id ?? "",
+          p.sku ?? "",
+          p.barcode ?? "",
+          p.name ?? "",
+          p.slug ?? "",
+          p.brand ?? "",
+          p.categoryId ?? "",
+          p.category ?? "",
+          p.collectionTag ?? "",
+          Number(p.price ?? 0),
+          Number(p.mrp ?? 0),
+          Number(p.costPrice ?? 0),
+          Number(p.gstRate ?? 0),
+          p.hsnCode ?? "",
+          Number(p.deliveryFee ?? 0),
+          Number(p.stock ?? 0),
+          Number(p.lowStockAt ?? 0),
+          p.salesChannel ?? "ONLINE_AND_OFFLINE",
+          Boolean(p.isActive),
+          Boolean(p.isFeatured),
+          p.image ?? "",
+          p.description ?? "",
+          p.createdAt ?? "",
+          p.updatedAt ?? "",
+          JSON.stringify(p.gallery ?? []),
+          JSON.stringify(p.highlights ?? []),
+          JSON.stringify(p.variants ?? []),
+          JSON.stringify(p.sectionIds ?? []),
+          JSON.stringify(p.relatedProductIds ?? []),
+        ]),
+      ];
+    case "categories":
+      return [
+        [...SHEET_HEADERS.categories],
+        ...(db.categories || []).map((c) => [
+          c.id ?? "",
+          c.name ?? "",
+          c.slug ?? "",
+          c.tagline ?? "",
+          c.image ?? "",
+          Number(c.sortOrder ?? 0),
+        ]),
+      ];
+    case "customers":
+      return [
+        [...SHEET_HEADERS.customers],
+        ...(db.customers || []).map((c) => [
+          c.id ?? "",
+          c.name ?? "",
+          c.phone ?? "",
+          c.email ?? "",
+          c.address ?? "",
+          c.city ?? "",
+          c.avatarUrl ?? "",
+          c.channel ?? "POS",
+          Number(c.totalOrders ?? 0),
+          Number(c.totalSpent ?? 0),
+          c.lastOrderAt ?? "",
+          c.createdAt ?? "",
+        ]),
+      ];
+    case "posSales":
+      return [
+        [...SHEET_HEADERS.posSales],
+        ...(db.posSales || []).map((s) => [
+          s.id ?? "",
+          s.invoiceNumber ?? "",
+          s.idempotencyKey ?? "",
+          Number(s.tokenNumber ?? 0),
+          s.tabName ?? "",
+          s.customerId ?? "",
+          s.customerName ?? "",
+          s.customerPhone ?? "",
+          Number(s.subtotal ?? 0),
+          s.discountType ?? "none",
+          Number(s.discountValue ?? 0),
+          Number(s.discountAmount ?? 0),
+          s.couponCode ?? "",
+          s.creditVoucherCode ?? "",
+          Number(s.creditApplied ?? 0),
+          Number(s.gstTotal ?? 0),
+          s.taxableSubtotal !== undefined ? Number(s.taxableSubtotal) : "",
+          s.roundOff !== undefined ? Number(s.roundOff) : "",
+          Number(s.total ?? 0),
+          Number(s.moneyCollected ?? 0),
+          s.paymentMethod ?? "Cash",
+          s.cashTendered !== undefined ? Number(s.cashTendered) : "",
+          s.changeDue !== undefined ? Number(s.changeDue) : "",
+          s.status ?? "completed",
+          s.stockRestored !== undefined ? Boolean(s.stockRestored) : "",
+          s.voidReason ?? "",
+          s.printerTarget ?? "thermal",
+          s.createdAt ?? "",
+          JSON.stringify(s.items ?? []),
+          s.splitBreakdown ? JSON.stringify(s.splitBreakdown) : "",
+        ]),
+      ];
+    case "posReturns":
+      return [
+        [...SHEET_HEADERS.posReturns],
+        ...(db.posReturns || []).map((r) => [
+          r.id ?? "",
+          r.returnNumber ?? "",
+          r.idempotencyKey ?? "",
+          r.posSaleId ?? "",
+          r.invoiceNumber ?? "",
+          r.customerId ?? "",
+          r.customerName ?? "",
+          r.customerPhone ?? "",
+          Number(r.totalRefund ?? 0),
+          r.reason ?? "",
+          r.notes ?? "",
+          r.refundMethod ?? "StoreCredit",
+          r.voucherCode ?? "",
+          Boolean(r.restockItems),
+          r.createdAt ?? "",
+          JSON.stringify(r.items ?? []),
+        ]),
+      ];
+    case "returnVouchers":
+      return [
+        [...SHEET_HEADERS.returnVouchers],
+        ...(db.returnVouchers || []).map((v) => [
+          v.id ?? "",
+          v.code ?? "",
+          v.customerId ?? "",
+          v.customerName ?? "",
+          v.customerPhone ?? "",
+          v.sourceInvoiceNumber ?? "",
+          Number(v.originalAmount ?? 0),
+          Number(v.remainingBalance ?? 0),
+          v.status ?? "active",
+          v.createdAt ?? "",
+          v.updatedAt ?? "",
+          JSON.stringify(v.ledger ?? []),
+        ]),
+      ];
+    case "heldPosCarts":
+      return [
+        [...SHEET_HEADERS.heldPosCarts],
+        ...(db.heldPosCarts || []).map((h) => [
+          h.id ?? "",
+          h.tabName ?? "",
+          h.customerId ?? "",
+          h.customerName ?? "",
+          h.customerPhone ?? "",
+          h.discountType ?? "none",
+          Number(h.discountValue ?? 0),
+          h.appliedCouponCode ?? "",
+          h.creditVoucherCode ?? "",
+          h.finalPaidOverride !== undefined ? Number(h.finalPaidOverride) : "",
+          h.notes ?? "",
+          h.heldAt ?? "",
+          JSON.stringify(h.items ?? []),
+        ]),
+      ];
+    case "coupons":
+      return [
+        [...SHEET_HEADERS.coupons],
+        ...(db.coupons || []).map((c) => [
+          c.id ?? "",
+          c.code ?? "",
+          c.discountType ?? "percentage",
+          Number(c.discountValue ?? 0),
+          Number(c.minimumOrderValue ?? 0),
+          Boolean(c.isPublic),
+          Boolean(c.isActive),
+          c.channel ?? "all",
+          Number(c.usageCount ?? 0),
+          Number(c.totalRevenue ?? 0),
+          Number(c.totalSavings ?? 0),
+          c.createdAt ?? "",
+        ]),
+      ];
+    case "orders":
+      return [
+        [...SHEET_HEADERS.orders],
+        ...(db.orders || []).map((o) => [
+          o.id ?? "",
+          o.orderNumber ?? "",
+          o.idempotencyKey ?? "",
+          o.channel ?? "Online",
+          o.customerId ?? "",
+          o.customerName ?? "",
+          o.customerPhone ?? "",
+          o.customerEmail ?? "",
+          o.shippingAddress ?? "",
+          Number(o.subtotal ?? 0),
+          Number(o.discountAmount ?? 0),
+          o.couponCode ?? "",
+          Number(o.shippingFee ?? 0),
+          Number(o.codFee ?? 0),
+          Number(o.gstTotal ?? 0),
+          Number(o.total ?? 0),
+          o.paymentMethod ?? "COD",
+          o.paymentStatus ?? "unpaid",
+          o.status ?? "placed",
+          o.stockRestored !== undefined ? Boolean(o.stockRestored) : "",
+          o.notes ?? "",
+          o.createdAt ?? "",
+          o.updatedAt ?? "",
+          JSON.stringify(o.items ?? []),
+          o.shiprocket ? JSON.stringify(o.shiprocket) : "",
+        ]),
+      ];
+    case "onlineReturns":
+      return [
+        [...SHEET_HEADERS.onlineReturns],
+        ...(db.onlineReturns || []).map((r) => [
+          r.id ?? "",
+          r.returnNumber ?? "",
+          r.orderId ?? "",
+          r.orderNumber ?? "",
+          r.customerName ?? "",
+          r.customerPhone ?? "",
+          r.customerEmail ?? "",
+          r.pickupAddress ?? "",
+          r.reason ?? "",
+          r.customerComment ?? "",
+          r.status ?? "requested",
+          r.qcSummary ?? "",
+          r.restockOnPass !== undefined ? Boolean(r.restockOnPass) : "",
+          r.stockRestored !== undefined ? Boolean(r.stockRestored) : "",
+          Number(r.refundAmount ?? 0),
+          r.refundMode ?? "",
+          r.refundReference ?? "",
+          r.reversePickupAwb ?? "",
+          r.reverseCourier ?? "",
+          r.createdAt ?? "",
+          r.updatedAt ?? "",
+          JSON.stringify(r.items ?? []),
+        ]),
+      ];
+    case "reviews":
+      return [
+        [...SHEET_HEADERS.reviews],
+        ...(db.reviews || []).map((r) => [
+          r.id ?? "",
+          r.productId ?? "",
+          r.productName ?? "",
+          r.customerName ?? "",
+          r.customerPhone ?? "",
+          Number(r.rating ?? 5),
+          r.title ?? "",
+          r.comment ?? "",
+          Boolean(r.verifiedPurchase),
+          r.status ?? "pending",
+          r.createdAt ?? "",
+          JSON.stringify(r.images ?? []),
+        ]),
+      ];
+    case "queries":
+      return [
+        [...SHEET_HEADERS.queries],
+        ...(db.queries || []).map((q) => [
+          q.id ?? "",
+          q.ticketId ?? "",
+          q.name ?? "",
+          q.email ?? "",
+          q.phone ?? "",
+          q.orderRef ?? "",
+          q.subject ?? "",
+          q.message ?? "",
+          q.status ?? "new",
+          q.priority ?? "normal",
+          q.internalNotes ?? "",
+          q.createdAt ?? "",
+          q.updatedAt ?? "",
+        ]),
+      ];
+    case "smsLogs":
+      return [
+        [...SHEET_HEADERS.smsLogs],
+        ...(db.smsLogs || []).map((l) => [
+          l.id ?? "",
+          l.eventType ?? "offline_pos_sale",
+          l.templateId ?? "",
+          l.recipientPhone ?? "",
+          l.recipientName ?? "",
+          l.message ?? "",
+          l.referenceNumber ?? "",
+          l.status ?? "SENT",
+          l.providerResponse ?? "",
+          l.createdAt ?? "",
+        ]),
+      ];
+    case "heroSlides":
+      return [
+        [...SHEET_HEADERS.heroSlides],
+        ...(db.heroSlides || []).map((h) => [
+          h.id ?? "",
+          h.type ?? "image",
+          h.url ?? "",
+          h.alt ?? "",
+          h.headline ?? "",
+          h.subheadline ?? "",
+          h.ctaLabel ?? "",
+          h.ctaHref ?? "",
+          Number(h.sortOrder ?? 0),
+        ]),
+      ];
+    case "mediaAssets":
+      return [
+        [...SHEET_HEADERS.mediaAssets],
+        ...(db.mediaAssets || []).map((m) => [
+          m.id ?? "",
+          m.name ?? "",
+          m.url ?? "",
+          m.type ?? "image",
+          m.driveFileId ?? "",
+          m.createdAt ?? "",
+          JSON.stringify(m.tags ?? []),
+        ]),
+      ];
+    case "homepageSections":
+      return [
+        [...SHEET_HEADERS.homepageSections],
+        ...(db.homepageSections || []).map((s) => [
+          s.id ?? "",
+          s.title ?? "",
+          s.subtitle ?? "",
+          Boolean(s.isVisible),
+          Number(s.sortOrder ?? 0),
+          s.sourceType ?? "ALL",
+          s.categoryId ?? "",
+          Number(s.maxProducts ?? 4),
+          Boolean(s.showSubtitle),
+          s.ctaLabel ?? "",
+          s.ctaHref ?? "",
+          s.themePreset ?? "DEFAULT",
+          s.cardStyle ?? "editorial",
+          s.patternOverlay ?? "none",
+          s.customBgColor ?? "",
+          s.customTextColor ?? "",
+          s.bgImageUrl ?? "",
+          s.startsAt ?? "",
+          s.endsAt ?? "",
+          JSON.stringify(s.manualProductIds ?? []),
+        ]),
+      ];
+    case "policies":
+      return [
+        [...SHEET_HEADERS.policies],
+        ...(db.policies || []).map((p) => [
+          p.slug ?? "",
+          p.title ?? "",
+          p.lastUpdated ?? "",
+          p.intro ?? "",
+          JSON.stringify(p.sections ?? []),
+        ]),
+      ];
+    case "notifications":
+      return [
+        [...SHEET_HEADERS.notifications],
+        ...(db.notifications || []).map((n) => [
+          n.id ?? "",
+          n.channel ?? "system",
+          n.title ?? "",
+          n.description ?? "",
+          n.targetTab ?? "",
+          n.targetSubtab ?? "",
+          n.targetFilter ?? "",
+          n.entityId ?? "",
+          Boolean(n.isRead),
+          n.createdAt ?? "",
+        ]),
+      ];
+    case "visitors":
+      return [
+        [...SHEET_HEADERS.visitors],
+        ...(db.visitors || []).slice(0, MAX_LOG_ROWS_IN_SHEET).map((v) => [
+          v.id ?? "",
+          v.path ?? "",
+          v.device ?? "Desktop",
+          v.referrer ?? "",
+          v.city ?? "",
+          Number(v.durationSec ?? 0),
+          v.createdAt ?? "",
+        ]),
+      ];
+    case "activities":
+      return [
+        [...SHEET_HEADERS.activities],
+        ...(db.activities || []).slice(0, MAX_LOG_ROWS_IN_SHEET).map((a) => [
+          a.id ?? "",
+          a.type ?? "settings",
+          a.title ?? "",
+          a.detail ?? "",
+          a.actor ?? "",
+          a.createdAt ?? "",
+        ]),
+      ];
+    case "config":
+      return [
+        [...SHEET_HEADERS.config],
+        ["settings", JSON.stringify(db.settings ?? DEFAULT_STORE_SETTINGS), configUpdatedAt],
+        ["marketing", JSON.stringify(db.marketing ?? DEFAULT_MARKETING_SETTINGS), configUpdatedAt],
+      ];
+  }
+}
+
 export function serializeDatabaseToTabs(
   db: StoreDatabase,
   options: { configUpdatedAt?: string } = {},
 ): Record<SheetTabName, SheetCellValue[][]> {
   const configUpdatedAt = options.configUpdatedAt ?? "";
-
-  return {
-    admins: [
-      [...SHEET_HEADERS.admins],
-      ...(db.admins || []).map((a) => [
-        a.id ?? "",
-        a.name ?? "",
-        a.email ?? "",
-        a.phone ?? "",
-        a.role ?? "admin",
-        a.status ?? "active",
-        a.passwordHash ?? "",
-        a.createdAt ?? "",
-      ]),
-    ],
-    sessions: [
-      [...SHEET_HEADERS.sessions],
-      ...(db.sessions || []).map((s) => [
-        s.id ?? "",
-        s.publicId ?? "",
-        s.userId ?? "",
-        s.userName ?? "",
-        s.userEmail ?? "",
-        s.role ?? "admin",
-        s.deviceType ?? "desktop",
-        s.browser ?? "",
-        s.os ?? "",
-        s.ip ?? "",
-        s.location ?? "",
-        Boolean(s.isCurrentDevice),
-        s.lastActiveAt ?? "",
-        s.expiresAt ?? "",
-      ]),
-    ],
-    products: [
-      [...SHEET_HEADERS.products],
-      ...(db.products || []).map((p) => [
-        p.id ?? "",
-        p.sku ?? "",
-        p.barcode ?? "",
-        p.name ?? "",
-        p.slug ?? "",
-        p.brand ?? "",
-        p.categoryId ?? "",
-        p.category ?? "",
-        p.collectionTag ?? "",
-        Number(p.price ?? 0),
-        Number(p.mrp ?? 0),
-        Number(p.costPrice ?? 0),
-        Number(p.gstRate ?? 0),
-        p.hsnCode ?? "",
-        Number(p.deliveryFee ?? 0),
-        Number(p.stock ?? 0),
-        Number(p.lowStockAt ?? 0),
-        p.salesChannel ?? "ONLINE_AND_OFFLINE",
-        Boolean(p.isActive),
-        Boolean(p.isFeatured),
-        p.image ?? "",
-        p.description ?? "",
-        p.createdAt ?? "",
-        p.updatedAt ?? "",
-        JSON.stringify(p.gallery ?? []),
-        JSON.stringify(p.highlights ?? []),
-        JSON.stringify(p.variants ?? []),
-        JSON.stringify(p.sectionIds ?? []),
-        JSON.stringify(p.relatedProductIds ?? []),
-      ]),
-    ],
-    categories: [
-      [...SHEET_HEADERS.categories],
-      ...(db.categories || []).map((c) => [
-        c.id ?? "",
-        c.name ?? "",
-        c.slug ?? "",
-        c.tagline ?? "",
-        c.image ?? "",
-        Number(c.sortOrder ?? 0),
-      ]),
-    ],
-    customers: [
-      [...SHEET_HEADERS.customers],
-      ...(db.customers || []).map((c) => [
-        c.id ?? "",
-        c.name ?? "",
-        c.phone ?? "",
-        c.email ?? "",
-        c.address ?? "",
-        c.city ?? "",
-        c.avatarUrl ?? "",
-        c.channel ?? "POS",
-        Number(c.totalOrders ?? 0),
-        Number(c.totalSpent ?? 0),
-        c.lastOrderAt ?? "",
-        c.createdAt ?? "",
-      ]),
-    ],
-    posSales: [
-      [...SHEET_HEADERS.posSales],
-      ...(db.posSales || []).map((s) => [
-        s.id ?? "",
-        s.invoiceNumber ?? "",
-        s.idempotencyKey ?? "",
-        Number(s.tokenNumber ?? 0),
-        s.tabName ?? "",
-        s.customerId ?? "",
-        s.customerName ?? "",
-        s.customerPhone ?? "",
-        Number(s.subtotal ?? 0),
-        s.discountType ?? "none",
-        Number(s.discountValue ?? 0),
-        Number(s.discountAmount ?? 0),
-        s.couponCode ?? "",
-        s.creditVoucherCode ?? "",
-        Number(s.creditApplied ?? 0),
-        Number(s.gstTotal ?? 0),
-        Number(s.total ?? 0),
-        Number(s.moneyCollected ?? 0),
-        s.paymentMethod ?? "Cash",
-        s.cashTendered !== undefined ? Number(s.cashTendered) : "",
-        s.changeDue !== undefined ? Number(s.changeDue) : "",
-        s.status ?? "completed",
-        s.stockRestored !== undefined ? Boolean(s.stockRestored) : "",
-        s.voidReason ?? "",
-        s.printerTarget ?? "thermal",
-        s.createdAt ?? "",
-        JSON.stringify(s.items ?? []),
-        s.splitBreakdown ? JSON.stringify(s.splitBreakdown) : "",
-      ]),
-    ],
-    posReturns: [
-      [...SHEET_HEADERS.posReturns],
-      ...(db.posReturns || []).map((r) => [
-        r.id ?? "",
-        r.returnNumber ?? "",
-        r.idempotencyKey ?? "",
-        r.posSaleId ?? "",
-        r.invoiceNumber ?? "",
-        r.customerId ?? "",
-        r.customerName ?? "",
-        r.customerPhone ?? "",
-        Number(r.totalRefund ?? 0),
-        r.reason ?? "",
-        r.notes ?? "",
-        r.refundMethod ?? "StoreCredit",
-        r.voucherCode ?? "",
-        Boolean(r.restockItems),
-        r.createdAt ?? "",
-        JSON.stringify(r.items ?? []),
-      ]),
-    ],
-    returnVouchers: [
-      [...SHEET_HEADERS.returnVouchers],
-      ...(db.returnVouchers || []).map((v) => [
-        v.id ?? "",
-        v.code ?? "",
-        v.customerId ?? "",
-        v.customerName ?? "",
-        v.customerPhone ?? "",
-        v.sourceInvoiceNumber ?? "",
-        Number(v.originalAmount ?? 0),
-        Number(v.remainingBalance ?? 0),
-        v.status ?? "active",
-        v.createdAt ?? "",
-        v.updatedAt ?? "",
-        JSON.stringify(v.ledger ?? []),
-      ]),
-    ],
-    heldPosCarts: [
-      [...SHEET_HEADERS.heldPosCarts],
-      ...(db.heldPosCarts || []).map((h) => [
-        h.id ?? "",
-        h.tabName ?? "",
-        h.customerId ?? "",
-        h.customerName ?? "",
-        h.customerPhone ?? "",
-        h.discountType ?? "none",
-        Number(h.discountValue ?? 0),
-        h.notes ?? "",
-        h.heldAt ?? "",
-        JSON.stringify(h.items ?? []),
-      ]),
-    ],
-    coupons: [
-      [...SHEET_HEADERS.coupons],
-      ...(db.coupons || []).map((c) => [
-        c.id ?? "",
-        c.code ?? "",
-        c.discountType ?? "percentage",
-        Number(c.discountValue ?? 0),
-        Number(c.minimumOrderValue ?? 0),
-        Boolean(c.isPublic),
-        Boolean(c.isActive),
-        c.channel ?? "all",
-        Number(c.usageCount ?? 0),
-        Number(c.totalRevenue ?? 0),
-        Number(c.totalSavings ?? 0),
-        c.createdAt ?? "",
-      ]),
-    ],
-    orders: [
-      [...SHEET_HEADERS.orders],
-      ...(db.orders || []).map((o) => [
-        o.id ?? "",
-        o.orderNumber ?? "",
-        o.idempotencyKey ?? "",
-        o.channel ?? "Online",
-        o.customerId ?? "",
-        o.customerName ?? "",
-        o.customerPhone ?? "",
-        o.customerEmail ?? "",
-        o.shippingAddress ?? "",
-        Number(o.subtotal ?? 0),
-        Number(o.discountAmount ?? 0),
-        o.couponCode ?? "",
-        Number(o.shippingFee ?? 0),
-        Number(o.codFee ?? 0),
-        Number(o.gstTotal ?? 0),
-        Number(o.total ?? 0),
-        o.paymentMethod ?? "COD",
-        o.paymentStatus ?? "unpaid",
-        o.status ?? "placed",
-        o.stockRestored !== undefined ? Boolean(o.stockRestored) : "",
-        o.notes ?? "",
-        o.createdAt ?? "",
-        o.updatedAt ?? "",
-        JSON.stringify(o.items ?? []),
-        o.shiprocket ? JSON.stringify(o.shiprocket) : "",
-      ]),
-    ],
-    onlineReturns: [
-      [...SHEET_HEADERS.onlineReturns],
-      ...(db.onlineReturns || []).map((r) => [
-        r.id ?? "",
-        r.returnNumber ?? "",
-        r.orderId ?? "",
-        r.orderNumber ?? "",
-        r.customerName ?? "",
-        r.customerPhone ?? "",
-        r.customerEmail ?? "",
-        r.pickupAddress ?? "",
-        r.reason ?? "",
-        r.customerComment ?? "",
-        r.status ?? "requested",
-        r.qcSummary ?? "",
-        r.restockOnPass !== undefined ? Boolean(r.restockOnPass) : "",
-        r.stockRestored !== undefined ? Boolean(r.stockRestored) : "",
-        Number(r.refundAmount ?? 0),
-        r.refundMode ?? "",
-        r.refundReference ?? "",
-        r.reversePickupAwb ?? "",
-        r.reverseCourier ?? "",
-        r.createdAt ?? "",
-        r.updatedAt ?? "",
-        JSON.stringify(r.items ?? []),
-      ]),
-    ],
-    reviews: [
-      [...SHEET_HEADERS.reviews],
-      ...(db.reviews || []).map((r) => [
-        r.id ?? "",
-        r.productId ?? "",
-        r.productName ?? "",
-        r.customerName ?? "",
-        r.customerPhone ?? "",
-        Number(r.rating ?? 5),
-        r.title ?? "",
-        r.comment ?? "",
-        Boolean(r.verifiedPurchase),
-        r.status ?? "pending",
-        r.createdAt ?? "",
-        JSON.stringify(r.images ?? []),
-      ]),
-    ],
-    queries: [
-      [...SHEET_HEADERS.queries],
-      ...(db.queries || []).map((q) => [
-        q.id ?? "",
-        q.ticketId ?? "",
-        q.name ?? "",
-        q.email ?? "",
-        q.phone ?? "",
-        q.orderRef ?? "",
-        q.subject ?? "",
-        q.message ?? "",
-        q.status ?? "new",
-        q.priority ?? "normal",
-        q.internalNotes ?? "",
-        q.createdAt ?? "",
-        q.updatedAt ?? "",
-      ]),
-    ],
-    smsLogs: [
-      [...SHEET_HEADERS.smsLogs],
-      ...(db.smsLogs || []).map((l) => [
-        l.id ?? "",
-        l.eventType ?? "offline_pos_sale",
-        l.templateId ?? "",
-        l.recipientPhone ?? "",
-        l.recipientName ?? "",
-        l.message ?? "",
-        l.referenceNumber ?? "",
-        l.status ?? "SENT",
-        l.providerResponse ?? "",
-        l.createdAt ?? "",
-      ]),
-    ],
-    heroSlides: [
-      [...SHEET_HEADERS.heroSlides],
-      ...(db.heroSlides || []).map((h) => [
-        h.id ?? "",
-        h.type ?? "image",
-        h.url ?? "",
-        h.alt ?? "",
-        h.headline ?? "",
-        h.subheadline ?? "",
-        h.ctaLabel ?? "",
-        h.ctaHref ?? "",
-        Number(h.sortOrder ?? 0),
-      ]),
-    ],
-    mediaAssets: [
-      [...SHEET_HEADERS.mediaAssets],
-      ...(db.mediaAssets || []).map((m) => [
-        m.id ?? "",
-        m.name ?? "",
-        m.url ?? "",
-        m.type ?? "image",
-        m.driveFileId ?? "",
-        m.createdAt ?? "",
-        JSON.stringify(m.tags ?? []),
-      ]),
-    ],
-    homepageSections: [
-      [...SHEET_HEADERS.homepageSections],
-      ...(db.homepageSections || []).map((s) => [
-        s.id ?? "",
-        s.title ?? "",
-        s.subtitle ?? "",
-        Boolean(s.isVisible),
-        Number(s.sortOrder ?? 0),
-        s.sourceType ?? "ALL",
-        s.categoryId ?? "",
-        Number(s.maxProducts ?? 4),
-        Boolean(s.showSubtitle),
-        s.ctaLabel ?? "",
-        s.ctaHref ?? "",
-        s.themePreset ?? "DEFAULT",
-        s.cardStyle ?? "editorial",
-        s.patternOverlay ?? "none",
-        s.customBgColor ?? "",
-        s.customTextColor ?? "",
-        s.bgImageUrl ?? "",
-        s.startsAt ?? "",
-        s.endsAt ?? "",
-        JSON.stringify(s.manualProductIds ?? []),
-      ]),
-    ],
-    policies: [
-      [...SHEET_HEADERS.policies],
-      ...(db.policies || []).map((p) => [
-        p.slug ?? "",
-        p.title ?? "",
-        p.lastUpdated ?? "",
-        p.intro ?? "",
-        JSON.stringify(p.sections ?? []),
-      ]),
-    ],
-    notifications: [
-      [...SHEET_HEADERS.notifications],
-      ...(db.notifications || []).map((n) => [
-        n.id ?? "",
-        n.channel ?? "system",
-        n.title ?? "",
-        n.description ?? "",
-        n.targetTab ?? "",
-        n.targetSubtab ?? "",
-        n.targetFilter ?? "",
-        n.entityId ?? "",
-        Boolean(n.isRead),
-        n.createdAt ?? "",
-      ]),
-    ],
-    visitors: [
-      [...SHEET_HEADERS.visitors],
-      ...(db.visitors || []).slice(0, MAX_LOG_ROWS_IN_SHEET).map((v) => [
-        v.id ?? "",
-        v.path ?? "",
-        v.device ?? "Desktop",
-        v.referrer ?? "",
-        v.city ?? "",
-        Number(v.durationSec ?? 0),
-        v.createdAt ?? "",
-      ]),
-    ],
-    activities: [
-      [...SHEET_HEADERS.activities],
-      ...(db.activities || []).slice(0, MAX_LOG_ROWS_IN_SHEET).map((a) => [
-        a.id ?? "",
-        a.type ?? "settings",
-        a.title ?? "",
-        a.detail ?? "",
-        a.actor ?? "",
-        a.createdAt ?? "",
-      ]),
-    ],
-    config: [
-      [...SHEET_HEADERS.config],
-      ["settings", JSON.stringify(db.settings ?? DEFAULT_STORE_SETTINGS), configUpdatedAt],
-      ["marketing", JSON.stringify(db.marketing ?? DEFAULT_MARKETING_SETTINGS), configUpdatedAt],
-    ],
-  };
+  const tabs = {} as Record<SheetTabName, SheetCellValue[][]>;
+  for (const tab of SHEET_TABS) {
+    tabs[tab] = serializeTab(tab, db, configUpdatedAt);
+  }
+  return tabs;
 }
 
 export function validateSerializedTabs(
@@ -906,16 +950,41 @@ export function validateSerializedTabs(
     for (let r = 0; r < rows.length; r++) {
       const row = rows[r];
       for (let c = 0; c < row.length; c++) {
-        const cellStr = String(row[c] ?? "");
-        if (cellStr.length > MAX_SHEET_CELL_CHARS) {
-          const colName = headers[c] || `col_${c}`;
-          throw new Error(
-            `Google Sheets cell limit exceeded in "${tab}" row ${r + 1}, column "${colName}" (${cellStr.length} chars > ${MAX_SHEET_CELL_CHARS} max). Upload binary assets via /api/admin/upload (Google Drive) instead of embedding large inline payloads.`,
-          );
+        const cell = row[c];
+        if (typeof cell === "string") {
+          if (cell.length > MAX_SHEET_CELL_CHARS) {
+            const colName = headers[c] || `col_${c}`;
+            throw new Error(
+              `Google Sheets cell limit exceeded in "${tab}" row ${r + 1}, column "${colName}" (${cell.length} chars > ${MAX_SHEET_CELL_CHARS} max). Upload binary assets via /api/admin/upload (Google Drive) instead of embedding large inline payloads.`,
+            );
+          }
+        } else if (cell !== null && cell !== undefined && typeof cell !== "number" && typeof cell !== "boolean") {
+          const cellStr = String(cell);
+          if (cellStr.length > MAX_SHEET_CELL_CHARS) {
+            const colName = headers[c] || `col_${c}`;
+            throw new Error(
+              `Google Sheets cell limit exceeded in "${tab}" row ${r + 1}, column "${colName}" (${cellStr.length} chars > ${MAX_SHEET_CELL_CHARS} max). Upload binary assets via /api/admin/upload (Google Drive) instead of embedding large inline payloads.`,
+            );
+          }
         }
       }
     }
   }
+}
+
+function areTabRowsEqual(a: SheetCellValue[][], b: SheetCellValue[][]): boolean {
+  if (a === b) return true;
+  if (a.length !== b.length) return false;
+  for (let r = 0; r < a.length; r++) {
+    const rowA = a[r];
+    const rowB = b[r];
+    if (rowA === rowB) continue;
+    if (rowA.length !== rowB.length) return false;
+    for (let c = 0; c < rowA.length; c++) {
+      if (rowA[c] !== rowB[c]) return false;
+    }
+  }
+  return true;
 }
 
 export function computeDirtyTabs(
@@ -924,7 +993,7 @@ export function computeDirtyTabs(
 ): SheetTabName[] {
   const dirty: SheetTabName[] = [];
   for (const tab of SHEET_TABS) {
-    if (JSON.stringify(beforeTabs[tab]) !== JSON.stringify(afterTabs[tab])) {
+    if (!areTabRowsEqual(beforeTabs[tab], afterTabs[tab])) {
       dirty.push(tab);
     }
   }
@@ -1086,6 +1155,8 @@ export function deserializeTabsToDatabase(
       creditVoucherCode: asOptionalString(r.creditVoucherCode),
       creditApplied: asNumber(r.creditApplied, 0),
       gstTotal: asNumber(r.gstTotal, 0),
+      taxableSubtotal: asOptionalNumber(r.taxableSubtotal),
+      roundOff: asOptionalNumber(r.roundOff),
       total: asNumber(r.total, 0),
       moneyCollected: asNumber(r.moneyCollected, 0),
       paymentMethod,
@@ -1169,6 +1240,9 @@ export function deserializeTabsToDatabase(
       customerPhone: asOptionalString(r.customerPhone),
       discountType,
       discountValue: asNumber(r.discountValue, 0),
+      appliedCouponCode: asOptionalString(r.appliedCouponCode),
+      creditVoucherCode: asOptionalString(r.creditVoucherCode),
+      finalPaidOverride: asOptionalNumber(r.finalPaidOverride),
       notes: asOptionalString(r.notes),
       heldAt: asString(r.heldAt),
     };
@@ -1632,12 +1706,19 @@ export async function writeDatabaseChangesToSheets(
   beforeDb: StoreDatabase,
   afterDb: StoreDatabase,
   previousRowCounts: Partial<Record<SheetTabName, number>> = {},
+  cachedBeforeTabs?: Partial<Record<SheetTabName, SheetCellValue[][]>> | null,
 ): Promise<{
   updatedRowCounts: Record<SheetTabName, number>;
   dirtyTabs: SheetTabName[];
+  serializedAfterTabs: Record<SheetTabName, SheetCellValue[][]>;
 }> {
-  const beforeTabs = serializeDatabaseToTabs(beforeDb, { configUpdatedAt: "" });
-  const afterTabsForDiff = serializeDatabaseToTabs(afterDb, { configUpdatedAt: "" });
+  const beforeTabs = {} as Record<SheetTabName, SheetCellValue[][]>;
+  const afterTabsForDiff = {} as Record<SheetTabName, SheetCellValue[][]>;
+
+  for (const tab of SHEET_TABS) {
+    beforeTabs[tab] = cachedBeforeTabs?.[tab] ?? serializeTab(tab, beforeDb, "");
+    afterTabsForDiff[tab] = serializeTab(tab, afterDb, "");
+  }
 
   // Validate EVERY cell of the mutated snapshot BEFORE touching Sheets API
   validateSerializedTabs(afterTabsForDiff);
@@ -1650,11 +1731,11 @@ export async function writeDatabaseChangesToSheets(
   }
 
   if (dirtyTabs.length === 0) {
-    return { updatedRowCounts, dirtyTabs };
+    return { updatedRowCounts, dirtyTabs, serializedAfterTabs: afterTabsForDiff };
   }
 
   const writeTabs = dirtyTabs.includes("config")
-    ? serializeDatabaseToTabs(afterDb, { configUpdatedAt: nowISO() })
+    ? { ...afterTabsForDiff, config: serializeTab("config", afterDb, nowISO()) }
     : afterTabsForDiff;
 
   // Step 1: batchUpdate dirty tabs FIRST (atomic-safe ordering)
@@ -1697,7 +1778,7 @@ export async function writeDatabaseChangesToSheets(
     );
   }
 
-  return { updatedRowCounts, dirtyTabs };
+  return { updatedRowCounts, dirtyTabs, serializedAfterTabs: afterTabsForDiff };
 }
 
 export async function ensureSheetsInitialized(

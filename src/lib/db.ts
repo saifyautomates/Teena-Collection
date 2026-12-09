@@ -41,6 +41,7 @@ import {
   ensureSheetsInitialized,
   loadDatabaseFromSheets,
   writeDatabaseChangesToSheets,
+  type SheetCellValue,
   type SheetTabName,
 } from "./google-sheets-db";
 
@@ -68,13 +69,14 @@ const SESSION_IDLE_TTL_MS = 24 * 60 * 60 * 1000; // 24h idle timeout
 const SESSION_ABSOLUTE_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7d absolute lifetime
 const LEGACY_DEMO_SESSION_ID = "sess-demo-teena";
 const DEFAULT_SHEETS_CACHE_TTL_MS = 15_000;
-const PRE_MUTATION_FRESHNESS_MS = 5_000;
+const DEFAULT_PRE_MUTATION_FRESHNESS_MS = 15_000;
 
 interface GlobalStoreState {
   db: StoreDatabase | null;
   loadedAtMs: number;
   lastSyncedAt: string | null;
   lastRowCounts: Partial<Record<SheetTabName, number>>;
+  lastSerializedTabs: Partial<Record<SheetTabName, SheetCellValue[][]>> | null;
   initPromise: Promise<DriveResources> | null;
   driveResources: DriveResources | null;
   inflightLoad: Promise<StoreDatabase> | null;
@@ -118,6 +120,18 @@ function computeDriverKey(driver: StorageDriver): string {
   return `google:${getGoogleAuthMode()}:${folder}:${sheet}`;
 }
 
+function getPreMutationFreshnessMs(): number {
+  const raw = process.env.GOOGLE_SHEETS_MUTATION_FRESHNESS_MS?.trim();
+  if (raw) {
+    const parsed = Number.parseInt(raw, 10);
+    if (Number.isFinite(parsed) && parsed >= 0) return parsed;
+  }
+  if (process.env.GOOGLE_SHEETS_CACHE_TTL_MS?.trim()) {
+    return Math.min(DEFAULT_PRE_MUTATION_FRESHNESS_MS, getSheetsCacheTtlMs());
+  }
+  return DEFAULT_PRE_MUTATION_FRESHNESS_MS;
+}
+
 function getStoreState(driver?: StorageDriver): GlobalStoreState {
   if (!globalForStore.__teenaStoreState) {
     globalForStore.__teenaStoreState = {
@@ -125,6 +139,7 @@ function getStoreState(driver?: StorageDriver): GlobalStoreState {
       loadedAtMs: 0,
       lastSyncedAt: null,
       lastRowCounts: {},
+      lastSerializedTabs: null,
       initPromise: null,
       driveResources: null,
       inflightLoad: null,
@@ -140,6 +155,7 @@ function getStoreState(driver?: StorageDriver): GlobalStoreState {
       state.loadedAtMs = 0;
       state.lastSyncedAt = null;
       state.lastRowCounts = {};
+      state.lastSerializedTabs = null;
       state.initPromise = null;
       state.driveResources = null;
       state.inflightLoad = null;
@@ -155,6 +171,7 @@ export function clearInMemoryStoreCache(): void {
   state.loadedAtMs = 0;
   state.lastSyncedAt = null;
   state.lastRowCounts = {};
+  state.lastSerializedTabs = null;
   state.initPromise = null;
   state.driveResources = null;
   state.inflightLoad = null;
@@ -299,6 +316,7 @@ async function ensureGoogleInitialized(): Promise<DriveResources> {
       state.driveResources = resources;
       state.db = db;
       state.lastRowCounts = rowCounts;
+      state.lastSerializedTabs = null;
       state.loadedAtMs = Date.now();
       state.lastSyncedAt = nowISO();
       return resources;
@@ -352,6 +370,7 @@ async function loadGoogleDb(options: { forceRefresh?: boolean } = {}): Promise<S
       normalizeLoadedDb(db);
       state.db = db;
       state.lastRowCounts = rowCounts;
+      state.lastSerializedTabs = null;
       state.loadedAtMs = Date.now();
       state.lastSyncedAt = nowISO();
       return db;
@@ -383,16 +402,21 @@ export async function withDbWrite<T>(
   const run = async (): Promise<T> => {
     if (driver === "google") {
       const resources = await ensureGoogleInitialized();
-      if (!state.db || Date.now() - state.loadedAtMs > PRE_MUTATION_FRESHNESS_MS) {
-        const fresh = await loadDatabaseFromSheets(resources.spreadsheetId);
-        normalizeLoadedDb(fresh.db);
-        state.db = fresh.db;
-        state.lastRowCounts = fresh.rowCounts;
-        state.loadedAtMs = Date.now();
-        state.lastSyncedAt = nowISO();
+      if (!state.db || Date.now() - state.loadedAtMs > getPreMutationFreshnessMs()) {
+        if (state.inflightLoad) {
+          await state.inflightLoad;
+        } else {
+          const fresh = await loadDatabaseFromSheets(resources.spreadsheetId);
+          normalizeLoadedDb(fresh.db);
+          state.db = fresh.db;
+          state.lastRowCounts = fresh.rowCounts;
+          state.lastSerializedTabs = null;
+          state.loadedAtMs = Date.now();
+          state.lastSyncedAt = nowISO();
+        }
       }
 
-      const before = state.db;
+      const before = state.db!;
       const snapshot = structuredClone(before);
       const result = await mutator(snapshot);
       const isAborted =
@@ -402,14 +426,16 @@ export async function withDbWrite<T>(
         Boolean((result as { error?: unknown }).error);
 
       if (!isAborted) {
-        const { updatedRowCounts } = await writeDatabaseChangesToSheets(
+        const { updatedRowCounts, serializedAfterTabs } = await writeDatabaseChangesToSheets(
           resources.spreadsheetId,
           before,
           snapshot,
           state.lastRowCounts,
+          state.lastSerializedTabs,
         );
         state.db = snapshot;
         state.lastRowCounts = updatedRowCounts;
+        state.lastSerializedTabs = serializedAfterTabs;
         state.loadedAtMs = Date.now();
         state.lastSyncedAt = nowISO();
       }
@@ -873,6 +899,10 @@ export async function requireAdminAuth(req: Request): Promise<AdminAuthResult> {
   const lastMs = Date.parse(session.lastActiveAt);
   if (Number.isNaN(lastMs) || nowMs - lastMs > 60_000) {
     session.lastActiveAt = nowISO();
+    const state = getStoreState();
+    if (state.lastSerializedTabs) {
+      delete state.lastSerializedTabs.sessions;
+    }
   }
 
   return { ok: true, session, admin };

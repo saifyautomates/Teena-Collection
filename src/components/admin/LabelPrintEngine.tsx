@@ -52,6 +52,36 @@ interface SelectableSkuEntry {
   image?: string;
 }
 
+function LabelEntryThumb({ src, name }: { src?: string; name: string }) {
+  const [failedSrc, setFailedSrc] = useState<string | null>(null);
+  const clean = typeof src === "string" ? src.trim() : "";
+  if (clean && failedSrc !== clean) {
+    return (
+      <img
+        src={clean}
+        alt={name}
+        onError={() => setFailedSrc(clean)}
+        className="size-9 rounded-lg border border-border object-cover shrink-0"
+      />
+    );
+  }
+  const parts = String(name || "").trim().split(/\s+/).filter(Boolean);
+  const initials =
+    parts.length === 0
+      ? "TC"
+      : parts.length === 1
+        ? parts[0].slice(0, 2).toUpperCase()
+        : `${parts[0][0] || ""}${parts[1][0] || ""}`.toUpperCase();
+  return (
+    <span
+      className="flex size-9 shrink-0 items-center justify-center rounded-lg border border-border bg-primary/10 font-serif text-[11px] font-black text-primary select-none"
+      aria-hidden="true"
+    >
+      {initials}
+    </span>
+  );
+}
+
 function BarcodePreviewSvg({
   value,
   compact,
@@ -458,13 +488,7 @@ export function LabelPrintEngine({
                           <Square className="size-4 text-muted-foreground" />
                         )}
                       </span>
-                      {entry.image && (
-                        <img
-                          src={entry.image}
-                          alt={entry.name}
-                          className="size-9 rounded-lg border border-border object-cover shrink-0"
-                        />
-                      )}
+                      <LabelEntryThumb src={entry.image} name={entry.name} />
                       <div className="min-w-0">
                         <p className="truncate text-xs font-bold text-foreground">
                           {entry.name}

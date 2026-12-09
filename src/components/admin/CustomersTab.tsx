@@ -2,6 +2,8 @@
 
 import React, { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import {
+  ChevronLeft,
+  ChevronRight,
   Eye,
   Mail,
   MapPin,
@@ -16,7 +18,7 @@ import {
 } from "lucide-react";
 import { useAdminStore } from "@/lib/admin-store";
 import type { Customer, Order, POSSale } from "@/lib/types";
-import { formatINR } from "@/lib/pricing";
+import { formatINR, round2 } from "@/lib/pricing";
 import { formatISTDate, formatISTDateTime, toEpochMs } from "@/lib/date-utils";
 import { useToast } from "@/components/admin/ui/Toast";
 import { ConfirmDialog, Modal } from "@/components/admin/ui/Overlays";
@@ -37,6 +39,8 @@ function phoneKey(raw?: string): string {
   return digits.length >= 10 ? digits.slice(-10) : digits;
 }
 
+const CUSTOMERS_PER_PAGE = 25;
+
 export interface CustomersTabProps {
   initialCustomerId?: string;
   deepLinkToken?: number;
@@ -52,6 +56,7 @@ export function CustomersTab({ initialCustomerId, deepLinkToken }: CustomersTabP
   const [channelFilter, setChannelFilter] = useState<"all" | "POS" | "Online">("all");
   const [search, setSearch] = useState("");
   const deferredSearch = useDeferredValue(search);
+  const [currentPage, setCurrentPage] = useState(1);
 
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
   const [detailCustomerId, setDetailCustomerId] = useState<string | null>(null);
@@ -60,6 +65,7 @@ export function CustomersTab({ initialCustomerId, deepLinkToken }: CustomersTabP
     url: string;
     name: string;
   } | null>(null);
+  const [failedAvatarUrls, setFailedAvatarUrls] = useState<Set<string>>(() => new Set());
   const [customerToDelete, setCustomerToDelete] = useState<Customer | null>(null);
   const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -67,6 +73,7 @@ export function CustomersTab({ initialCustomerId, deepLinkToken }: CustomersTabP
   const customers = useMemo(() => db?.customers ?? [], [db?.customers]);
   const orders = useMemo(() => db?.orders ?? [], [db?.orders]);
   const posSales = useMemo(() => db?.posSales ?? [], [db?.posSales]);
+  const posReturns = useMemo(() => db?.posReturns ?? [], [db?.posReturns]);
   const products = useMemo(() => db?.products ?? [], [db?.products]);
 
   const appliedCustomerKeyRef = useRef<string | null>(null);
@@ -118,19 +125,38 @@ export function CustomersTab({ initialCustomerId, deepLinkToken }: CustomersTabP
           s.customerId === c.id ||
           (cPhone && phoneKey(s.customerPhone) === cPhone),
       );
-      const validOrdersSpend = matchedOrders
-        .filter((o) => o.status !== "cancelled" && o.status !== "refunded")
-        .reduce((sum, o) => sum + Number(o.total || 0), 0);
-      const validPosSpend = matchedPos
-        .filter((s) => s.status !== "voided")
-        .reduce((sum, s) => sum + Number(s.total || 0), 0);
+      const activeOrders = matchedOrders.filter(
+        (o) => o.status !== "cancelled" && o.status !== "refunded",
+      );
+      const activePos = matchedPos.filter((s) => s.status !== "voided");
+      const matchedPosIds = new Set(matchedPos.map((s) => s.id));
 
-      const countFromRecords = matchedOrders.length + matchedPos.length;
-      const spendFromRecords = validOrdersSpend + validPosSpend;
+      const validOrdersSpend = activeOrders.reduce(
+        (sum, o) => sum + Number(o.total || 0),
+        0,
+      );
+      const grossPosSpend = activePos.reduce(
+        (sum, s) => sum + Number(s.total || 0),
+        0,
+      );
+      const posRefunds = posReturns
+        .filter(
+          (r) =>
+            !(r as { isDeleted?: boolean }).isDeleted &&
+            (matchedPosIds.has(r.posSaleId) ||
+              r.customerId === c.id ||
+              (cPhone.length >= 10 && phoneKey(r.customerPhone) === cPhone)),
+        )
+        .reduce((sum, r) => sum + Number(r.totalRefund || 0), 0);
+      const validPosSpend = Math.max(0, round2(grossPosSpend - posRefunds));
+
+      const countFromRecords = activeOrders.length + activePos.length;
+      const spendFromRecords = round2(validOrdersSpend + validPosSpend);
+      const hasRecords = matchedOrders.length > 0 || matchedPos.length > 0;
 
       map.set(c.id, {
-        orderCount: Math.max(c.totalOrders || 0, countFromRecords),
-        totalSpend: Math.max(c.totalSpent || 0, spendFromRecords),
+        orderCount: hasRecords ? countFromRecords : (c.totalOrders || 0),
+        totalSpend: hasRecords ? spendFromRecords : (c.totalSpent || 0),
         orders: matchedOrders.sort(
           (a, b) => toEpochMs(b.createdAt) - toEpochMs(a.createdAt),
         ),
@@ -140,16 +166,24 @@ export function CustomersTab({ initialCustomerId, deepLinkToken }: CustomersTabP
       });
     }
     return map;
-  }, [customers, orders, posSales]);
+  }, [customers, orders, posSales, posReturns]);
 
   // Combined spend header
   const combinedMetrics = useMemo(() => {
     const onlineSpend = orders
       .filter((o) => o.status !== "cancelled" && o.status !== "refunded")
       .reduce((sum, o) => sum + Number(o.total || 0), 0);
-    const offlineSpend = posSales
-      .filter((s) => s.status !== "voided")
-      .reduce((sum, s) => sum + Number(s.total || 0), 0);
+    const totalPosRefunds = posReturns
+      .filter((r) => !(r as { isDeleted?: boolean }).isDeleted)
+      .reduce((sum, r) => sum + Number(r.totalRefund || 0), 0);
+    const offlineSpend = Math.max(
+      0,
+      round2(
+        posSales
+          .filter((s) => s.status !== "voided")
+          .reduce((sum, s) => sum + Number(s.total || 0), 0) - totalPosRefunds,
+      ),
+    );
     const offlineSet = new Set(
       posSales
         .filter((s) => s.status !== "voided")
@@ -157,11 +191,11 @@ export function CustomersTab({ initialCustomerId, deepLinkToken }: CustomersTabP
     );
 
     return {
-      combinedSpend: onlineSpend + offlineSpend,
+      combinedSpend: round2(onlineSpend + offlineSpend),
       offlineCount: offlineSet.size,
       customerSessionsCount: (db?.sessions ?? []).filter((s) => s.role === "customer").length,
     };
-  }, [orders, posSales, db?.sessions]);
+  }, [orders, posSales, posReturns, db?.sessions]);
 
   const filtered = useMemo(() => {
     const q = deferredSearch.trim().toLowerCase();
@@ -180,6 +214,22 @@ export function CustomersTab({ initialCustomerId, deepLinkToken }: CustomersTabP
         c.address.toLowerCase().includes(q),
     );
   }, [customers, channelFilter, deferredSearch]);
+
+  const totalPages = Math.max(1, Math.ceil(filtered.length / CUSTOMERS_PER_PAGE));
+  const safePage = Math.min(currentPage, totalPages);
+  const paginatedCustomers = useMemo(() => {
+    const start = (safePage - 1) * CUSTOMERS_PER_PAGE;
+    return filtered.slice(start, start + CUSTOMERS_PER_PAGE);
+  }, [filtered, safePage]);
+
+  const markAvatarFailed = (url: string) => {
+    setFailedAvatarUrls((prev) => {
+      if (prev.has(url)) return prev;
+      const next = new Set(prev);
+      next.add(url);
+      return next;
+    });
+  };
 
   const selectedCustomers = useMemo(
     () => filtered.filter((c) => selectedIds.has(c.id)),
@@ -385,7 +435,10 @@ export function CustomersTab({ initialCustomerId, deepLinkToken }: CustomersTabP
                   <button
                     key={pill.id}
                     type="button"
-                    onClick={() => setChannelFilter(pill.id)}
+                    onClick={() => {
+                      setChannelFilter(pill.id);
+                      setCurrentPage(1);
+                    }}
                     className={`rounded-lg px-2.5 py-1 transition cursor-pointer ${
                       channelFilter === pill.id
                         ? "bg-card text-foreground shadow-2xs border border-border/60"
@@ -403,7 +456,10 @@ export function CustomersTab({ initialCustomerId, deepLinkToken }: CustomersTabP
               <input
                 type="text"
                 value={search}
-                onChange={(e) => setSearch(e.target.value)}
+                onChange={(e) => {
+                  setSearch(e.target.value);
+                  setCurrentPage(1);
+                }}
                 placeholder="Search by name, phone, email, city…"
                 aria-label="Search customers"
                 className="w-full rounded-full border border-[var(--input)] bg-[var(--surface-subtle)] py-2 pl-10 pr-8 text-xs text-foreground outline-none focus:bg-card focus:border-primary focus:ring-2 focus:ring-primary/15 transition"
@@ -411,7 +467,10 @@ export function CustomersTab({ initialCustomerId, deepLinkToken }: CustomersTabP
               {search && (
                 <button
                   type="button"
-                  onClick={() => setSearch("")}
+                  onClick={() => {
+                    setSearch("");
+                    setCurrentPage(1);
+                  }}
                   aria-label="Clear search"
                   className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground cursor-pointer"
                 >
@@ -463,14 +522,14 @@ export function CustomersTab({ initialCustomerId, deepLinkToken }: CustomersTabP
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border/70">
-                  {filtered.length === 0 ? (
+                  {paginatedCustomers.length === 0 ? (
                     <tr>
                       <td colSpan={7} className="py-12 text-center text-muted-foreground">
                         No customers found matching your search.
                       </td>
                     </tr>
                   ) : (
-                    filtered.map((c) => {
+                    paginatedCustomers.map((c) => {
                       const isSelected = selectedIds.has(c.id);
                       const st = customerStats.get(c.id);
                       const orderCount = st?.orderCount ?? c.totalOrders ?? 0;
@@ -482,6 +541,7 @@ export function CustomersTab({ initialCustomerId, deepLinkToken }: CustomersTabP
                         .join("")
                         .toUpperCase();
                       const waNum = normalizeWaPhone(c.phone);
+                      const hasAvatar = Boolean(c.avatarUrl && !failedAvatarUrls.has(c.avatarUrl));
 
                       return (
                         <tr
@@ -505,21 +565,22 @@ export function CustomersTab({ initialCustomerId, deepLinkToken }: CustomersTabP
                               <button
                                 type="button"
                                 onClick={() => {
-                                  if (c.avatarUrl) {
+                                  if (hasAvatar && c.avatarUrl) {
                                     setAvatarLightbox({ url: c.avatarUrl, name: c.name });
                                   } else {
                                     setDetailCustomerId(c.id);
                                   }
                                 }}
                                 title={
-                                  c.avatarUrl ? "Enlarge avatar" : "View customer profile"
+                                  hasAvatar ? "Enlarge avatar" : "View customer profile"
                                 }
                                 className="size-10 rounded-full border border-border bg-primary/10 overflow-hidden shrink-0 flex items-center justify-center font-serif text-sm font-bold text-primary cursor-pointer hover:ring-2 hover:ring-primary/30 transition"
                               >
-                                {c.avatarUrl ? (
+                                {hasAvatar && c.avatarUrl ? (
                                   <img
                                     src={c.avatarUrl}
                                     alt={c.name}
+                                    onError={() => markAvatarFailed(c.avatarUrl!)}
                                     className="size-full object-cover"
                                   />
                                 ) : (
@@ -615,6 +676,41 @@ export function CustomersTab({ initialCustomerId, deepLinkToken }: CustomersTabP
                 </tbody>
               </table>
             </div>
+            {totalPages > 1 && (
+              <div className="flex items-center justify-between border-t border-border px-4 py-3 bg-[var(--surface-subtle)]">
+                <p className="text-xs text-muted-foreground tabular-nums">
+                  Showing{" "}
+                  <strong className="text-foreground">
+                    {(safePage - 1) * CUSTOMERS_PER_PAGE + 1}–
+                    {Math.min(safePage * CUSTOMERS_PER_PAGE, filtered.length)}
+                  </strong>{" "}
+                  of <strong className="text-foreground">{filtered.length}</strong> customers
+                  (Page {safePage} of {totalPages})
+                </p>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    disabled={safePage <= 1}
+                    onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                    aria-label="Previous customers page"
+                    className="inline-flex items-center gap-1 rounded-lg border border-border bg-card px-2.5 py-1.5 text-xs font-bold text-foreground hover:bg-muted disabled:opacity-40 cursor-pointer"
+                  >
+                    <ChevronLeft className="size-3.5" />
+                    <span>Previous</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={safePage >= totalPages}
+                    onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                    aria-label="Next customers page"
+                    className="inline-flex items-center gap-1 rounded-lg border border-border bg-card px-2.5 py-1.5 text-xs font-bold text-foreground hover:bg-muted disabled:opacity-40 cursor-pointer"
+                  >
+                    <span>Next</span>
+                    <ChevronRight className="size-3.5" />
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
         </div>
       )}
@@ -666,7 +762,10 @@ export function CustomersTab({ initialCustomerId, deepLinkToken }: CustomersTabP
                 <button
                   type="button"
                   onClick={() => {
-                    if (activeDetailCustomer.avatarUrl) {
+                    if (
+                      activeDetailCustomer.avatarUrl &&
+                      !failedAvatarUrls.has(activeDetailCustomer.avatarUrl)
+                    ) {
                       setAvatarLightbox({
                         url: activeDetailCustomer.avatarUrl,
                         name: activeDetailCustomer.name,
@@ -675,10 +774,12 @@ export function CustomersTab({ initialCustomerId, deepLinkToken }: CustomersTabP
                   }}
                   className="size-16 rounded-full border-2 border-card bg-primary/15 overflow-hidden shrink-0 flex items-center justify-center font-serif text-xl font-bold text-primary shadow-sm cursor-pointer"
                 >
-                  {activeDetailCustomer.avatarUrl ? (
+                  {activeDetailCustomer.avatarUrl &&
+                  !failedAvatarUrls.has(activeDetailCustomer.avatarUrl) ? (
                     <img
                       src={activeDetailCustomer.avatarUrl}
                       alt={activeDetailCustomer.name}
+                      onError={() => markAvatarFailed(activeDetailCustomer.avatarUrl!)}
                       className="size-full object-cover"
                     />
                   ) : (
@@ -833,11 +934,23 @@ export function CustomersTab({ initialCustomerId, deepLinkToken }: CustomersTabP
       >
         {avatarLightbox && (
           <div className="flex justify-center">
-            <img
-              src={avatarLightbox.url}
-              alt={avatarLightbox.name}
-              className="max-h-[65vh] w-auto rounded-2xl object-contain"
-            />
+            {failedAvatarUrls.has(avatarLightbox.url) ? (
+              <div className="size-32 rounded-full border border-border bg-primary/10 flex items-center justify-center font-serif text-3xl font-bold text-primary">
+                {avatarLightbox.name
+                  .split(" ")
+                  .map((n) => n[0])
+                  .slice(0, 2)
+                  .join("")
+                  .toUpperCase() || "TC"}
+              </div>
+            ) : (
+              <img
+                src={avatarLightbox.url}
+                alt={avatarLightbox.name}
+                onError={() => markAvatarFailed(avatarLightbox.url)}
+                className="max-h-[65vh] w-auto rounded-2xl object-contain"
+              />
+            )}
           </div>
         )}
       </Modal>

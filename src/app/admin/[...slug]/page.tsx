@@ -2,15 +2,42 @@ import React, { Suspense } from "react";
 import type { Metadata } from "next";
 import { AdminWorkspace } from "@/components/admin/AdminWorkspace";
 
-export const metadata: Metadata = {
-  title: "Admin Portal | Teena Collection",
-  description:
-    "Teena Collection boutique management portal: POS billing, inventory catalog, customers, analytics & settings.",
-  robots: {
-    index: false,
-    follow: false,
-  },
+const SLUG_TITLES: Record<string, string> = {
+  dashboard: "Dashboard",
+  billing: "POS & Billing",
+  pos: "POS Billing",
+  "pos/returns": "POS Returns",
+  "pos-returns": "POS Returns",
+  labels: "Barcode Labels",
+  analytics: "Offline Sales Analytics",
+  products: "Products & Stock",
+  inventory: "Products & Stock",
+  "bulk-import": "Bulk Import",
+  categories: "Categories",
+  customers: "Customers",
+  settings: "Settings",
+  admins: "Admin & Sessions",
 };
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ slug: string[] }>;
+}): Promise<Metadata> {
+  const { slug } = await params;
+  const clean = (slug || []).map((s) => s.trim().toLowerCase()).filter(Boolean);
+  const joined = clean.join("/");
+  const title = SLUG_TITLES[joined] || SLUG_TITLES[clean[0] || ""] || "Admin Portal";
+  return {
+    title,
+    description:
+      "Teena Collection boutique management portal: POS billing, inventory catalog, customers, analytics & settings.",
+    robots: {
+      index: false,
+      follow: false,
+    },
+  };
+}
 
 function resolveSlugRoute(segments: string[]): {
   initialTab: string;

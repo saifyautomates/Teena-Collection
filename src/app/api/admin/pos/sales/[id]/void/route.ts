@@ -6,6 +6,7 @@ import {
   generateId,
   phoneDigits,
   restoreCatalogStockForItems,
+  syncProductStockFromVariants,
 } from "@/lib/db";
 import { nowISO } from "@/lib/date-utils";
 import { calculateCouponDiscount, round2 } from "@/lib/pricing";
@@ -32,6 +33,13 @@ export async function POST(
         return { sale, alreadyVoided: true, status: 200 as const };
       }
 
+      if (db.posReturns.some((r) => r.posSaleId === id)) {
+        return {
+          error: `Cannot void POS sale ${sale.invoiceNumber}: linked POS return record(s) exist. Delete the return(s) first.`,
+          status: 409 as const,
+        };
+      }
+
       const ts = nowISO();
       sale.status = "voided";
       sale.voidReason = reason;
@@ -41,15 +49,32 @@ export async function POST(
           .map((item) => {
             const soldQty = Math.max(0, Math.floor(item.quantity || 0));
             const retQty = Math.max(0, Math.floor(item.returnedQty || 0));
+            const qty = Math.max(0, soldQty - retQty);
+            let variantId = item.variantId;
+            if (!item.isCustom && !variantId) {
+              const prod = db.products.find((p) => p.id === item.productId);
+              if (prod && prod.variants.length > 0) {
+                variantId =
+                  prod.variants.find((v) => v.sku === item.sku)?.id || prod.variants[0]?.id;
+              }
+            }
             return {
               ...item,
-              quantity: Math.max(0, soldQty - retQty),
+              variantId,
+              quantity: qty,
             };
           })
           .filter((item) => item.quantity > 0);
 
         if (unreturnedItems.length > 0) {
           restoreCatalogStockForItems(db.products, unreturnedItems);
+          for (const item of unreturnedItems) {
+            if (item.isCustom) continue;
+            const prod = db.products.find((p) => p.id === item.productId);
+            if (prod && prod.variants.length > 0) {
+              syncProductStockFromVariants(prod);
+            }
+          }
         }
         sale.stockRestored = true;
       }
@@ -93,7 +118,7 @@ export async function POST(
         : sale.customerPhone
           ? db.customers.find(
               (c) =>
-                phoneDigits(sale.customerPhone!).length >= 8 &&
+                phoneDigits(sale.customerPhone!).length >= 10 &&
                 phoneDigits(c.phone) === phoneDigits(sale.customerPhone!),
             )
           : undefined;

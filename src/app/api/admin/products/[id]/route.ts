@@ -184,9 +184,23 @@ export async function PATCH(
         if (prod.variants.length === 1) {
           prod.variants[0].stock = nextStock;
         } else if (prod.variants.length > 1) {
-          // Distribute proportionally or apply to first variant when quick stock edited directly
-          const delta = nextStock - prod.stock;
-          prod.variants[0].stock = Math.max(0, prod.variants[0].stock + delta);
+          const currentVariantSum = prod.variants.reduce(
+            (sum, v) => sum + Math.max(0, Math.floor(Number(v.stock || 0))),
+            0,
+          );
+          const delta = nextStock - currentVariantSum;
+          if (delta > 0) {
+            prod.variants[0].stock = Math.max(0, Math.floor(Number(prod.variants[0].stock || 0))) + delta;
+          } else if (delta < 0) {
+            let remainingToDeduct = Math.abs(delta);
+            for (const v of prod.variants) {
+              if (remainingToDeduct <= 0) break;
+              const current = Math.max(0, Math.floor(Number(v.stock || 0)));
+              const take = Math.min(current, remainingToDeduct);
+              v.stock = current - take;
+              remainingToDeduct -= take;
+            }
+          }
         }
         prod.stock = nextStock;
       }

@@ -1,6 +1,8 @@
 import React, { Suspense } from "react";
 import type { Metadata } from "next";
+import { connection } from "next/server";
 import { PolicyPageClient } from "@/components/storefront/PolicyPageClient";
+import { getStorefrontSsrBootstrap } from "@/components/storefront/storefront-ssr";
 import { SHOP_POLICIES } from "@/lib/shop-copy";
 
 export async function generateMetadata({
@@ -82,8 +84,12 @@ async function PolicyContent({
 }: {
   params: Promise<{ slug: string }>;
 }) {
-  const { slug } = await params;
-  return <PolicyPageClient slug={slug} />;
+  await connection();
+  const [{ slug }, initialData] = await Promise.all([
+    params,
+    getStorefrontSsrBootstrap(),
+  ]);
+  return <PolicyPageClient slug={slug} initialData={initialData} />;
 }
 
 export default function PolicyPage({

@@ -8,7 +8,7 @@ import { useToast } from "@/components/admin/ui/Toast";
 import { Modal } from "@/components/admin/ui/Overlays";
 import { encodeCode128B } from "@/lib/barcode-svg";
 import { formatISTDateTime } from "@/lib/date-utils";
-import { formatINR, round2 } from "@/lib/pricing";
+import { calculateProRataLineBreakdowns, formatINR, round2 } from "@/lib/pricing";
 import { buildThermalReceiptHtml, printHtmlDocument } from "@/lib/print-utils";
 
 const FALLBACK_SETTINGS = {
@@ -41,8 +41,25 @@ export function ThermalReceipt({ open, sale, order, onClose }: ThermalReceiptPro
   const subtotal = sale?.subtotal ?? order?.subtotal ?? 0;
   const discountAmount = sale?.discountAmount ?? order?.discountAmount ?? 0;
   const creditApplied = sale?.creditApplied ?? 0;
-  const gstTotal = sale?.gstTotal ?? order?.gstTotal ?? 0;
+  const roundOff = sale?.roundOff ?? 0;
   const total = sale?.total ?? order?.total ?? 0;
+
+  const proRata = useMemo(() => {
+    const netGoodsTotal = sale
+      ? round2(Math.max(0, total - roundOff))
+      : Math.max(0, round2(subtotal - discountAmount));
+    return calculateProRataLineBreakdowns(
+      items.map((item) => ({
+        unitPrice: item.unitPrice,
+        quantity: item.quantity,
+        gstRate: item.gstRate,
+      })),
+      netGoodsTotal,
+    );
+  }, [items, sale, total, roundOff, subtotal, discountAmount]);
+
+  const taxableSubtotal = sale?.taxableSubtotal ?? proRata.taxableSubtotal;
+  const gstTotal = sale?.gstTotal ?? order?.gstTotal ?? proRata.gstTotal;
   const moneyCollected =
     sale?.moneyCollected ?? (order?.paymentStatus === "paid" ? order.total : 0);
   const paymentMethod = sale?.paymentMethod || order?.paymentMethod || "Cash";
@@ -160,16 +177,26 @@ export function ThermalReceipt({ open, sale, order, onClose }: ThermalReceiptPro
         <div className="space-y-2 border-b border-dashed border-stone-400 pb-2.5">
           {items.map((item, idx) => {
             const variant = [item.size, item.color].filter(Boolean).join(" / ");
-            const lineTotal = round2(item.unitPrice * item.quantity);
+            const lineBreak = proRata.lines[idx];
+            const grossLine = round2(item.unitPrice * item.quantity);
+            const netLine = lineBreak ? lineBreak.netLineTotal : grossLine;
+            const gstRate = lineBreak ? lineBreak.gstRate : item.gstRate ?? 5;
             return (
               <div key={`${item.sku}-${idx}`} className="border-b border-dotted border-stone-200 pb-1.5 last:border-b-0 last:pb-0">
                 <div className="flex justify-between gap-2 font-bold">
                   <span className="break-words">{item.name}</span>
-                  <span className="shrink-0 tabular-nums">{formatINR(lineTotal)}</span>
+                  <span className="shrink-0 tabular-nums">
+                    {netLine < grossLine && (
+                      <span className="mr-1 text-[9.5px] font-normal text-stone-400 line-through">
+                        {formatINR(grossLine)}
+                      </span>
+                    )}
+                    {formatINR(netLine)}
+                  </span>
                 </div>
                 <div className="text-[9.5px] text-stone-600 tabular-nums">
                   {item.quantity} × {formatINR(item.unitPrice)}
-                  {variant ? ` · ${variant}` : ""} · HSN {item.hsnCode || "6204"} ({item.gstRate ?? 5}% GST)
+                  {variant ? ` · ${variant}` : ""} · HSN {item.hsnCode || "6204"} ({gstRate}% GST)
                 </div>
               </div>
             );
@@ -200,24 +227,43 @@ export function ThermalReceipt({ open, sale, order, onClose }: ThermalReceiptPro
               <span className="tabular-nums">{formatINR(order.codFee)}</span>
             </div>
           )}
+          <div className="flex justify-between text-[10px] text-stone-500">
+            <span>Taxable Value</span>
+            <span className="tabular-nums">{formatINR(taxableSubtotal)}</span>
+          </div>
+          <div className="flex justify-between text-[10px] text-stone-500">
+            <span>Included GST (CGST + SGST)</span>
+            <span className="tabular-nums">{formatINR(gstTotal)}</span>
+          </div>
+          {roundOff !== 0 && (
+            <div className="flex justify-between text-[10px] text-stone-500">
+              <span>Round-Off</span>
+              <span className="tabular-nums">
+                {roundOff > 0 ? "+" : "-"}
+                {formatINR(Math.abs(roundOff))}
+              </span>
+            </div>
+          )}
+          <div className="mt-1.5 flex justify-between border-t border-stone-900 pt-1.5 text-xs font-black">
+            <span>NET PAYABLE</span>
+            <span className="tabular-nums">{formatINR(total)}</span>
+          </div>
           {creditApplied > 0 && (
             <div className="flex justify-between font-semibold text-[#8B2020]">
               <span>Store Credit ({sale?.creditVoucherCode || "Voucher"})</span>
               <span className="tabular-nums">-{formatINR(creditApplied)}</span>
             </div>
           )}
-          <div className="flex justify-between text-[10px] text-stone-500">
-            <span>Included GST (CGST + SGST)</span>
-            <span className="tabular-nums">{formatINR(gstTotal)}</span>
-          </div>
-          <div className="mt-1.5 flex justify-between border-t border-stone-900 pt-1.5 text-xs font-black">
-            <span>NET PAYABLE</span>
-            <span className="tabular-nums">{formatINR(total)}</span>
-          </div>
           {sale && (
             <div className="flex justify-between text-[10.5px] font-semibold text-stone-700">
               <span>Collected ({paymentMethod})</span>
               <span className="tabular-nums">{formatINR(moneyCollected)}</span>
+            </div>
+          )}
+          {sale?.paymentMethod === "Split" && sale.splitBreakdown && (
+            <div className="text-right text-[9.5px] text-stone-500 tabular-nums">
+              Cash {formatINR(sale.splitBreakdown.cash)} · UPI {formatINR(sale.splitBreakdown.upi)} · Card{" "}
+              {formatINR(sale.splitBreakdown.card)}
             </div>
           )}
           {sale?.changeDue !== undefined && sale.changeDue > 0 && (

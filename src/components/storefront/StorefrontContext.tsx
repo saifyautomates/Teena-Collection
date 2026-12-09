@@ -37,9 +37,9 @@ interface StorefrontContextValue {
   notifyStore: (type: "success" | "error" | "info", text: string) => void;
 }
 
-const ADMIN_MODE_STORAGE_KEY = "teena_inline_admin_mode";
 const SYNC_CHANNEL_NAME = "teena_admin_sync";
 const LOCAL_REFRESH_EVENT = "teena_storefront_refresh";
+const VISITOR_SESSION_KEY = "teena_store_visited";
 
 const StorefrontContext = createContext<StorefrontContextValue | null>(null);
 
@@ -59,20 +59,32 @@ function normalizeShopOnlyPayload(
   };
 }
 
-export function StorefrontProvider({ children }: { children: React.ReactNode }) {
-  const [data, setData] = useState<StoreBootstrapPayload | null>(null);
-  const [loading, setLoading] = useState(true);
+function resolveReferrerHost(): string {
+  try {
+    if (!document.referrer) return "Direct";
+    return new URL(document.referrer).hostname || "Direct";
+  } catch {
+    return "Direct";
+  }
+}
+
+export function StorefrontProvider({
+  children,
+  initialData = null,
+}: {
+  children: React.ReactNode;
+  initialData?: StoreBootstrapPayload | null;
+}) {
+  const normalizedInitial = useMemo(
+    () => (initialData ? normalizeShopOnlyPayload(initialData) : null),
+    [initialData],
+  );
+
+  const [refreshedData, setRefreshedData] = useState<StoreBootstrapPayload | null>(null);
+  const data = refreshedData ?? normalizedInitial;
+  const [loading, setLoading] = useState(!normalizedInitial);
   const [error, setError] = useState<string | null>(null);
 
-  const [isAdmin, setIsAdmin] = useState(false);
-  const [adminEditPreference, setAdminEditPreference] = useState<boolean>(() => {
-    if (typeof window === "undefined") return false;
-    try {
-      return window.localStorage.getItem(ADMIN_MODE_STORAGE_KEY) === "1";
-    } catch {
-      return false;
-    }
-  });
   const [maintenanceBypass, setMaintenanceBypass] = useState(false);
   const [toastMsg, setToastMsg] = useState<StoreToastMessage | null>(null);
 
@@ -112,7 +124,7 @@ export function StorefrontProvider({ children }: { children: React.ReactNode }) 
       if (!res.ok || !json.ok || !json.data) {
         throw new Error(json.error || "Failed to load boutique showcase.");
       }
-      setData(normalizeShopOnlyPayload(json.data));
+      setRefreshedData(normalizeShopOnlyPayload(json.data));
       setError(null);
     } catch (err) {
       setError((err as Error).message || "Unable to load boutique information.");
@@ -121,28 +133,10 @@ export function StorefrontProvider({ children }: { children: React.ReactNode }) 
     }
   }, []);
 
-  const checkAdminSession = useCallback(async () => {
-    try {
-      const res = await fetch("/api/admin/auth/session", {
-        method: "GET",
-        cache: "no-store",
-        credentials: "same-origin",
-      });
-      if (!res.ok) {
-        setIsAdmin(false);
-        return;
-      }
-      const json = (await res.json()) as {
-        ok: boolean;
-        data?: { authenticated?: boolean };
-      };
-      setIsAdmin(Boolean(json.ok && json.data?.authenticated));
-    } catch {
-      setIsAdmin(false);
-    }
-  }, []);
-
+  // Only fetch /api/store/bootstrap on mount when SSR did not supply initialData
   useEffect(() => {
+    if (normalizedInitial) return;
+
     let active = true;
     fetch("/api/store/bootstrap", {
       method: "GET",
@@ -158,7 +152,7 @@ export function StorefrontProvider({ children }: { children: React.ReactNode }) 
         if (!res.ok || !json.ok || !json.data) {
           throw new Error(json.error || "Failed to load boutique showcase.");
         }
-        setData(normalizeShopOnlyPayload(json.data));
+        setRefreshedData(normalizeShopOnlyPayload(json.data));
         setError(null);
       })
       .catch((err) => {
@@ -169,41 +163,17 @@ export function StorefrontProvider({ children }: { children: React.ReactNode }) 
         if (active) setLoading(false);
       });
 
-    fetch("/api/admin/auth/session", {
-      method: "GET",
-      cache: "no-store",
-      credentials: "same-origin",
-    })
-      .then(async (res) => {
-        if (!active) return;
-        if (!res.ok) {
-          setIsAdmin(false);
-          return;
-        }
-        const json = (await res.json()) as {
-          ok: boolean;
-          data?: { authenticated?: boolean };
-        };
-        if (active) {
-          setIsAdmin(Boolean(json.ok && json.data?.authenticated));
-        }
-      })
-      .catch(() => {
-        if (active) setIsAdmin(false);
-      });
-
     return () => {
       active = false;
     };
-  }, []);
+  }, [normalizedInitial]);
 
-  // Visitor telemetry (once per browser session)
+  // Visitor telemetry (at most once per browser tab session)
   useEffect(() => {
     if (typeof window === "undefined") return;
     try {
-      const key = `teena_visited_${window.location.pathname}`;
-      if (window.sessionStorage.getItem(key)) return;
-      window.sessionStorage.setItem(key, "1");
+      if (window.sessionStorage.getItem(VISITOR_SESSION_KEY)) return;
+      window.sessionStorage.setItem(VISITOR_SESSION_KEY, "1");
       const isMobile = window.innerWidth < 768;
       void fetch("/api/store/visitors", {
         method: "POST",
@@ -211,7 +181,7 @@ export function StorefrontProvider({ children }: { children: React.ReactNode }) 
         body: JSON.stringify({
           path: window.location.pathname || "/",
           device: isMobile ? "Mobile" : "Desktop",
-          referrer: document.referrer ? new URL(document.referrer).hostname : "Direct",
+          referrer: resolveReferrerHost(),
           city: "Kota",
           durationSec: 45,
         }),
@@ -221,7 +191,7 @@ export function StorefrontProvider({ children }: { children: React.ReactNode }) 
     }
   }, []);
 
-  // Cross-tab BroadcastChannel + local event + window focus live sync
+  // Cross-tab BroadcastChannel + local event live sync (no window.focus refetch)
   useEffect(() => {
     if (!tabIdRef.current) {
       tabIdRef.current = `sf-${Math.random().toString(36).slice(2, 9)}`;
@@ -229,37 +199,28 @@ export function StorefrontProvider({ children }: { children: React.ReactNode }) 
     const onLocalRefresh = () => {
       void fetchBootstrap();
     };
-    const onFocus = () => {
-      void fetchBootstrap();
-      void checkAdminSession();
-    };
 
     window.addEventListener(LOCAL_REFRESH_EVENT, onLocalRefresh);
-    window.addEventListener("focus", onFocus);
 
     let ch: BroadcastChannel | null = null;
     if (typeof BroadcastChannel !== "undefined") {
       ch = new BroadcastChannel(SYNC_CHANNEL_NAME);
       channelRef.current = ch;
       ch.onmessage = (e: MessageEvent) => {
-        const msg = e.data as { type?: string; sourceId?: string; reason?: string } | undefined;
+        const msg = e.data as { type?: string; sourceId?: string } | undefined;
         if (!msg || msg.type !== "sync") return;
         if (msg.sourceId !== tabIdRef.current) {
           void fetchBootstrap();
-          if (msg.reason === "login" || msg.reason === "logout") {
-            void checkAdminSession();
-          }
         }
       };
     }
 
     return () => {
       window.removeEventListener(LOCAL_REFRESH_EVENT, onLocalRefresh);
-      window.removeEventListener("focus", onFocus);
       ch?.close();
       if (channelRef.current === ch) channelRef.current = null;
     };
-  }, [fetchBootstrap, checkAdminSession]);
+  }, [fetchBootstrap]);
 
   const notifySync = useCallback((reason = "storefront-update") => {
     if (typeof window === "undefined") return;
@@ -277,29 +238,16 @@ export function StorefrontProvider({ children }: { children: React.ReactNode }) 
   }, []);
 
   const toggleAdminMode = useCallback(() => {
-    if (!isAdmin) return;
-    setAdminEditPreference((prev) => {
-      const next = !prev;
-      try {
-        window.localStorage.setItem(ADMIN_MODE_STORAGE_KEY, next ? "1" : "0");
-      } catch {
-        // ignore
-      }
-      notifyStore(
-        "info",
-        next ? "Inline Admin Edit Mode ON" : "Inline Admin Edit Mode OFF",
-      );
-      return next;
-    });
-  }, [isAdmin, notifyStore]);
+    // Public storefront never polls /api/admin/auth/session
+  }, []);
 
   const value = useMemo<StorefrontContextValue>(
     () => ({
       data,
       loading,
       error,
-      isAdmin,
-      adminMode: isAdmin && adminEditPreference,
+      isAdmin: false,
+      adminMode: false,
       toggleAdminMode,
       maintenanceBypass,
       setMaintenanceBypass,
@@ -311,8 +259,6 @@ export function StorefrontProvider({ children }: { children: React.ReactNode }) 
       data,
       loading,
       error,
-      isAdmin,
-      adminEditPreference,
       toggleAdminMode,
       maintenanceBypass,
       fetchBootstrap,

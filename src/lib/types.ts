@@ -204,6 +204,8 @@ export interface POSSale {
   creditVoucherCode?: string;
   creditApplied: number;
   gstTotal: number;
+  taxableSubtotal?: number;
+  roundOff?: number;
   total: number;          // Final billed amount after discounts
   moneyCollected: number; // Cash/UPI/Card collected (excl. store credit)
   paymentMethod: "Cash" | "UPI" | "Card" | "Split";
@@ -251,6 +253,8 @@ export interface POSReturnItem {
   color?: string;
   quantity: number;
   unitPaidPrice: number;
+  unitCost?: number;
+  saleItemIndex?: number;
   lineRefund: number;
 }
 
@@ -591,6 +595,9 @@ export interface HeldPOSCart {
   customerPhone?: string;
   discountType: "none" | "percentage" | "fixed";
   discountValue: number;
+  appliedCouponCode?: string;
+  creditVoucherCode?: string;
+  finalPaidOverride?: number;
   notes?: string;
   heldAt: string;
 }

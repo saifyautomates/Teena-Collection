@@ -64,6 +64,7 @@ function QuickVariantStockModalInner({
   const [simpleStock, setSimpleStock] = useState<number>(product.stock || 0);
   const [isSaving, setIsSaving] = useState(false);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [imgFailed, setImgFailed] = useState(false);
 
   const hasVariants = variants.length > 0;
 
@@ -145,10 +146,11 @@ function QuickVariantStockModalInner({
         zIndexClass="z-[160]"
         title={
           <div className="flex items-center gap-3 min-w-0">
-            {product.image ? (
+            {product.image && !imgFailed ? (
               <img
                 src={product.image}
                 alt={product.name}
+                onError={() => setImgFailed(true)}
                 className="size-11 rounded-xl object-cover border border-border bg-muted shrink-0"
               />
             ) : (

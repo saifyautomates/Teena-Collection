@@ -40,6 +40,7 @@ interface GlobalGoogleAuthState {
   accessToken: string | null;
   expiresAtMs: number;
   mode: GoogleAuthMode;
+  rawEnvKey: string;
   credentialFingerprint: string;
   inflightRefresh: Promise<string> | null;
 }
@@ -54,6 +55,7 @@ function getAuthState(): GlobalGoogleAuthState {
       accessToken: null,
       expiresAtMs: 0,
       mode: "none",
+      rawEnvKey: "",
       credentialFingerprint: "",
       inflightRefresh: null,
     };
@@ -137,22 +139,44 @@ function getServiceAccountCredentials(): ServiceAccountCredentials | null {
   return null;
 }
 
-function computeCredentialFingerprint(): string {
+function getRawEnvCredentialKey(): string {
+  return [
+    process.env.GOOGLE_OAUTH_CLIENT_ID || "",
+    process.env.GOOGLE_OAUTH_CLIENT_SECRET || "",
+    process.env.GOOGLE_OAUTH_REFRESH_TOKEN || "",
+    process.env.GOOGLE_SERVICE_ACCOUNT_JSON || "",
+    process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL || "",
+    process.env.GOOGLE_PRIVATE_KEY || "",
+  ].join("\0");
+}
+
+function computeCredentialFingerprint(state?: GlobalGoogleAuthState): string {
+  const rawEnvKey = getRawEnvCredentialKey();
+  if (state && state.rawEnvKey === rawEnvKey && state.credentialFingerprint) {
+    return state.credentialFingerprint;
+  }
+
+  let fp = "none";
   const oauth = getOAuthCredentials();
   if (oauth) {
-    return crypto
+    fp = crypto
       .createHash("sha256")
       .update(`oauth:${oauth.clientId}:${oauth.clientSecret}:${oauth.refreshToken}`)
       .digest("hex");
+  } else {
+    const sa = getServiceAccountCredentials();
+    if (sa) {
+      fp = crypto
+        .createHash("sha256")
+        .update(`sa:${sa.clientEmail}:${sa.privateKey}:${sa.tokenUri}`)
+        .digest("hex");
+    }
   }
-  const sa = getServiceAccountCredentials();
-  if (sa) {
-    return crypto
-      .createHash("sha256")
-      .update(`sa:${sa.clientEmail}:${sa.privateKey}:${sa.tokenUri}`)
-      .digest("hex");
+
+  if (state) {
+    state.rawEnvKey = rawEnvKey;
   }
-  return "none";
+  return fp;
 }
 
 export function getGoogleAuthMode(): GoogleAuthMode {
@@ -325,7 +349,7 @@ async function refreshAccessTokenInternal(
 
 export async function getGoogleAccessToken(forceRefresh = false): Promise<string> {
   const state = getAuthState();
-  const fingerprint = computeCredentialFingerprint();
+  const fingerprint = computeCredentialFingerprint(state);
 
   if (state.credentialFingerprint !== fingerprint) {
     state.accessToken = null;

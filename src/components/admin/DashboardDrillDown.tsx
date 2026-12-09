@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
   AlertTriangle,
   ArrowLeft,
@@ -25,6 +25,7 @@ import { useToast } from "@/components/admin/ui/Toast";
 import { ConfirmDialog } from "@/components/admin/ui/Overlays";
 import { SmartSelectionSummary, type SummaryMetric } from "@/components/admin/SmartSelectionSummary";
 import { ProductForm } from "@/components/admin/ProductForm";
+import { QuickVariantStockModal } from "@/components/admin/QuickVariantStockModal";
 import {
   calculateFinancialMetrics,
   calculateISTDateBounds,
@@ -72,8 +73,17 @@ export function DashboardDrillDown({
   onBack: () => void;
   onNavigate: (tab: string, subtab?: string, filter?: string, entityId?: string) => void;
 }) {
-  const { db, apiFetch, refresh } = useAdminStore();
+  const { db, apiFetch, refresh, ensureFullBootstrap, hasFullData } = useAdminStore();
   const { toast } = useToast();
+
+  useEffect(() => {
+    if (
+      !hasFullData &&
+      (type === "visitors" || type === "traffic" || type === "queries" || type === "activities")
+    ) {
+      void ensureFullBootstrap();
+    }
+  }, [type, hasFullData, ensureFullBootstrap]);
 
   // Period filter for transactional drilldowns
   const [datePreset, setDatePreset] = useState<DatePreset>("all");
@@ -94,6 +104,8 @@ export function DashboardDrillDown({
   const [editingStockId, setEditingStockId] = useState<string | null>(null);
   const [editingStockVal, setEditingStockVal] = useState<number>(0);
   const [busyProductId, setBusyProductId] = useState<string | null>(null);
+  const [variantStockProduct, setVariantStockProduct] = useState<Product | null>(null);
+  const [failedThumbIds, setFailedThumbIds] = useState<Set<string>>(() => new Set());
   const [productFormOpen, setProductFormOpen] = useState(false);
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
   const [formMode, setFormMode] = useState<"create" | "edit">("create");
@@ -1439,10 +1451,18 @@ export function DashboardDrillDown({
                       </td>
                       <td className="px-4 py-3">
                         <div className="flex items-center gap-3">
-                          {p.image ? (
+                          {p.image && !failedThumbIds.has(p.id) ? (
                             <img
                               src={p.image}
                               alt={p.name}
+                              onError={() =>
+                                setFailedThumbIds((prev) => {
+                                  if (prev.has(p.id)) return prev;
+                                  const next = new Set(prev);
+                                  next.add(p.id);
+                                  return next;
+                                })
+                              }
                               className="size-10 rounded-lg object-cover border border-border shrink-0"
                             />
                           ) : (
@@ -1511,8 +1531,14 @@ export function DashboardDrillDown({
                           <div className="inline-flex items-center gap-1">
                             <button
                               type="button"
-                              disabled={isBusy || p.stock <= 0}
-                              onClick={() => void handleUpdateStock(p.id, p.stock - 1)}
+                              disabled={isBusy || (!(p.variants && p.variants.length > 0) && p.stock <= 0)}
+                              onClick={() => {
+                                if (p.variants && p.variants.length > 0) {
+                                  setVariantStockProduct(p);
+                                } else {
+                                  void handleUpdateStock(p.id, p.stock - 1);
+                                }
+                              }}
                               aria-label={`Decrease stock for ${p.name}`}
                               className="flex size-6 items-center justify-center rounded-md border border-border bg-card text-muted-foreground hover:bg-[var(--surface-hover)] hover:text-foreground disabled:opacity-35 cursor-pointer"
                             >
@@ -1521,9 +1547,18 @@ export function DashboardDrillDown({
                             <button
                               type="button"
                               onClick={() => {
-                                setEditingStockId(p.id);
-                                setEditingStockVal(p.stock);
+                                if (p.variants && p.variants.length > 0) {
+                                  setVariantStockProduct(p);
+                                } else {
+                                  setEditingStockId(p.id);
+                                  setEditingStockVal(p.stock);
+                                }
                               }}
+                              title={
+                                p.variants && p.variants.length > 0
+                                  ? "Manage variant stock"
+                                  : "Click to edit stock"
+                              }
                               className={`min-w-10 rounded-full px-2.5 py-0.5 font-bold tabular-nums border cursor-pointer ${
                                 isOut
                                   ? "bg-rose-500/12 text-rose-800 dark:text-rose-300 border-rose-500/30"
@@ -1537,7 +1572,13 @@ export function DashboardDrillDown({
                             <button
                               type="button"
                               disabled={isBusy}
-                              onClick={() => void handleUpdateStock(p.id, p.stock + 1)}
+                              onClick={() => {
+                                if (p.variants && p.variants.length > 0) {
+                                  setVariantStockProduct(p);
+                                } else {
+                                  void handleUpdateStock(p.id, p.stock + 1);
+                                }
+                              }}
                               aria-label={`Increase stock for ${p.name}`}
                               className="flex size-6 items-center justify-center rounded-md border border-border bg-card text-muted-foreground hover:bg-[var(--surface-hover)] hover:text-foreground disabled:opacity-35 cursor-pointer"
                             >
@@ -1833,6 +1874,13 @@ export function DashboardDrillDown({
         onSaved={() => {
           void refresh(true);
         }}
+      />
+
+      {/* Variant-aware Quick Stock Modal */}
+      <QuickVariantStockModal
+        open={Boolean(variantStockProduct)}
+        product={variantStockProduct}
+        onClose={() => setVariantStockProduct(null)}
       />
 
       {/* Delete Product Confirm */}

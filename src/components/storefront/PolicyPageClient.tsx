@@ -11,6 +11,7 @@ import { AnnouncementBar } from "@/components/storefront/AnnouncementBar";
 import { Header } from "@/components/storefront/Header";
 import { StorefrontFooter } from "@/components/storefront/StorefrontFooter";
 import { SHOP_POLICIES } from "@/lib/shop-copy";
+import type { StoreBootstrapPayload } from "@/lib/types";
 
 const POLICY_TABS = [
   { slug: "shipping", label: "Boutique Visit & Pickup" },
@@ -147,9 +148,15 @@ function PolicyInner({ slug }: { slug: string }) {
   );
 }
 
-export function PolicyPageClient({ slug }: { slug: string }) {
+export function PolicyPageClient({
+  slug,
+  initialData = null,
+}: {
+  slug: string;
+  initialData?: StoreBootstrapPayload | null;
+}) {
   return (
-    <StorefrontProvider>
+    <StorefrontProvider initialData={initialData}>
       <PolicyInner slug={slug} />
     </StorefrontProvider>
   );

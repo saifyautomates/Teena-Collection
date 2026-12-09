@@ -3,8 +3,9 @@
 import React, { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import {
   Archive,
-  Camera,
   Check,
+  ChevronLeft,
+  ChevronRight,
   Copy,
   Layers,
   Minus,
@@ -30,7 +31,6 @@ import {
 } from "@/components/admin/SmartSelectionSummary";
 import { ProductForm } from "@/components/admin/ProductForm";
 import { QuickVariantStockModal } from "@/components/admin/QuickVariantStockModal";
-import { ProductPhotosModal } from "@/components/admin/ProductPhotosModal";
 import { BulkImportTab } from "@/components/admin/BulkImportTab";
 import { PrintLabelsModal } from "@/components/admin/PrintLabelsModal";
 import { calculateProfitAndMargin, formatINR } from "@/lib/pricing";
@@ -44,6 +44,37 @@ export interface ProductsTabProps {
 
 type ChannelTab = "all" | "ONLINE_AND_OFFLINE" | "OFFLINE_ONLY" | "archived";
 type StockStatusFilter = "all" | "in_stock" | "low_stock" | "out_of_stock";
+
+const PRODUCTS_PER_PAGE = 25;
+
+function getCategoryInitials(category?: string, name?: string): string {
+  const src = (category || name || "TC").trim();
+  const words = src.split(/\s+/).filter(Boolean);
+  if (words.length >= 2) {
+    return `${words[0][0] || ""}${words[1][0] || ""}`.toUpperCase();
+  }
+  return src.slice(0, 2).toUpperCase() || "TC";
+}
+
+function ProductRowBadge({ product }: { product: Product }) {
+  const [imgFailed, setImgFailed] = useState(false);
+  const initials = getCategoryInitials(product.category, product.name);
+  if (product.image && !imgFailed) {
+    return (
+      <img
+        src={product.image}
+        alt={product.name}
+        onError={() => setImgFailed(true)}
+        className="size-full object-cover"
+      />
+    );
+  }
+  return (
+    <div className="size-full flex items-center justify-center bg-gradient-to-br from-primary/12 to-amber-500/10 text-primary font-serif text-sm font-bold tracking-tight">
+      {initials}
+    </div>
+  );
+}
 
 function applyInitialFilter(raw?: string): {
   channel: ChannelTab;
@@ -90,8 +121,8 @@ export function ProductsTab({
   }>({ open: false, product: null, mode: "create" });
 
   const [variantModalProduct, setVariantModalProduct] = useState<Product | null>(null);
-  const [photosModalProduct, setPhotosModalProduct] = useState<Product | null>(null);
   const [printLabelIds, setPrintLabelIds] = useState<string[] | null>(null);
+  const [currentPage, setCurrentPage] = useState(1);
 
   // Inline stock editor for simple products
   const [editingStockId, setEditingStockId] = useState<string | null>(null);
@@ -225,7 +256,7 @@ export function ProductsTab({
           lowStockCount++;
         }
       }
-      if (qty <= 0) {
+      if (p.isActive && qty <= 0) {
         outOfStockCount++;
       }
     }
@@ -295,6 +326,13 @@ export function ProductsTab({
       return true;
     });
   }, [products, deferredSearch, categoryFilter, channelTab, statusFilter]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredProducts.length / PRODUCTS_PER_PAGE));
+  const safePage = Math.min(currentPage, totalPages);
+  const paginatedProducts = useMemo(() => {
+    const start = (safePage - 1) * PRODUCTS_PER_PAGE;
+    return filteredProducts.slice(start, start + PRODUCTS_PER_PAGE);
+  }, [filteredProducts, safePage]);
 
   const isAllSelected =
     filteredProducts.length > 0 &&
@@ -464,9 +502,48 @@ export function ProductsTab({
     setBusyAction(true);
     try {
       const ids = Array.from(selectedIds);
+      const idSet = new Set(ids);
       await apiFetch("/api/admin/products/bulk", {
         method: "POST",
         body: JSON.stringify({ action, ids, value }),
+        optimisticPatch: (prev) => {
+          if (action === "delete_all") {
+            return { ...prev, products: [] };
+          }
+          if (action === "delete") {
+            return { ...prev, products: prev.products.filter((p) => !idSet.has(p.id)) };
+          }
+          if (action === "archive") {
+            return {
+              ...prev,
+              products: prev.products.map((p) =>
+                idSet.has(p.id) ? { ...p, isActive: false } : p,
+              ),
+            };
+          }
+          if (action === "restore") {
+            return {
+              ...prev,
+              products: prev.products.map((p) =>
+                idSet.has(p.id)
+                  ? { ...p, isActive: true, stock: p.stock <= 0 ? 1 : p.stock }
+                  : p,
+              ),
+            };
+          }
+          if (action === "set_stock") {
+            const nextStock = Math.max(0, Math.floor(value ?? 10));
+            return {
+              ...prev,
+              products: prev.products.map((p) => {
+                if (!idSet.has(p.id)) return p;
+                if (p.variants.length > 0) return p;
+                return { ...p, stock: nextStock, isActive: nextStock > 0 ? true : p.isActive };
+              }),
+            };
+          }
+          return prev;
+        },
       });
 
       if (action === "delete_all") {
@@ -562,6 +639,7 @@ export function ProductsTab({
           onClick={() => {
             setChannelTab("all");
             setStatusFilter((prev) => (prev === "low_stock" ? "all" : "low_stock"));
+            setCurrentPage(1);
           }}
           className={`relative overflow-hidden text-left rounded-2xl border p-4 shadow-[var(--shadow-card)] hover:shadow-[var(--shadow-card-hover)] transition-all cursor-pointer ${
             statusFilter === "low_stock"
@@ -589,6 +667,7 @@ export function ProductsTab({
           onClick={() => {
             setChannelTab((prev) => (prev === "archived" ? "all" : "archived"));
             setStatusFilter("all");
+            setCurrentPage(1);
           }}
           className={`relative overflow-hidden text-left col-span-2 sm:col-span-1 rounded-2xl border p-4 shadow-[var(--shadow-card)] hover:shadow-[var(--shadow-card-hover)] transition-all cursor-pointer ${
             channelTab === "archived"
@@ -643,6 +722,7 @@ export function ProductsTab({
               onClick={() => {
                 setChannelTab(tab.key);
                 if (tab.key === "archived") setStatusFilter("all");
+                setCurrentPage(1);
               }}
               className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-bold whitespace-nowrap transition cursor-pointer ${
                 active
@@ -665,7 +745,10 @@ export function ProductsTab({
             <input
               type="text"
               value={search}
-              onChange={(e) => setSearch(e.target.value)}
+              onChange={(e) => {
+                setSearch(e.target.value);
+                setCurrentPage(1);
+              }}
               placeholder="Search products, SKU, barcode…"
               aria-label="Search products"
               className="w-full rounded-xl border border-[var(--input)] bg-[var(--surface-subtle)] pl-9 pr-8 py-2 text-sm text-foreground outline-none focus:bg-card focus:border-primary focus:ring-2 focus:ring-primary/15 transition"
@@ -673,7 +756,10 @@ export function ProductsTab({
             {search && (
               <button
                 type="button"
-                onClick={() => setSearch("")}
+                onClick={() => {
+                  setSearch("");
+                  setCurrentPage(1);
+                }}
                 aria-label="Clear search"
                 className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground cursor-pointer"
               >
@@ -684,7 +770,10 @@ export function ProductsTab({
 
           <select
             value={categoryFilter}
-            onChange={(e) => setCategoryFilter(e.target.value)}
+            onChange={(e) => {
+              setCategoryFilter(e.target.value);
+              setCurrentPage(1);
+            }}
             aria-label="Filter by category"
             className="rounded-xl border border-[var(--input)] bg-[var(--surface-subtle)] px-3 py-2 text-xs font-bold text-foreground outline-none focus:bg-card focus:border-primary focus:ring-2 focus:ring-primary/15 cursor-pointer transition"
           >
@@ -698,7 +787,10 @@ export function ProductsTab({
 
           <select
             value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value as StockStatusFilter)}
+            onChange={(e) => {
+              setStatusFilter(e.target.value as StockStatusFilter);
+              setCurrentPage(1);
+            }}
             aria-label="Filter by stock status"
             className="rounded-xl border border-[var(--input)] bg-[var(--surface-subtle)] px-3 py-2 text-xs font-bold text-foreground outline-none focus:bg-card focus:border-primary focus:ring-2 focus:ring-primary/15 cursor-pointer transition"
           >
@@ -867,15 +959,12 @@ export function ProductsTab({
                 </td>
               </tr>
             ) : (
-              filteredProducts.map((p, idx) => {
+              paginatedProducts.map((p, idx) => {
                 const isSelected = selectedIds.has(p.id);
                 const isOffline = p.salesChannel === "OFFLINE_ONLY";
                 const profitInfo = calculateProfitAndMargin(p.price, p.costPrice);
                 const hasVariants = (p.variants?.length || 0) > 0;
-                const photoCount = Math.max(
-                  p.gallery?.length || 0,
-                  p.image ? 1 : 0,
-                );
+                const rowNum = (safePage - 1) * PRODUCTS_PER_PAGE + idx + 1;
 
                 return (
                   <tr
@@ -887,7 +976,7 @@ export function ProductsTab({
                     } ${!p.isActive ? "opacity-75" : ""}`}
                   >
                     <td className="px-3 py-3.5 text-center text-xs font-semibold text-muted-foreground tabular-nums">
-                      {idx + 1}
+                      {rowNum}
                     </td>
                     <td className="px-3 py-3.5">
                       <input
@@ -903,36 +992,22 @@ export function ProductsTab({
                       <div className="flex items-center gap-3">
                         <button
                           type="button"
-                          onClick={() => setPhotosModalProduct(p)}
-                          title={`View & manage photos for ${p.name}`}
-                          className="relative group size-12 shrink-0 overflow-hidden rounded-xl border border-border bg-muted cursor-pointer"
+                          onClick={() =>
+                            setFormState({ open: true, product: p, mode: "edit" })
+                          }
+                          title={`Edit ${p.name}`}
+                          className="relative size-11 shrink-0 overflow-hidden rounded-xl border border-border bg-muted cursor-pointer hover:ring-2 hover:ring-primary/30 transition"
                         >
-                          {p.image ? (
-                            <img
-                              src={p.image}
-                              alt={p.name}
-                              className="size-full object-cover"
-                            />
-                          ) : (
-                            <div className="size-full flex items-center justify-center text-muted-foreground">
-                              <Camera className="size-4" />
-                            </div>
-                          )}
-                          {photoCount > 1 && (
-                            <span className="absolute bottom-0.5 right-0.5 rounded bg-black/75 px-1 text-[9px] font-bold text-white">
-                              {photoCount}
-                            </span>
-                          )}
-                          <span className="absolute inset-0 flex items-center justify-center bg-black/45 text-white opacity-0 group-hover:opacity-100 transition">
-                            <Camera className="size-4" />
-                          </span>
+                          <ProductRowBadge product={p} />
                         </button>
 
                         <div className="min-w-0 max-w-[260px]">
                           <div className="flex items-center gap-1.5">
                             <button
                               type="button"
-                              onClick={() => setPhotosModalProduct(p)}
+                              onClick={() =>
+                                setFormState({ open: true, product: p, mode: "edit" })
+                              }
                               className="font-bold text-foreground truncate hover:text-primary transition text-left cursor-pointer"
                             >
                               {p.name}
@@ -1219,6 +1294,41 @@ export function ProductsTab({
             )}
           </tbody>
         </table>
+        {totalPages > 1 && (
+          <div className="flex items-center justify-between border-t border-border px-4 py-3 bg-[var(--surface-subtle)]">
+            <p className="text-xs text-muted-foreground tabular-nums">
+              Showing{" "}
+              <strong className="text-foreground">
+                {(safePage - 1) * PRODUCTS_PER_PAGE + 1}–
+                {Math.min(safePage * PRODUCTS_PER_PAGE, filteredProducts.length)}
+              </strong>{" "}
+              of <strong className="text-foreground">{filteredProducts.length}</strong> products
+              (Page {safePage} of {totalPages})
+            </p>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                disabled={safePage <= 1}
+                onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                aria-label="Previous products page"
+                className="inline-flex items-center gap-1 rounded-lg border border-border bg-card px-2.5 py-1.5 text-xs font-bold text-foreground hover:bg-muted disabled:opacity-40 cursor-pointer"
+              >
+                <ChevronLeft className="size-3.5" />
+                <span>Prev</span>
+              </button>
+              <button
+                type="button"
+                disabled={safePage >= totalPages}
+                onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                aria-label="Next products page"
+                className="inline-flex items-center gap-1 rounded-lg border border-border bg-card px-2.5 py-1.5 text-xs font-bold text-foreground hover:bg-muted disabled:opacity-40 cursor-pointer"
+              >
+                <span>Next</span>
+                <ChevronRight className="size-3.5" />
+              </button>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Modals */}
@@ -1233,17 +1343,6 @@ export function ProductsTab({
         open={Boolean(variantModalProduct)}
         product={variantModalProduct}
         onClose={() => setVariantModalProduct(null)}
-      />
-
-      <ProductPhotosModal
-        open={Boolean(photosModalProduct)}
-        product={photosModalProduct}
-        onClose={() => setPhotosModalProduct(null)}
-        onEditProduct={(prod) => {
-          setPhotosModalProduct(null);
-          setFormState({ open: true, product: prod, mode: "edit" });
-        }}
-        onUpdated={(updated) => setPhotosModalProduct(updated)}
       />
 
       <PrintLabelsModal

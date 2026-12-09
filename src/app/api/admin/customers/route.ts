@@ -5,11 +5,12 @@ import {
   jsonOk,
   jsonError,
   generateId,
-  normalizePhone,
+  isValidEmail,
   phoneDigits,
 } from "@/lib/db";
 import { nowISO } from "@/lib/date-utils";
 import type { Customer } from "@/lib/types";
+import { parseIndianPhone } from "../pos/_phone";
 
 export async function GET(req: Request) {
   const auth = await requireAdminAuth(req);
@@ -27,27 +28,37 @@ export async function POST(req: Request) {
     const body = await req.json();
     const name = String(body?.name || "").trim();
     const rawPhone = String(body?.phone || "").trim();
+    const email = String(body?.email || "").trim();
 
     if (!name || !rawPhone) {
       return jsonError("Customer name and phone are required.", 400);
     }
 
-    const digits = phoneDigits(rawPhone);
-    const phone = normalizePhone(rawPhone);
+    const phoneCheck = parseIndianPhone(rawPhone);
+    if (!phoneCheck.ok) {
+      return jsonError(phoneCheck.error, 400);
+    }
+
+    if (email && !isValidEmail(email)) {
+      return jsonError("Please enter a valid email address.", 400);
+    }
 
     const result = await withDbWrite((db) => {
       const existing = db.customers.find(
-        (c) => digits.length >= 8 && phoneDigits(c.phone) === digits,
+        (c) => phoneDigits(c.phone) === phoneCheck.digits10,
       );
       if (existing) {
-        return { customer: existing, existed: true, status: 200 as const };
+        return {
+          error: `A customer with phone ${phoneCheck.normalized} already exists.`,
+          status: 409 as const,
+        };
       }
 
       const customer: Customer = {
         id: generateId("cust"),
         name,
-        phone,
-        email: String(body?.email || "").trim(),
+        phone: phoneCheck.normalized,
+        email,
         address: String(body?.address || "").trim(),
         city: String(body?.city || "Jaipur").trim(),
         channel:
@@ -59,10 +70,13 @@ export async function POST(req: Request) {
         createdAt: nowISO(),
       };
       db.customers.unshift(customer);
-      return { customer, existed: false, status: 201 as const };
+      return { customer, status: 201 as const };
     });
 
-    return jsonOk({ customer: result.customer, existed: result.existed }, result.status);
+    if ("error" in result && result.error) {
+      return jsonError(result.error, result.status);
+    }
+    return jsonOk({ customer: result.customer }, result.status);
   } catch (err) {
     return jsonError((err as Error).message || "Failed to create customer", 400);
   }

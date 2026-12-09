@@ -8,6 +8,10 @@ import {
 } from "@/lib/shop-copy";
 import type { PublicStoreSettings, StoreBootstrapPayload, StoreSettings } from "@/lib/types";
 
+function stripInlineDataUri(url: string): string {
+  return url.startsWith("data:") ? "" : url;
+}
+
 export async function GET() {
   try {
     const db = await readDb();
@@ -16,17 +20,21 @@ export async function GET() {
       .sort((a, b) => a.sortOrder - b.sortOrder)
       .map((cat) => ({
         ...cat,
-        image: sanitizeSafeMediaUrl(cat.image, { allowInlineSvg: true, fallback: "" }),
+        image: stripInlineDataUri(
+          sanitizeSafeMediaUrl(cat.image, { allowInlineSvg: true, fallback: "" }),
+        ),
       }));
 
     const rawHeroSlides = [...db.heroSlides]
       .sort((a, b) => a.sortOrder - b.sortOrder)
       .map((slide) => ({
         ...slide,
-        url: sanitizeSafeMediaUrl(slide.url, {
-          allowInlineSvg: slide.type !== "video",
-          fallback: "",
-        }),
+        url: stripInlineDataUri(
+          sanitizeSafeMediaUrl(slide.url, {
+            allowInlineSvg: slide.type !== "video",
+            fallback: "",
+          }),
+        ),
         ctaHref: slide.ctaHref ? sanitizeSafeHref(slide.ctaHref, "#collections") : slide.ctaHref,
       }));
     const heroSlides = sanitizeHeroSlidesForShopOnly(rawHeroSlides);
@@ -36,14 +44,32 @@ export async function GET() {
       razorpayKeySecret: _secret,
       razorpayWebhookSecret: _whSecret,
       admin_notification_delete_pin: _pin,
+      razorpayLabel: _razorpayLabel,
+      razorpayKeyId: _razorpayKeyId,
+      shiprocketPickupLocation: _shiprocketPickupLocation,
+      ordersEmail: _ordersEmail,
       ...restSettings
     } = db.settings as StoreSettings & { admin_notification_delete_pin?: unknown };
     void _secret;
     void _whSecret;
     void _pin;
+    void _razorpayLabel;
+    void _razorpayKeyId;
+    void _shiprocketPickupLocation;
+    void _ordersEmail;
 
     const publicSettings: PublicStoreSettings = sanitizeSettingsForShopOnly({
       ...restSettings,
+      ordersEmail: "",
+      razorpayLabel: "",
+      razorpayKeyId: "",
+      shiprocketPickupLocation: "",
+      freeDeliveryThreshold: 0,
+      standardShippingCharge: 0,
+      codFee: 0,
+      codMinOrder: 0,
+      codMaxOrder: 0,
+      shiprocketAutoPush: false,
       mapsUrl: sanitizeSafeHref(restSettings.mapsUrl, ""),
       razorpayConfigured: false,
     });
