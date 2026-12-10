@@ -1195,7 +1195,7 @@ export function AdminShell({
                           return (
                             <li
                               key={notif.id}
-                              className="group flex items-center gap-1.5 rounded-2xl p-1 hover:bg-[var(--surface-hover)] transition"
+                              className="group flex items-start gap-1.5 rounded-2xl p-1 hover:bg-[var(--surface-hover)] transition"
                             >
                               <button
                                 type="button"
@@ -1206,7 +1206,7 @@ export function AdminShell({
                                   setSelectedNotif(notif);
                                   setIsNotifOpen(false);
                                 }}
-                                className={`flex flex-1 items-start gap-2.5 rounded-2xl p-2 text-left transition cursor-pointer ${
+                                className={`flex min-w-0 flex-1 items-start gap-2.5 rounded-2xl p-2 text-left transition cursor-pointer ${
                                   notif.isRead
                                     ? "opacity-70 hover:opacity-100"
                                     : "bg-[var(--surface-subtle)]"
@@ -1248,7 +1248,7 @@ export function AdminShell({
                                 )}
                               </button>
 
-                              <div className="flex items-center gap-1 shrink-0 pr-1">
+                              <div className="flex w-14 items-center justify-end gap-0.5 shrink-0 pt-1.5 pr-1">
                                 {!notif.isRead && (
                                   <button
                                     type="button"
