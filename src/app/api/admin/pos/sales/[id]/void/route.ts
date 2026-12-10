@@ -10,7 +10,7 @@ import {
 } from "@/lib/db";
 import { nowISO } from "@/lib/date-utils";
 import { calculateCouponDiscount, round2 } from "@/lib/pricing";
-import { generateUniqueVoucherCode } from "../../../returns/_helpers";
+import { preserveExchangeCreditOnSaleReversal } from "../../../returns/_helpers";
 
 export async function POST(
   req: Request,
@@ -104,48 +104,7 @@ export async function POST(
         }
       }
 
-      if (sale.exchangeReturnId) {
-        const linkedReturn = db.posReturns.find(
-          (r) => r.id === sale.exchangeReturnId || r.exchangeSaleId === sale.id,
-        );
-        if (linkedReturn) {
-          const creditToPreserve = round2(
-            sale.exchangeCreditApplied || linkedReturn.exchangeCreditApplied || 0,
-          );
-          if (creditToPreserve > 0 && !sale.creditVoucherCode && !linkedReturn.voucherCode) {
-            const code = generateUniqueVoucherCode(db);
-            if (code) {
-              const newVoucherId = generateId("vch");
-              db.returnVouchers.unshift({
-                id: newVoucherId,
-                code,
-                customerId: linkedReturn.customerId,
-                customerName: linkedReturn.customerName,
-                customerPhone: linkedReturn.customerPhone || "",
-                sourceInvoiceNumber: linkedReturn.invoiceNumber,
-                originalAmount: creditToPreserve,
-                remainingBalance: creditToPreserve,
-                status: "active",
-                ledger: [
-                  {
-                    id: generateId("vled"),
-                    type: "CREDIT_ISSUED",
-                    amount: creditToPreserve,
-                    reference: sale.invoiceNumber,
-                    note: `Issued on void of 1-step exchange bill ${sale.invoiceNumber}`,
-                    createdAt: ts,
-                  },
-                ],
-                createdAt: ts,
-                updatedAt: ts,
-              });
-              linkedReturn.voucherCode = code;
-            }
-          }
-          linkedReturn.exchangeSaleId = undefined;
-          linkedReturn.exchangeCreditApplied = 0;
-        }
-      }
+      preserveExchangeCreditOnSaleReversal(db, sale, ts, "void");
 
       if (sale.couponCode) {
         const coupon = db.coupons.find(

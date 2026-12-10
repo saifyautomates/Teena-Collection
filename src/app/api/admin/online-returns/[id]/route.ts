@@ -99,6 +99,15 @@ export async function PATCH(
           }
         }
 
+        const linkedOrder = db.orders.find((o) => o.id === ret.orderId);
+        const orderNetGoods = linkedOrder
+          ? Math.max(0, linkedOrder.total - (linkedOrder.shippingFee || 0) - (linkedOrder.codFee || 0))
+          : 0;
+        const discountRatio =
+          linkedOrder && linkedOrder.subtotal > 0
+            ? Math.max(0, Math.min(1, orderNetGoods / linkedOrder.subtotal))
+            : 1;
+
         ret.items = ret.items.map((item, idx) => {
           const patch =
             incomingItems.find(
@@ -116,7 +125,7 @@ export async function PATCH(
           );
           if (qcStatus === "passed" && qcInspectedQty > 0) {
             passedCount++;
-            passedValue = round2(passedValue + item.unitPrice * qcInspectedQty);
+            passedValue = round2(passedValue + item.unitPrice * qcInspectedQty * discountRatio);
             toRestock.push({
               productId: item.productId,
               variantId: item.variantId,

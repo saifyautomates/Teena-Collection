@@ -286,20 +286,7 @@ export function OfflineAnalyticsTab({
       creditUsed = round2(creditUsed + saleCredit);
       totalDiscount = round2(totalDiscount + (s.discountAmount || 0));
 
-      if (s.paymentMethod === "Split" && s.splitBreakdown) {
-        const rawSplitSum =
-          (s.splitBreakdown.cash || 0) + (s.splitBreakdown.upi || 0) + (s.splitBreakdown.card || 0);
-        if (rawSplitSum > 0) {
-          methodMap.Cash.amount = round2(
-            methodMap.Cash.amount + (saleCollected * (s.splitBreakdown.cash || 0)) / rawSplitSum,
-          );
-          methodMap.UPI.amount = round2(
-            methodMap.UPI.amount + (saleCollected * (s.splitBreakdown.upi || 0)) / rawSplitSum,
-          );
-          methodMap.Card.amount = round2(
-            methodMap.Card.amount + (saleCollected * (s.splitBreakdown.card || 0)) / rawSplitSum,
-          );
-        }
+      if (s.paymentMethod === "Split") {
         methodMap.Split.count += 1;
         methodMap.Split.amount = round2(methodMap.Split.amount + saleCollected);
       } else {
@@ -343,10 +330,9 @@ export function OfflineAnalyticsTab({
         .reduce((sum, r) => sum + Math.max(0, Number(r.totalRefund || 0)), 0),
     );
 
-    grossRevenue = Math.max(0, round2(grossRevenue - totalPeriodReturns));
-    moneyCollected = round2(moneyCollected - periodCashRefunds - periodUpiRefunds);
-    methodMap.Cash.amount = round2(methodMap.Cash.amount - periodCashRefunds);
-    methodMap.UPI.amount = round2(methodMap.UPI.amount - periodUpiRefunds);
+    moneyCollected = Math.max(0, round2(moneyCollected - periodCashRefunds - periodUpiRefunds));
+    methodMap.Cash.amount = Math.max(0, round2(methodMap.Cash.amount - periodCashRefunds));
+    methodMap.UPI.amount = Math.max(0, round2(methodMap.UPI.amount - periodUpiRefunds));
 
     const avgBasket =
       periodValidSales.length > 0 ? round2(grossRevenue / periodValidSales.length) : 0;

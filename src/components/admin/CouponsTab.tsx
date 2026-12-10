@@ -16,7 +16,7 @@ import {
 } from "lucide-react";
 import { useAdminStore } from "@/lib/admin-store";
 import type { Coupon, CouponDiscountType, Order, POSSale } from "@/lib/types";
-import { formatINR } from "@/lib/pricing";
+import { calculateCouponDiscount, formatINR } from "@/lib/pricing";
 import { formatISTDate } from "@/lib/date-utils";
 import { useToast } from "@/components/admin/ui/Toast";
 import { ConfirmDialog, Modal } from "@/components/admin/ui/Overlays";
@@ -547,7 +547,12 @@ function CouponUsageModal({
   const matchingTxs = useMemo<MatchingTx[]>(() => {
     const codeUpper = coupon.code.toUpperCase();
     const matchedOrders: MatchingTx[] = orders
-      .filter((o) => (o.couponCode || "").toUpperCase() === codeUpper)
+      .filter(
+        (o) =>
+          o.status !== "cancelled" &&
+          o.status !== "refunded" &&
+          (o.couponCode || "").toUpperCase() === codeUpper,
+      )
       .map((order) => ({
         kind: "order",
         order,
@@ -556,19 +561,23 @@ function CouponUsageModal({
         discount: order.discountAmount,
       }));
     const matchedPos: MatchingTx[] = posSales
-      .filter((s) => (s.couponCode || "").toUpperCase() === codeUpper)
+      .filter(
+        (s) =>
+          s.status !== "voided" &&
+          (s.couponCode || "").toUpperCase() === codeUpper,
+      )
       .map((sale) => ({
         kind: "pos",
         sale,
         createdAt: sale.createdAt,
         total: sale.total,
-        discount: sale.discountAmount,
+        discount: Math.min(sale.discountAmount || 0, calculateCouponDiscount(sale.subtotal, coupon)),
       }));
 
     return [...matchedOrders, ...matchedPos].sort(
       (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
     );
-  }, [coupon.code, orders, posSales]);
+  }, [coupon, orders, posSales]);
 
   const txRevenue = matchingTxs.reduce((s, t) => s + Number(t.total || 0), 0);
   const txSavings = matchingTxs.reduce((s, t) => s + Number(t.discount || 0), 0);

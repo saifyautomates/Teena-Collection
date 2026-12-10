@@ -165,21 +165,45 @@ export function DashboardDrillDown({
   const revenueLines = useMemo<RevenueLineRow[]>(() => {
     const rows: RevenueLineRow[] = [];
 
+    const periodOnlineRefundByOrder = new Map<string, number>();
+    for (const r of onlineReturns) {
+      if (r.status !== "refunded") continue;
+      if (!bounds.inCurrentPeriod(r.createdAt)) continue;
+      periodOnlineRefundByOrder.set(
+        r.orderId,
+        round2((periodOnlineRefundByOrder.get(r.orderId) || 0) + Math.max(0, Number(r.refundAmount || 0))),
+      );
+    }
+
+    const periodPosReturnedBySaleItem = new Map<string, number>();
+    for (const r of posReturns) {
+      if (!bounds.inCurrentPeriod(r.createdAt)) continue;
+      for (const ri of r.items) {
+        const qty = Math.max(0, Number(ri.quantity || 0));
+        if (qty <= 0) continue;
+        const key = `${r.posSaleId}::${ri.productId}::${ri.variantId || ""}`;
+        periodPosReturnedBySaleItem.set(key, (periodPosReturnedBySaleItem.get(key) || 0) + qty);
+      }
+    }
+
     for (const o of validOrders) {
       const itemsSubtotal = Math.max(
         1,
         o.items.reduce((sum, it) => sum + it.unitPrice * it.quantity, 0),
       );
+      const orderRefunded = periodOnlineRefundByOrder.get(o.id) || 0;
+      const netOrderTotal = Math.max(0, round2(o.total - orderRefunded));
+      const costRatio = o.total > 0 ? netOrderTotal / o.total : 1;
       o.items.forEach((it, idx) => {
         const qty = Math.max(0, Number(it.quantity || 0));
         if (qty <= 0) return;
         const rawLine = it.unitPrice * qty;
-        const lineTotal = round2((rawLine / itemsSubtotal) * o.total);
+        const lineTotal = round2((rawLine / itemsSubtotal) * netOrderTotal);
         const unitCost =
           Number(it.unitCost || 0) > 0
             ? Number(it.unitCost)
             : productById.get(it.productId)?.costPrice || 0;
-        const lineCost = round2(unitCost * qty);
+        const lineCost = round2(unitCost * qty * costRatio);
         rows.push({
           rowKey: `ord-${o.id}-${idx}`,
           entityId: o.id,
@@ -204,10 +228,16 @@ export function DashboardDrillDown({
       });
     }
 
+    const remainingPeriodRetMap = new Map(periodPosReturnedBySaleItem);
     for (const s of validPosSales) {
       const activeItems = s.items
         .map((it, idx) => {
-          const netQty = Math.max(0, Number(it.quantity || 0) - Number(it.returnedQty || 0));
+          const key = `${s.id}::${it.productId}::${it.variantId || ""}`;
+          const availRet = remainingPeriodRetMap.get(key) || 0;
+          const origQty = Math.max(0, Number(it.quantity || 0));
+          const takeRet = Math.min(origQty, availRet);
+          if (takeRet > 0) remainingPeriodRetMap.set(key, availRet - takeRet);
+          const netQty = Math.max(0, origQty - takeRet);
           return { it, idx, netQty };
         })
         .filter((x) => x.netQty > 0);
@@ -265,7 +295,7 @@ export function DashboardDrillDown({
     }
 
     return rows.sort((a, b) => toEpochMs(b.date) - toEpochMs(a.date));
-  }, [validOrders, validPosSales, productById]);
+  }, [validOrders, validPosSales, onlineReturns, posReturns, bounds, productById]);
 
   const toggleSelect = (id: string) => {
     setSelectedIds((prev) => {
@@ -1031,7 +1061,47 @@ export function DashboardDrillDown({
       })
       .sort((a, b) => toEpochMs(b.createdAt) - toEpochMs(a.createdAt));
 
-    const totalAmt = round2(filtered.reduce((s, o) => s + Number(o.total || 0), 0));
+    const filteredPosDue =
+      mode === "cash"
+        ? validPosSales
+            .map((s) => {
+              const expectedAfterCredit = Math.max(
+                0,
+                round2(s.total - Math.min(s.total, s.creditApplied || 0)),
+              );
+              const saleCollected =
+                s.paymentMethod === "Due"
+                  ? 0
+                  : Math.min(
+                      expectedAfterCredit,
+                      Math.max(
+                        0,
+                        round2(
+                          s.moneyCollected !== undefined && Number.isFinite(Number(s.moneyCollected))
+                            ? s.moneyCollected
+                            : expectedAfterCredit,
+                        ),
+                      ),
+                    );
+              const saleDue = round2(expectedAfterCredit - saleCollected);
+              return { sale: s, saleDue };
+            })
+            .filter(({ sale, saleDue }) => {
+              if (saleDue <= 0) return false;
+              if (!q) return true;
+              return (
+                sale.invoiceNumber.toLowerCase().includes(q) ||
+                sale.customerName.toLowerCase().includes(q) ||
+                (sale.customerPhone || "").toLowerCase().includes(q)
+              );
+            })
+            .sort((a, b) => toEpochMs(b.sale.createdAt) - toEpochMs(a.sale.createdAt))
+        : [];
+
+    const totalAmt = round2(
+      filtered.reduce((s, o) => s + Number(o.total || 0), 0) +
+        filteredPosDue.reduce((s, p) => s + p.saleDue, 0),
+    );
     const selectedOrders = filtered.filter((o) => selectedIds.has(o.id));
     const keys = filtered.map((o) => o.id);
 
@@ -1150,14 +1220,50 @@ export function DashboardDrillDown({
               </tr>
             </thead>
             <tbody className="divide-y divide-border/70">
-              {filtered.length === 0 ? (
+              {filtered.length === 0 && filteredPosDue.length === 0 ? (
                 <tr>
                   <td colSpan={7} className="py-10 text-center text-muted-foreground">
                     No matching unpaid or pending orders.
                   </td>
                 </tr>
               ) : (
-                filtered.map((o) => (
+                <>
+                  {filteredPosDue.map(({ sale, saleDue }) => (
+                    <tr
+                      key={`pos-due-${sale.id}`}
+                      className="hover:bg-[var(--surface-hover)] transition-colors"
+                    >
+                      <td className="px-4 py-3 text-muted-foreground">—</td>
+                      <td className="px-4 py-3 text-muted-foreground whitespace-nowrap">
+                        {formatISTDateTime(sale.createdAt)}
+                      </td>
+                      <td className="px-4 py-3 font-mono font-bold text-foreground">
+                        {sale.invoiceNumber}
+                      </td>
+                      <td className="px-4 py-3">
+                        <p className="font-semibold text-foreground">{sale.customerName}</p>
+                        {sale.customerPhone && (
+                          <p className="text-[10px] text-muted-foreground font-mono">
+                            {sale.customerPhone}
+                          </p>
+                        )}
+                      </td>
+                      <td className="px-4 py-3">
+                        <span className="inline-flex items-center gap-1.5 rounded-full bg-rose-500/12 px-2.5 py-0.5 text-[10px] font-bold text-rose-800 dark:text-rose-300 border border-rose-500/30">
+                          POS · {sale.paymentMethod}
+                        </span>
+                      </td>
+                      <td className="px-4 py-3">
+                        <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-500/12 px-2.5 py-0.5 text-[10px] font-bold uppercase border border-amber-500/30 text-amber-800 dark:text-amber-300">
+                          DUE
+                        </span>
+                      </td>
+                      <td className="px-4 py-3 text-right font-black text-rose-700 dark:text-rose-300 tabular-nums">
+                        {formatINR(saleDue)}
+                      </td>
+                    </tr>
+                  ))}
+                  {filtered.map((o) => (
                   <tr
                     key={o.id}
                     className={
@@ -1208,7 +1314,8 @@ export function DashboardDrillDown({
                       {formatINR(o.total)}
                     </td>
                   </tr>
-                ))
+                ))}
+                </>
               )}
             </tbody>
           </table>

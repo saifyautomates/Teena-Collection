@@ -143,6 +143,7 @@ export async function PATCH(
 
       if (body.price !== undefined) prod.price = Math.max(0, Number(body.price));
       if (body.mrp !== undefined) prod.mrp = Math.max(prod.price, Number(body.mrp));
+      if (prod.mrp < prod.price) prod.mrp = prod.price;
       if (body.costPrice !== undefined) prod.costPrice = Math.max(0, Number(body.costPrice));
       if (body.gstRate !== undefined) prod.gstRate = Math.max(0, Number(body.gstRate));
       if (body.hsnCode !== undefined) prod.hsnCode = String(body.hsnCode).trim();

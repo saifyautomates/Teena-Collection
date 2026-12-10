@@ -230,3 +230,77 @@ export function reverseReturnSideEffects(
     customer.totalSpent = round2(Math.max(0, customer.totalSpent) + ret.totalRefund);
   }
 }
+
+/**
+ * Restores exchange credit to the customer when a 1-step exchange sale is voided or deleted.
+ * If the linked return already has a remainder voucher, credit is added back to that voucher
+ * (unless settled); otherwise a fresh voucher is issued.
+ */
+export function preserveExchangeCreditOnSaleReversal(
+  db: StoreDatabase,
+  sale: POSSale,
+  ts: string,
+  actionLabel: "void" | "deletion",
+): void {
+  if (!sale.exchangeReturnId) return;
+  const linkedReturn = db.posReturns.find(
+    (r) => r.id === sale.exchangeReturnId || r.exchangeSaleId === sale.id,
+  );
+  if (!linkedReturn) return;
+
+  const creditToPreserve = round2(
+    sale.exchangeCreditApplied || linkedReturn.exchangeCreditApplied || 0,
+  );
+  if (creditToPreserve > 0 && !sale.creditVoucherCode) {
+    const existingVoucher = linkedReturn.voucherCode
+      ? db.returnVouchers.find((v) => v.code === linkedReturn.voucherCode)
+      : undefined;
+
+    if (existingVoucher && existingVoucher.status !== "settled") {
+      existingVoucher.remainingBalance = round2(
+        existingVoucher.remainingBalance + creditToPreserve,
+      );
+      existingVoucher.status = "active";
+      existingVoucher.updatedAt = ts;
+      existingVoucher.ledger.unshift({
+        id: generateId("vled"),
+        type: "BALANCE_ADJUSTED",
+        amount: creditToPreserve,
+        reference: sale.invoiceNumber,
+        note: `Restored exchange credit on ${actionLabel} of 1-step exchange bill ${sale.invoiceNumber}`,
+        createdAt: ts,
+      });
+    } else {
+      const code = generateUniqueVoucherCode(db);
+      if (code) {
+        db.returnVouchers.unshift({
+          id: generateId("vch"),
+          code,
+          customerId: linkedReturn.customerId,
+          customerName: linkedReturn.customerName,
+          customerPhone: linkedReturn.customerPhone || "",
+          sourceInvoiceNumber: linkedReturn.invoiceNumber,
+          originalAmount: creditToPreserve,
+          remainingBalance: creditToPreserve,
+          status: "active",
+          ledger: [
+            {
+              id: generateId("vled"),
+              type: "CREDIT_ISSUED",
+              amount: creditToPreserve,
+              reference: sale.invoiceNumber,
+              note: `Issued on ${actionLabel} of 1-step exchange bill ${sale.invoiceNumber}`,
+              createdAt: ts,
+            },
+          ],
+          createdAt: ts,
+          updatedAt: ts,
+        });
+        linkedReturn.voucherCode = code;
+      }
+    }
+  }
+
+  linkedReturn.exchangeSaleId = undefined;
+  linkedReturn.exchangeCreditApplied = 0;
+}

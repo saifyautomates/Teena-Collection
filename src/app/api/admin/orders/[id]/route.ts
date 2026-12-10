@@ -4,7 +4,7 @@ import {
   jsonOk,
   jsonError,
   generateId,
-  restoreCatalogStockForItems,
+  restoreOrderRemainingStock,
   validateAndDecrementCatalogStock,
 } from "@/lib/db";
 import { nowISO } from "@/lib/date-utils";
@@ -72,7 +72,7 @@ export async function PATCH(
         order.status = nextStatus;
 
         if (isInactiveStatus && !order.stockRestored) {
-          restoreCatalogStockForItems(db.products, order.items);
+          restoreOrderRemainingStock(db, order);
           order.stockRestored = true;
           if (order.paymentStatus === "paid") {
             order.paymentStatus = "refunded";
@@ -222,7 +222,7 @@ export async function PATCH(
           order.status = "refunded";
         }
         if (!order.stockRestored) {
-          restoreCatalogStockForItems(db.products, order.items);
+          restoreOrderRemainingStock(db, order);
           order.stockRestored = true;
         }
         const refNote = body.refundReference ? ` Ref: ${String(body.refundReference).trim()}` : "";
@@ -281,7 +281,7 @@ export async function DELETE(
     const target = db.orders.find((o) => o.id === id);
     if (!target) return false;
     if (!target.stockRestored && target.status !== "cancelled" && target.status !== "refunded") {
-      restoreCatalogStockForItems(db.products, target.items);
+      restoreOrderRemainingStock(db, target);
     }
     db.orders = db.orders.filter((o) => o.id !== id);
     return true;

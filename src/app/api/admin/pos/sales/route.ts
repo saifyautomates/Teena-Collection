@@ -164,7 +164,7 @@ export async function POST(req: Request) {
               status: 400 as const,
             };
           }
-          if (parsedUnitPrice > 0) {
+          if (parsedUnitPrice >= 0) {
             unitPrice = round2(parsedUnitPrice);
           }
         }

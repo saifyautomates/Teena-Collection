@@ -1633,6 +1633,42 @@ export function restoreCatalogStockForItems(
   }
 }
 
+/**
+ * Restores catalog stock for an online order while subtracting any quantities
+ * already restocked by QC-passed online returns for that order.
+ */
+export function restoreOrderRemainingStock(
+  db: Pick<StoreDatabase, "products" | "onlineReturns">,
+  order: Pick<StoreDatabase["orders"][number], "id" | "items">,
+): void {
+  const alreadyRestocked = new Map<string, number>();
+  for (const r of db.onlineReturns || []) {
+    if (r.orderId !== order.id || !r.stockRestored) continue;
+    for (const ri of r.items) {
+      if (ri.qcStatus === "rejected") continue;
+      const qty = Math.max(0, Math.floor(Number(ri.qcInspectedQty ?? ri.quantity) || 0));
+      if (qty <= 0) continue;
+      const key = `${ri.productId}::${ri.variantId || ""}`;
+      alreadyRestocked.set(key, (alreadyRestocked.get(key) || 0) + qty);
+    }
+  }
+
+  const remainingItems = order.items.map((item) => {
+    const key = `${item.productId}::${item.variantId || ""}`;
+    const restocked = alreadyRestocked.get(key) || 0;
+    const take = Math.min(Math.max(0, Math.floor(item.quantity || 0)), restocked);
+    if (take > 0) {
+      alreadyRestocked.set(key, restocked - take);
+    }
+    return {
+      ...item,
+      quantity: Math.max(0, Math.floor(item.quantity || 0) - take),
+    };
+  });
+
+  restoreCatalogStockForItems(db.products, remainingItems);
+}
+
 export function generateBarcode13(): string {
   const randomDigits = String(Math.floor(10000000 + Math.random() * 89999999));
   return `89041${randomDigits}`;

@@ -462,13 +462,27 @@ export function POSReturnsTab({ onUseCreditInPOS }: POSReturnsTabProps) {
     [priorReturnsOnSelectedSale],
   );
 
-  const rawRefundTotal = useMemo(
-    () =>
-      round2(
-        cart.reduce((sum, it) => sum + round2(it.unitPaidPrice * it.quantity), 0),
-      ),
-    [cart],
-  );
+  const rawRefundTotal = useMemo(() => {
+    if (!selectedSale) {
+      return round2(cart.reduce((sum, it) => sum + round2(it.unitPaidPrice * it.quantity), 0));
+    }
+    const totalSaleUnits = Math.max(
+      1,
+      selectedSale.items.reduce((s, si) => s + Math.max(0, Number(si.quantity || 0)), 0),
+    );
+    return round2(
+      cart.reduce((sum, it) => {
+        const saleItem = selectedSale.items[it.saleItemIndex];
+        const lineRefund =
+          saleItem && selectedSale.subtotal > 0
+            ? round2((saleItem.unitPrice * it.quantity) * (selectedSale.total / selectedSale.subtotal))
+            : saleItem
+              ? round2((selectedSale.total / totalSaleUnits) * it.quantity)
+              : round2(it.unitPaidPrice * it.quantity);
+        return sum + lineRefund;
+      }, 0),
+    );
+  }, [cart, selectedSale]);
 
   const maxRemainingRefund = useMemo(() => {
     if (!selectedSale) return rawRefundTotal;

@@ -278,7 +278,7 @@ export function CustomersTab({ initialCustomerId, deepLinkToken }: CustomersTabP
       });
     }
     return map;
-  }, [customers, orders, posSales, posReturns]);
+  }, [customers, orders, posSales, posReturns, db?.onlineReturns]);
 
   // Combined spend header
   const combinedMetrics = useMemo(() => {
@@ -321,7 +321,7 @@ export function CustomersTab({ initialCustomerId, deepLinkToken }: CustomersTabP
       offlineCount: offlineSet.size,
       customerSessionsCount: (db?.sessions ?? []).filter((s) => s.role === "customer").length,
     };
-  }, [orders, posSales, posReturns, db?.sessions]);
+  }, [orders, posSales, posReturns, db?.onlineReturns, db?.sessions]);
 
   const filtered = useMemo(() => {
     const q = deferredSearch.trim().toLowerCase();

@@ -307,9 +307,14 @@ export function DashboardTab({
     const periodPosReturns = posReturns.filter((r) =>
       reportingBounds.inCurrentPeriod(r.createdAt),
     );
-    const cashUpiRefundsTotal = round2(
+    const cashRefundsTotal = round2(
       periodPosReturns
-        .filter((r) => r.refundMethod === "Cash" || r.refundMethod === "UPI")
+        .filter((r) => r.refundMethod === "Cash")
+        .reduce((sum, r) => sum + Math.max(0, Number(r.totalRefund || 0)), 0),
+    );
+    const upiRefundsTotal = round2(
+      periodPosReturns
+        .filter((r) => r.refundMethod === "UPI")
         .reduce((sum, r) => sum + Math.max(0, Number(r.totalRefund || 0)), 0),
     );
     const creditRefundsBySale = new Map<string, number>();
@@ -370,7 +375,8 @@ export function DashboardTab({
         cashCount++;
       }
     }
-    cashRev = Math.max(0, round2(cashRev - cashUpiRefundsTotal));
+    cashRev = Math.max(0, round2(cashRev - cashRefundsTotal));
+    upiRev = Math.max(0, round2(upiRev - upiRefundsTotal));
 
     const onlineValid = orders.filter(
       (o) =>
@@ -1388,7 +1394,7 @@ export function DashboardTab({
             <DonutChartSVG
               segments={channelSummary.segments}
               centerLabel="Total Sales"
-              centerValue={formatINR(metrics.grossSales)}
+              centerValue={formatINR(channelSummary.total)}
               size={148}
               showZeroState={true}
             />

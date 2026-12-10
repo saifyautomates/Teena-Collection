@@ -4,7 +4,7 @@ import {
   jsonOk,
   jsonError,
   generateId,
-  restoreCatalogStockForItems,
+  restoreOrderRemainingStock,
 } from "@/lib/db";
 import { nowISO } from "@/lib/date-utils";
 
@@ -41,7 +41,7 @@ export async function POST(req: Request) {
         const toDelete = db.orders.filter((o) => o.status === "cancelled");
         for (const order of toDelete) {
           if (!order.stockRestored) {
-            restoreCatalogStockForItems(db.products, order.items);
+            restoreOrderRemainingStock(db, order);
           }
         }
         affected = toDelete.length;
@@ -67,7 +67,7 @@ export async function POST(req: Request) {
             order.status !== "cancelled" &&
             order.status !== "refunded"
           ) {
-            restoreCatalogStockForItems(db.products, order.items);
+            restoreOrderRemainingStock(db, order);
           }
         }
         affected = toDelete.length;
@@ -122,7 +122,7 @@ export async function POST(req: Request) {
           affected++;
           order.status = "cancelled";
           if (!order.stockRestored) {
-            restoreCatalogStockForItems(db.products, order.items);
+            restoreOrderRemainingStock(db, order);
             order.stockRestored = true;
           }
           if (order.paymentStatus === "paid") {
