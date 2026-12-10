@@ -1758,7 +1758,8 @@ export function POSTab({
 
       {/* Single-Panel POS Terminal Layout */}
       <div className="rounded-2xl border border-border bg-card shadow-[var(--shadow-card)] overflow-hidden flex flex-col">
-        {/* Top Unified Scan & Search Bar */}
+        {/* Top Unified Scan & Search Bar (Cart step only) */}
+        {activeTab.step === "cart" && (
         <div className="flex flex-col gap-3 border-b border-border bg-[var(--surface-subtle)]/40 p-3 sm:p-4">
           <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 rounded-2xl border-2 border-[#8B2020]/35 focus-within:border-[#8B2020] bg-card px-3 py-2 shadow-2xs transition-colors">
             <form
@@ -2096,10 +2097,12 @@ export function POSTab({
             </div>
           )}
         </div>
+        )}
 
         {/* 3-Step Billing Cart / Checkout / Success */}
         <div className="flex flex-col">
-          {/* 3-Step Header */}
+          {/* 3-Step Header (hidden in Checkout so it matches clean Checkout & Billing layout) */}
+          {activeTab.step !== "checkout" && (
           <div className="flex items-center justify-between border-b border-border bg-[var(--surface-subtle)] px-4 py-3">
             <div className="flex items-center gap-2">
               <ShoppingBag className="size-4 text-primary" />
@@ -2131,6 +2134,7 @@ export function POSTab({
               ))}
             </div>
           </div>
+          )}
 
           {/* STEP 1: CART */}
           {activeTab.step === "cart" && (
@@ -2391,7 +2395,8 @@ export function POSTab({
 
           {/* STEP 2: CHECKOUT */}
           {activeTab.step === "checkout" && (
-            <div className="p-3 sm:p-5 space-y-4 bg-[var(--surface-subtle)]/30">
+            <div className="p-3 sm:p-6 bg-[var(--surface-subtle)]/30">
+              <div className="max-w-5xl mx-auto space-y-4">
               {/* Top Checkout & Billing Header */}
               <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border bg-card px-4 py-3 shadow-2xs">
                 <div className="flex items-center gap-3 min-w-0">
@@ -2423,49 +2428,209 @@ export function POSTab({
 
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
                 <div className="lg:col-span-7 flex flex-col gap-4">
-              {/* Customer Picker */}
-              <div className="rounded-xl border border-border bg-[var(--surface-subtle)] p-3 space-y-2">
-                <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-extrabold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
-                    <User className="size-3.5 text-primary" /> Customer
+              {/* 1. Discount & Offers */}
+              <div className="rounded-2xl border border-border bg-card p-4 space-y-3 shadow-2xs">
+                <span className="text-xs font-extrabold text-foreground flex items-center gap-1.5">
+                  <Percent className="size-3.5 text-primary" /> 1. Discount &amp; Offers
+                </span>
+
+                <div className="grid grid-cols-3 gap-2">
+                  {(["none", "percentage", "fixed"] as const).map((dtype) => (
+                    <button
+                      key={dtype}
+                      type="button"
+                      onClick={() =>
+                        updateActiveTab((t) => ({
+                          ...t,
+                          discountType: dtype,
+                          discountValue: dtype === "none" ? 0 : t.discountValue,
+                          finalPaidOverride: "",
+                        }))
+                      }
+                      className={`rounded-xl border py-2 text-xs font-bold transition cursor-pointer ${
+                        activeTab.discountType === dtype
+                          ? "border-primary bg-primary text-primary-foreground shadow-xs"
+                          : "border-[var(--border-strong)] bg-[var(--surface-subtle)] text-foreground hover:bg-[var(--surface-hover)]"
+                      }`}
+                    >
+                      {dtype === "none" ? "No Discount" : dtype === "percentage" ? "Percent (%)" : "Final Pay (₹)"}
+                    </button>
+                  ))}
+                </div>
+
+                {/* Quick Presets */}
+                <div className="flex flex-wrap gap-1.5">
+                  {[
+                    { label: "5%", type: "percentage" as const, val: 5 },
+                    { label: "10%", type: "percentage" as const, val: 10 },
+                    { label: "15%", type: "percentage" as const, val: 15 },
+                    { label: "₹100", type: "fixed" as const, val: 100 },
+                    { label: "₹500", type: "fixed" as const, val: 500 },
+                  ].map((preset) => (
+                    <button
+                      key={preset.label}
+                      type="button"
+                      onClick={() =>
+                        updateActiveTab((t) => ({
+                          ...t,
+                          discountType: preset.type,
+                          discountValue: preset.val,
+                          finalPaidOverride: "",
+                        }))
+                      }
+                      className="rounded-lg border border-[var(--border-strong)] bg-[var(--surface-subtle)] px-2.5 py-1 text-[11px] font-bold text-foreground hover:border-primary hover:bg-[var(--surface-hover)] hover:text-primary transition cursor-pointer tabular-nums"
+                    >
+                      {preset.label}
+                    </button>
+                  ))}
+                </div>
+
+                {activeTab.discountType !== "none" && (
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs font-semibold text-muted-foreground">
+                      {activeTab.discountType === "percentage" ? "Percent (%):" : "Discount Amount (₹):"}
+                    </span>
+                    <input
+                      type="number"
+                      min={0}
+                      value={activeTab.discountValue || ""}
+                      onChange={(e) =>
+                        updateActiveTab((t) => ({
+                          ...t,
+                          discountValue: Math.max(0, Number(e.target.value) || 0),
+                          finalPaidOverride: "",
+                        }))
+                      }
+                      className="w-28 rounded-xl border border-[var(--input)] bg-[var(--surface-subtle)] px-3 py-1.5 text-xs font-bold tabular-nums outline-none focus:border-primary"
+                    />
+                  </div>
+                )}
+
+                <div className="flex items-center justify-between gap-2 border-t border-border/70 pt-2">
+                  <span className="text-[11px] font-semibold text-muted-foreground">
+                    Final Paid Override (₹):
                   </span>
-                  <div className="flex items-center gap-1.5">
+                  <input
+                    type="number"
+                    min={0}
+                    placeholder={String(pricing.total)}
+                    value={activeTab.finalPaidOverride}
+                    onChange={(e) =>
+                      updateActiveTab((t) => ({
+                        ...t,
+                        finalPaidOverride: e.target.value,
+                      }))
+                    }
+                    className="w-28 rounded-xl border border-[var(--input)] bg-[var(--surface-subtle)] px-2.5 py-1 text-right text-xs font-extrabold tabular-nums outline-none focus:border-primary"
+                  />
+                </div>
+
+                <div className="flex items-center justify-between gap-2">
+                  <label className="flex items-center gap-2 text-[11px] font-semibold text-foreground cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      checked={activeTab.autoRoundOff}
+                      disabled={activeTab.finalPaidOverride.trim() !== ""}
+                      onChange={(e) =>
+                        updateActiveTab((t) => ({
+                          ...t,
+                          autoRoundOff: e.target.checked,
+                        }))
+                      }
+                      className="size-3.5 accent-primary cursor-pointer disabled:opacity-50"
+                    />
+                    <span>Auto Round-Off to ₹1</span>
+                  </label>
+                  <span className="text-[10.5px] text-muted-foreground tabular-nums">
+                    {activeTab.finalPaidOverride.trim() !== ""
+                      ? "Disabled with override"
+                      : pricing.roundOff !== 0
+                        ? `${pricing.roundOff > 0 ? "+" : "-"}${formatINR(Math.abs(pricing.roundOff))}`
+                        : "Exact"}
+                  </span>
+                </div>
+              </div>
+
+              {/* 2. Customer Assignment */}
+              <div className="rounded-2xl border border-border bg-card p-4 space-y-3 shadow-2xs">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-extrabold text-foreground flex items-center gap-1.5">
+                    <User className="size-3.5 text-primary" /> 2. Customer Assignment
+                  </span>
+                  {activeTab.customerId && (
                     <button
                       type="button"
-                      onClick={() => {
-                        setCustomerFormError(null);
-                        setCustomerModalOpen(true);
-                      }}
-                      className="rounded-lg border border-[var(--border-strong)] bg-card px-2.5 py-1 text-[11px] font-bold text-primary hover:bg-[var(--surface-hover)] transition cursor-pointer"
+                      onClick={() =>
+                        updateActiveTab((t) => ({
+                          ...t,
+                          customerId: undefined,
+                          customerName: "Walk-in Customer",
+                          customerPhone: "",
+                          customerGstin: "",
+                        }))
+                      }
+                      className="text-[11px] font-semibold text-primary hover:underline cursor-pointer"
                     >
-                      {activeTab.customerId ? "Change" : "Select / Create"}
+                      Reset to Walk-in
                     </button>
-                    {activeTab.customerId && (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          updateActiveTab((t) => ({
-                            ...t,
-                            customerId: undefined,
-                            customerName: "Walk-in Customer",
-                            customerPhone: "",
-                            customerGstin: "",
-                          }))
-                        }
-                        className="text-[11px] font-semibold text-muted-foreground hover:text-foreground cursor-pointer"
-                      >
-                        Reset
-                      </button>
-                    )}
-                  </div>
+                  )}
                 </div>
-                <div className="flex items-center justify-between text-xs">
-                  <span className="font-bold text-foreground">{activeTab.customerName}</span>
-                  <span className="font-mono text-muted-foreground tabular-nums">
-                    {activeTab.customerPhone || "Walk-in"}
+
+                <div className="grid grid-cols-3 gap-2">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      updateActiveTab((t) => ({
+                        ...t,
+                        customerId: undefined,
+                        customerName: "Walk-in Customer",
+                        customerPhone: "",
+                      }))
+                    }
+                    className={`rounded-xl border py-2 px-2.5 text-xs font-bold transition cursor-pointer ${
+                      !activeTab.customerId
+                        ? "border-primary bg-primary text-primary-foreground shadow-xs"
+                        : "border-[var(--border-strong)] bg-[var(--surface-subtle)] text-foreground hover:bg-[var(--surface-hover)]"
+                    }`}
+                  >
+                    Walk-in (Default)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCustomerFormError(null);
+                      setCustomerModalOpen(true);
+                    }}
+                    className={`rounded-xl border py-2 px-2.5 text-xs font-bold transition cursor-pointer truncate ${
+                      activeTab.customerId
+                        ? "border-primary bg-primary text-primary-foreground shadow-xs"
+                        : "border-[var(--border-strong)] bg-[var(--surface-subtle)] text-foreground hover:bg-[var(--surface-hover)]"
+                    }`}
+                  >
+                    {activeTab.customerId ? activeTab.customerName : "Search Customer"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCustomerFormError(null);
+                      setCustomerModalOpen(true);
+                    }}
+                    className="rounded-xl border border-[var(--border-strong)] bg-[var(--surface-subtle)] py-2 px-2.5 text-xs font-bold text-foreground hover:bg-[var(--surface-hover)] transition cursor-pointer"
+                  >
+                    New Customer
+                  </button>
+                </div>
+
+                <div className="rounded-xl border border-emerald-500/20 bg-emerald-500/[0.06] px-3 py-2 text-[11px] text-emerald-800 dark:text-emerald-300 flex items-center justify-between gap-2">
+                  <span>
+                    ✓ Sale will be billed as <strong>{activeTab.customerName}</strong> with instant token generation.
                   </span>
+                  {activeTab.customerPhone && (
+                    <span className="font-mono tabular-nums shrink-0">{activeTab.customerPhone}</span>
+                  )}
                 </div>
-                <div className="border-t border-border/60 pt-2">
+
+                <div>
                   <div className="mb-1 flex items-center justify-between text-[10.5px]">
                     <label
                       htmlFor="pos-customer-gstin"
@@ -2499,149 +2664,21 @@ export function POSTab({
                       }))
                     }
                     placeholder="Optional 15-char GSTIN (e.g. 08AABCT1234F1Z5)"
-                    className="w-full rounded-lg border border-[var(--input)] bg-card px-2.5 py-1.5 font-mono text-[11px] uppercase text-foreground placeholder:normal-case placeholder:font-sans placeholder:text-muted-foreground outline-none focus:border-primary"
+                    className="w-full rounded-xl border border-[var(--input)] bg-[var(--surface-subtle)] px-3 py-1.5 font-mono text-[11px] uppercase text-foreground placeholder:normal-case placeholder:font-sans placeholder:text-muted-foreground outline-none focus:border-primary"
                   />
                 </div>
               </div>
 
-              {/* Discount & Final Paid Override */}
-              <div className="rounded-xl border border-border bg-[var(--surface-subtle)] p-3 space-y-2.5">
-                <span className="text-[11px] font-extrabold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
-                  <Percent className="size-3.5 text-primary" /> Counter Discount &amp; Price Override
-                </span>
-
-                <div className="grid grid-cols-3 gap-1.5">
-                  {(["none", "percentage", "fixed"] as const).map((dtype) => (
-                    <button
-                      key={dtype}
-                      type="button"
-                      onClick={() =>
-                        updateActiveTab((t) => ({
-                          ...t,
-                          discountType: dtype,
-                          discountValue: dtype === "none" ? 0 : t.discountValue,
-                          finalPaidOverride: "",
-                        }))
-                      }
-                      className={`rounded-lg border py-1.5 text-xs font-bold capitalize transition cursor-pointer ${
-                        activeTab.discountType === dtype
-                          ? "border-primary bg-primary text-primary-foreground shadow-xs"
-                          : "border-[var(--border-strong)] bg-card text-foreground hover:bg-[var(--surface-hover)]"
-                      }`}
-                    >
-                      {dtype === "none" ? "No Disc." : dtype === "percentage" ? "% Off" : "Fixed ₹"}
-                    </button>
-                  ))}
-                </div>
-
-                {/* Quick Presets */}
-                <div className="flex flex-wrap gap-1.5">
-                  {[
-                    { label: "5%", type: "percentage" as const, val: 5 },
-                    { label: "10%", type: "percentage" as const, val: 10 },
-                    { label: "15%", type: "percentage" as const, val: 15 },
-                    { label: "₹100", type: "fixed" as const, val: 100 },
-                    { label: "₹500", type: "fixed" as const, val: 500 },
-                  ].map((preset) => (
-                    <button
-                      key={preset.label}
-                      type="button"
-                      onClick={() =>
-                        updateActiveTab((t) => ({
-                          ...t,
-                          discountType: preset.type,
-                          discountValue: preset.val,
-                          finalPaidOverride: "",
-                        }))
-                      }
-                      className="rounded-lg border border-[var(--border-strong)] bg-card px-2.5 py-1 text-[11px] font-bold text-foreground hover:border-primary hover:bg-[var(--surface-hover)] hover:text-primary transition cursor-pointer tabular-nums"
-                    >
-                      {preset.label}
-                    </button>
-                  ))}
-                </div>
-
-                {activeTab.discountType !== "none" && (
-                  <div className="flex items-center gap-2">
-                    <span className="text-xs font-semibold text-muted-foreground">
-                      {activeTab.discountType === "percentage" ? "Percent (%):" : "Amount (₹):"}
-                    </span>
-                    <input
-                      type="number"
-                      min={0}
-                      value={activeTab.discountValue || ""}
-                      onChange={(e) =>
-                        updateActiveTab((t) => ({
-                          ...t,
-                          discountValue: Math.max(0, Number(e.target.value) || 0),
-                          finalPaidOverride: "",
-                        }))
-                      }
-                      className="w-28 rounded-lg border border-[var(--input)] bg-card px-2.5 py-1 text-xs font-bold tabular-nums outline-none focus:border-primary"
-                    />
-                  </div>
-                )}
-
-                <div className="flex items-center justify-between gap-2 border-t border-border/70 pt-2">
-                  <span className="text-[11px] font-semibold text-muted-foreground">
-                    Final Paid Override (₹):
+              {/* 3. Store Credit / Exchange Voucher */}
+              <div className="rounded-2xl border border-border bg-card p-4 space-y-3 shadow-2xs">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-extrabold text-foreground flex items-center gap-1.5">
+                    <Tag className="size-3.5 text-primary" /> 3. Store Credit / Exchange Voucher
                   </span>
-                  <input
-                    type="number"
-                    min={0}
-                    placeholder={String(pricing.total)}
-                    value={activeTab.finalPaidOverride}
-                    onChange={(e) =>
-                      updateActiveTab((t) => ({
-                        ...t,
-                        finalPaidOverride: e.target.value,
-                      }))
-                    }
-                    className="w-28 rounded-lg border border-[var(--input)] bg-card px-2.5 py-1 text-right text-xs font-extrabold tabular-nums outline-none focus:border-primary"
-                  />
-                </div>
-
-                <div className="flex items-center justify-between gap-2 border-t border-border/70 pt-2">
-                  <label className="flex items-center gap-2 text-[11px] font-semibold text-foreground cursor-pointer select-none">
-                    <input
-                      type="checkbox"
-                      checked={activeTab.autoRoundOff}
-                      disabled={activeTab.finalPaidOverride.trim() !== ""}
-                      onChange={(e) =>
-                        updateActiveTab((t) => ({
-                          ...t,
-                          autoRoundOff: e.target.checked,
-                        }))
-                      }
-                      className="size-3.5 accent-primary cursor-pointer disabled:opacity-50"
-                    />
-                    <span>Auto Round-Off to ₹1</span>
-                  </label>
-                  <span className="text-[10.5px] text-muted-foreground tabular-nums">
-                    {activeTab.finalPaidOverride.trim() !== ""
-                      ? "Disabled with override"
-                      : pricing.roundOff !== 0
-                        ? `${pricing.roundOff > 0 ? "+" : "-"}${formatINR(Math.abs(pricing.roundOff))}`
-                        : "Off / Exact"}
+                  <span className="rounded-full bg-teal-500/12 border border-teal-500/25 px-2 py-0.5 text-[10px] font-bold text-teal-700 dark:text-teal-300">
+                    Zero Expiry
                   </span>
                 </div>
-
-                <input
-                  type="text"
-                  value={activeTab.notes}
-                  onChange={(e) =>
-                    updateActiveTab((t) => ({ ...t, notes: e.target.value }))
-                  }
-                  placeholder="Optional hold / alteration note…"
-                  className="w-full rounded-lg border border-[var(--input)] bg-card px-2.5 py-1.5 text-[11px] text-foreground placeholder:text-muted-foreground outline-none focus:border-primary"
-                />
-              </div>
-
-              {/* Coupon & Return Voucher */}
-              <div className="rounded-xl border border-border bg-[var(--surface-subtle)] p-3 space-y-2.5">
-                <span className="text-[11px] font-extrabold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
-                  <Tag className="size-3.5 text-primary" /> Coupon &amp; Exchange Credit
-                </span>
 
                 {/* Coupon */}
                 {activeTab.appliedCoupon ? (
@@ -2776,32 +2813,36 @@ export function POSTab({
                 )}
               </div>
 
-              {/* Payment Tender */}
-              <div className="rounded-xl border border-border bg-[var(--surface-subtle)] p-3 space-y-2.5">
-                <span className="text-[11px] font-extrabold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
-                  <Wallet className="size-3.5 text-primary" /> Payment Tender
+              {/* 4. Payment Tender */}
+              <div className="rounded-2xl border border-border bg-card p-4 space-y-3 shadow-2xs">
+                <span className="text-xs font-extrabold text-foreground flex items-center gap-1.5">
+                  <Wallet className="size-3.5 text-primary" /> 4. Payment Tender
                 </span>
 
-                <div className="grid grid-cols-4 gap-1.5">
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                   {(
                     [
                       {
                         id: "Cash",
+                        label: "Cash",
                         icon: Banknote,
-                        activeClass: "border-emerald-600 bg-emerald-600 text-white shadow-xs",
+                        activeClass: "border-primary bg-primary text-primary-foreground shadow-xs",
                       },
                       {
                         id: "UPI",
+                        label: "UPI / QR",
                         icon: Smartphone,
-                        activeClass: "border-indigo-600 bg-indigo-600 text-white shadow-xs",
+                        activeClass: "border-primary bg-primary text-primary-foreground shadow-xs",
                       },
                       {
                         id: "Card",
+                        label: "Card / POS",
                         icon: CreditCard,
-                        activeClass: "border-amber-600 bg-amber-600 text-white shadow-xs",
+                        activeClass: "border-primary bg-primary text-primary-foreground shadow-xs",
                       },
                       {
                         id: "Split",
+                        label: "Split",
                         icon: Sparkles,
                         activeClass: "border-primary bg-primary text-primary-foreground shadow-xs",
                       },
@@ -2816,36 +2857,55 @@ export function POSTab({
                         onClick={() =>
                           updateActiveTab((t) => ({ ...t, paymentMethod: pm.id }))
                         }
-                        className={`flex flex-col items-center gap-1 rounded-xl border py-2 text-[11px] font-bold transition cursor-pointer ${
+                        className={`flex flex-col items-center gap-1.5 rounded-xl border py-2.5 text-xs font-bold transition cursor-pointer ${
                           active
                             ? pm.activeClass
-                            : "border-[var(--border-strong)] bg-card text-foreground hover:bg-[var(--surface-hover)]"
+                            : "border-[var(--border-strong)] bg-[var(--surface-subtle)] text-foreground hover:bg-[var(--surface-hover)]"
                         }`}
                       >
-                        <Icon className="size-3.5" />
-                        <span>{pm.id}</span>
+                        <Icon className="size-4" />
+                        <span>{pm.label}</span>
                       </button>
                     );
                   })}
                 </div>
 
                 {activeTab.paymentMethod === "Cash" && (
-                  <div className="space-y-1.5 pt-1">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-semibold text-muted-foreground">
-                        Cash Tendered (₹):
+                  <div className="space-y-2 rounded-xl border border-border/70 bg-[var(--surface-subtle)] p-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-xs font-bold text-foreground">
+                        Cash Received:
                       </span>
-                      <input
-                        type="number"
-                        min={0}
-                        placeholder={String(pricing.moneyCollected)}
-                        value={activeTab.cashTendered}
-                        onChange={(e) =>
-                          updateActiveTab((t) => ({ ...t, cashTendered: e.target.value }))
-                        }
-                        className="w-32 rounded-lg border border-[var(--input)] bg-card px-2.5 py-1 text-right text-xs font-extrabold tabular-nums outline-none focus:border-primary"
-                      />
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {[
+                          { label: `Exact (${formatINR(pricing.moneyCollected)})`, val: pricing.moneyCollected },
+                          { label: "₹1000", val: 1000 },
+                          { label: "₹2000", val: 2000 },
+                          { label: "₹5000", val: 5000 },
+                        ].map((q) => (
+                          <button
+                            key={q.label}
+                            type="button"
+                            onClick={() =>
+                              updateActiveTab((t) => ({ ...t, cashTendered: String(q.val) }))
+                            }
+                            className="rounded-lg border border-border bg-card px-2 py-1 text-[10.5px] font-bold text-foreground hover:border-primary transition cursor-pointer tabular-nums"
+                          >
+                            {q.label}
+                          </button>
+                        ))}
+                      </div>
                     </div>
+                    <input
+                      type="number"
+                      min={0}
+                      placeholder="Enter cash received (partial payment allowed)"
+                      value={activeTab.cashTendered}
+                      onChange={(e) =>
+                        updateActiveTab((t) => ({ ...t, cashTendered: e.target.value }))
+                      }
+                      className="w-full rounded-xl border border-[var(--input)] bg-card px-3 py-2 text-xs font-bold tabular-nums outline-none focus:border-primary"
+                    />
                     {activeTab.cashTendered.trim() !== "" && (
                       <div className="flex justify-between text-xs font-bold text-emerald-700 dark:text-emerald-400">
                         <span>Change Due:</span>
@@ -3112,6 +3172,7 @@ export function POSTab({
                     </div>
                   </div>
 
+                  {/* ✓ Complete Sale */}
                   <button
                     type="button"
                     disabled={submittingSale}
@@ -3123,6 +3184,7 @@ export function POSTab({
                       : `✓ Complete Sale — ${formatINR(pricing.moneyCollected)}`}
                   </button>
                 </div>
+              </div>
               </div>
             </div>
           )}
