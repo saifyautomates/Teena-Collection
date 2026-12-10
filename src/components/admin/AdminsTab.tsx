@@ -108,8 +108,12 @@ export function AdminsTab() {
       toast.error("Enter an email address or a 10+ digit phone number");
       return;
     }
-    if (password.length < 6) {
-      toast.error("Initial password must be at least 6 characters");
+    if (!trimmedEmail && password.trim().length < 6) {
+      toast.error("Initial password (6+ chars) is required when no email is provided");
+      return;
+    }
+    if (password.trim().length > 0 && password.trim().length < 6) {
+      toast.error("Password must be at least 6 characters");
       return;
     }
 
@@ -328,18 +332,16 @@ export function AdminsTab() {
 
           <div>
             <label className="block text-[11px] font-bold uppercase tracking-wider text-muted-foreground mb-1">
-              Initial Password (6+ chars)
+              Password (Optional for Email)
             </label>
             <div className="relative">
               <Lock className="size-3.5 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2" />
               <input
                 type="password"
-                required
-                minLength={6}
                 autoComplete="new-password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                placeholder="Min 6 characters"
+                placeholder="Optional (auto for Google login)"
                 className="w-full rounded-xl border border-[var(--input)] bg-[var(--surface-subtle)] pl-9 pr-3 py-2 text-xs text-foreground outline-none focus:bg-card focus:border-primary focus:ring-2 focus:ring-primary/15 transition"
               />
             </div>

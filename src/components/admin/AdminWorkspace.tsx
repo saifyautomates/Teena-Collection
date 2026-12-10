@@ -254,7 +254,7 @@ function AdminWorkspaceInner({
 
   const requestedTab = navState.tab;
   const activeTab: AdminTabId =
-    currentAdmin?.role && !canRoleAccessTab(currentAdmin.role, requestedTab)
+    currentAdmin?.role && !canRoleAccessTab(currentAdmin.role, requestedTab, currentAdmin.email)
       ? getDefaultTabForRole(currentAdmin.role)
       : requestedTab;
   const activeSubtab =

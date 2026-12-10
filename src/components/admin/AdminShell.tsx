@@ -132,16 +132,26 @@ const NAV_GROUPS: NavItemConfig["group"][] = [
   "System",
 ];
 
+export const OWNER_EMAIL = "jackxparrowww@gmail.com";
+
+export function isOwnerEmail(email?: string | null): boolean {
+  return String(email || "").trim().toLowerCase() === OWNER_EMAIL;
+}
+
 export function canRoleAccessTab(
   role: AdminRole | string | undefined | null,
   tab: AdminTabId,
+  email?: string | null,
 ): boolean {
+  if (tab === "admins") {
+    return email !== undefined ? isOwnerEmail(email) : role === "super_admin";
+  }
   if (!role) return true;
   switch (role) {
     case "super_admin":
       return true;
     case "admin":
-      return tab !== "admins" && tab !== "settings";
+      return tab !== "settings";
     case "manager":
       return (
         tab === "dashboard" ||
@@ -843,7 +853,7 @@ export function AdminShell({
     const visibleGroups = NAV_GROUPS.map((group) => ({
       group,
       items: ADMIN_NAV_ITEMS.filter(
-        (item) => item.group === group && canRoleAccessTab(currentAdmin?.role, item.key),
+        (item) => item.group === group && canRoleAccessTab(currentAdmin?.role, item.key, currentAdmin?.email),
       ),
     })).filter((g) => g.items.length > 0);
 
@@ -1337,7 +1347,7 @@ export function AdminShell({
                     </p>
                   </div>
                   <div className="pt-1.5 space-y-0.5">
-                    {canRoleAccessTab(currentAdmin?.role, "admins") && (
+                    {canRoleAccessTab(currentAdmin?.role, "admins", currentAdmin?.email) && (
                       <button
                         type="button"
                         role="menuitem"
@@ -1403,7 +1413,7 @@ export function AdminShell({
               { id: "products", label: "Stock", icon: Package },
             ] as const
           )
-            .filter((item) => canRoleAccessTab(currentAdmin?.role, item.id))
+            .filter((item) => canRoleAccessTab(currentAdmin?.role, item.id, currentAdmin?.email))
             .map((item) => {
               const Icon = item.icon;
               const isActive = activeTab === item.id;

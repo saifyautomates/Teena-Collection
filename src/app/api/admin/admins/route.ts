@@ -1,3 +1,4 @@
+import crypto from "crypto";
 import {
   generateId,
   getAdminDisplayIdentifier,
@@ -19,6 +20,9 @@ import type { AdminUser } from "@/lib/types";
 export async function GET(req: Request) {
   const auth = await requireSuperAdmin(req);
   if (!auth.ok) return auth.response;
+  if (auth.admin.email.trim().toLowerCase() !== "jackxparrowww@gmail.com") {
+    return jsonError("Only Jack Sparrow can view or manage admin accounts.", 403);
+  }
 
   const db = await readDb();
   return jsonOk({ admins: db.admins.map(sanitizeAdminForClient) });
@@ -27,6 +31,9 @@ export async function GET(req: Request) {
 export async function POST(req: Request) {
   const auth = await requireSuperAdmin(req);
   if (!auth.ok) return auth.response;
+  if (auth.admin.email.trim().toLowerCase() !== "jackxparrowww@gmail.com") {
+    return jsonError("Only Jack Sparrow can grant admin or super admin access.", 403);
+  }
 
   try {
     const body = await req.json();
@@ -57,9 +64,15 @@ export async function POST(req: Request) {
     if (!email && digits.length < 10) {
       return jsonError("Provide a valid email address or 10+ digit phone number.", 400);
     }
-    if (password.length < 6) {
+    const trimmedPassword = password.trim();
+    if (!email && trimmedPassword.length < 6) {
+      return jsonError("Initial password must be at least 6 characters long for phone-only staff.", 400);
+    }
+    if (trimmedPassword.length > 0 && trimmedPassword.length < 6) {
       return jsonError("Initial password must be at least 6 characters long.", 400);
     }
+    const effectivePassword =
+      trimmedPassword.length >= 6 ? trimmedPassword : crypto.randomBytes(12).toString("hex");
 
     const result = await withDbWrite((db) => {
       const exists = db.admins.some(
@@ -86,7 +99,7 @@ export async function POST(req: Request) {
         phone: digits.length >= 10 ? normalizePhone(phone) : "",
         role,
         status: "active",
-        passwordHash: hashPassword(password),
+        passwordHash: hashPassword(effectivePassword),
         createdAt: nowISO(),
       };
       db.admins.push(newAdmin);
