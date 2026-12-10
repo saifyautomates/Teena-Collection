@@ -2145,172 +2145,245 @@ export function POSTab({
                 </div>
               ) : (
                 <>
-                  <div className="max-h-[340px] overflow-y-auto admin-scrollbar divide-y divide-border/70">
-                    {activeTab.items.map((item, idx) => (
-                      <div key={`${item.productId}-${item.variantId || ""}-${idx}`} className="py-3 first:pt-0">
-                        <div className="flex items-start justify-between gap-2">
-                          <div className="min-w-0 flex-1">
-                            <div className="flex items-center gap-1.5">
-                              <p className="truncate text-xs font-extrabold text-foreground">
-                                {item.name}
-                              </p>
-                              {item.isCustom && (
-                                <span className="rounded border border-amber-500/30 bg-amber-500/12 px-1.5 py-0.5 text-[9px] font-bold text-amber-700 dark:text-amber-300">
-                                  CUSTOM
-                                </span>
+                  <div className="overflow-x-auto admin-scrollbar">
+                    <table className="w-full text-left text-xs min-w-[640px]">
+                      <thead className="border-b border-border bg-[var(--surface-subtle)]/60 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                        <tr>
+                          <th className="py-2.5 px-3">PRODUCT</th>
+                          <th className="py-2.5 px-3">SKU</th>
+                          <th className="py-2.5 px-3 text-right">PRICE</th>
+                          <th className="py-2.5 px-3 text-center">STOCK</th>
+                          <th className="py-2.5 px-3 text-center">QTY</th>
+                          <th className="py-2.5 px-3 text-right">SUBTOTAL</th>
+                          <th className="py-2.5 px-2 text-right"></th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-border/70">
+                        {activeTab.items.map((item, idx) => {
+                          const prod = products.find((p) => p.id === item.productId);
+                          const matchedVar = item.variantId
+                            ? prod?.variants.find((v) => v.id === item.variantId)
+                            : prod?.variants[0];
+                          const stockCount = item.isCustom
+                            ? "∞"
+                            : matchedVar
+                              ? matchedVar.stock
+                              : (prod?.stock ?? 0);
+                          return (
+                            <React.Fragment key={`${item.productId}-${item.variantId || ""}-${idx}`}>
+                              <tr className="hover:bg-[var(--surface-subtle)]/40 transition-colors">
+                                <td className="py-3 px-3">
+                                  <div className="flex items-center gap-1.5">
+                                    <p className="font-extrabold text-foreground">
+                                      {item.name}
+                                      {[item.size, item.color].filter(Boolean).length > 0
+                                        ? ` - ${[item.size, item.color].filter(Boolean).join(" / ")}`
+                                        : ""}
+                                    </p>
+                                    {item.isCustom && (
+                                      <span className="rounded border border-amber-500/30 bg-amber-500/12 px-1.5 py-0.5 text-[9px] font-bold text-amber-700 dark:text-amber-300">
+                                        CUSTOM
+                                      </span>
+                                    )}
+                                  </div>
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setEditingLineIdx(editingLineIdx === idx ? null : idx)
+                                    }
+                                    className="mt-1 inline-flex items-center gap-1 rounded-md border border-border bg-[var(--surface-subtle)] px-1.5 py-0.5 text-[10px] font-semibold text-muted-foreground hover:bg-[var(--surface-hover)] hover:text-foreground transition cursor-pointer tabular-nums"
+                                  >
+                                    HSN {item.hsnCode} · {item.gstRate}% GST (edit)
+                                  </button>
+                                </td>
+                                <td className="py-3 px-3 font-mono text-[11px] text-muted-foreground">
+                                  {item.sku}
+                                </td>
+                                <td className="py-3 px-3 text-right">
+                                  <div className="inline-flex items-center gap-1 rounded-xl border border-[var(--input)] bg-[var(--surface-subtle)] px-2 py-1">
+                                    <span className="text-[11px] font-bold text-muted-foreground">₹</span>
+                                    <input
+                                      type="number"
+                                      min={0}
+                                      aria-label={`Price for ${item.name}`}
+                                      value={item.unitPrice}
+                                      onChange={(e) => {
+                                        const nextPrice = Math.max(0, Number(e.target.value) || 0);
+                                        updateActiveTab((tab) => ({
+                                          ...tab,
+                                          items: tab.items.map((it, i) =>
+                                            i === idx ? { ...it, unitPrice: nextPrice } : it,
+                                          ),
+                                        }));
+                                      }}
+                                      className="w-16 bg-transparent text-right text-xs font-extrabold text-foreground tabular-nums outline-none"
+                                    />
+                                  </div>
+                                </td>
+                                <td className="py-3 px-3 text-center font-extrabold text-amber-600 dark:text-amber-400 tabular-nums">
+                                  {stockCount}
+                                </td>
+                                <td className="py-3 px-3">
+                                  <div className="flex items-center justify-center gap-1.5">
+                                    <button
+                                      type="button"
+                                      onClick={() => handleUpdateQty(idx, -1)}
+                                      aria-label="Decrease quantity"
+                                      className="flex size-7 items-center justify-center rounded-lg border border-[var(--border-strong)] bg-[var(--surface-subtle)] hover:bg-[var(--surface-hover)] transition cursor-pointer"
+                                    >
+                                      <Minus className="size-3" />
+                                    </button>
+                                    <span className="w-6 text-center text-xs font-black tabular-nums">
+                                      {item.quantity}
+                                    </span>
+                                    <button
+                                      type="button"
+                                      onClick={() => handleUpdateQty(idx, 1)}
+                                      aria-label="Increase quantity"
+                                      className="flex size-7 items-center justify-center rounded-lg border border-[var(--border-strong)] bg-[var(--surface-subtle)] hover:bg-[var(--surface-hover)] transition cursor-pointer"
+                                    >
+                                      <Plus className="size-3" />
+                                    </button>
+                                  </div>
+                                </td>
+                                <td className="py-3 px-3 text-right font-black text-foreground tabular-nums">
+                                  {formatINR(round2(item.unitPrice * item.quantity))}
+                                </td>
+                                <td className="py-3 px-2 text-right">
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      updateActiveTab((tab) => ({
+                                        ...tab,
+                                        items: tab.items.filter((_, i) => i !== idx),
+                                      }))
+                                    }
+                                    aria-label={`Remove ${item.name}`}
+                                    className="rounded-lg p-1.5 text-muted-foreground hover:bg-rose-500/10 hover:text-rose-600 transition cursor-pointer"
+                                  >
+                                    <Trash2 className="size-3.5" />
+                                  </button>
+                                </td>
+                              </tr>
+                              {editingLineIdx === idx && (
+                                <tr>
+                                  <td colSpan={7} className="px-3 pb-3">
+                                    <div className="flex flex-wrap items-center gap-2 rounded-xl border border-border bg-[var(--surface-subtle)] p-2 text-[11px]">
+                                      <select
+                                        aria-label="HSN Preset"
+                                        value={item.hsnCode}
+                                        onChange={(e) => {
+                                          const code = e.target.value;
+                                          const preset = HSN_PRESET_LIST.find((h) => h.hsnCode === code);
+                                          updateActiveTab((tab) => ({
+                                            ...tab,
+                                            items: tab.items.map((it, i) =>
+                                              i === idx
+                                                ? {
+                                                    ...it,
+                                                    hsnCode: code,
+                                                    gstRate: preset
+                                                      ? preset.thresholdAmount &&
+                                                        item.unitPrice > preset.thresholdAmount &&
+                                                        preset.aboveThresholdGstRate
+                                                        ? preset.aboveThresholdGstRate
+                                                        : preset.defaultGstRate
+                                                      : it.gstRate,
+                                                  }
+                                                : it,
+                                            ),
+                                          }));
+                                        }}
+                                        className="rounded-lg border border-[var(--input)] bg-card px-2 py-1 text-[11px] font-semibold text-foreground outline-none focus:border-primary"
+                                      >
+                                        {HSN_PRESET_LIST.map((h) => (
+                                          <option key={h.hsnCode} value={h.hsnCode}>
+                                            {h.hsnCode} ({h.defaultGstRate}%)
+                                          </option>
+                                        ))}
+                                      </select>
+                                      <label className="flex items-center gap-1 font-semibold">
+                                        <span>GST %:</span>
+                                        <input
+                                          type="number"
+                                          min={0}
+                                          max={28}
+                                          value={item.gstRate}
+                                          onChange={(e) => {
+                                            const raw = e.target.value;
+                                            const parsed = Number.parseFloat(raw);
+                                            const rate =
+                                              raw.trim() === ""
+                                                ? 0
+                                                : Number.isFinite(parsed)
+                                                  ? Math.max(0, Math.min(28, parsed))
+                                                  : item.gstRate;
+                                            updateActiveTab((tab) => ({
+                                              ...tab,
+                                              items: tab.items.map((it, i) =>
+                                                i === idx ? { ...it, gstRate: rate } : it,
+                                              ),
+                                            }));
+                                          }}
+                                          className="w-14 rounded-lg border border-[var(--input)] bg-card px-2 py-0.5 text-center font-bold tabular-nums outline-none focus:border-primary"
+                                        />
+                                      </label>
+                                      <button
+                                        type="button"
+                                        onClick={() => setEditingLineIdx(null)}
+                                        className="ml-auto font-bold text-primary hover:underline cursor-pointer"
+                                      >
+                                        Done
+                                      </button>
+                                    </div>
+                                  </td>
+                                </tr>
                               )}
-                            </div>
-                            <p className="text-[10.5px] text-muted-foreground font-mono">
-                              {item.sku}
-                              {[item.size, item.color].filter(Boolean).length > 0
-                                ? ` · ${[item.size, item.color].filter(Boolean).join("/")}`
-                                : ""}
-                            </p>
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setEditingLineIdx(editingLineIdx === idx ? null : idx)
-                              }
-                              className="mt-1 inline-flex items-center gap-1 rounded-md border border-border bg-[var(--surface-subtle)] px-1.5 py-0.5 text-[10px] font-semibold text-muted-foreground hover:bg-[var(--surface-hover)] hover:text-foreground transition cursor-pointer tabular-nums"
-                            >
-                              HSN {item.hsnCode} · {item.gstRate}% GST (edit)
-                            </button>
-                          </div>
-
-                          <div className="flex items-center gap-1.5 shrink-0">
-                            <button
-                              type="button"
-                              onClick={() => handleUpdateQty(idx, -1)}
-                              aria-label="Decrease quantity"
-                              className="flex size-6 items-center justify-center rounded-lg border border-[var(--border-strong)] bg-[var(--surface-subtle)] hover:bg-[var(--surface-hover)] transition cursor-pointer"
-                            >
-                              <Minus className="size-3" />
-                            </button>
-                            <span className="w-6 text-center text-xs font-black tabular-nums">
-                              {item.quantity}
-                            </span>
-                            <button
-                              type="button"
-                              onClick={() => handleUpdateQty(idx, 1)}
-                              aria-label="Increase quantity"
-                              className="flex size-6 items-center justify-center rounded-lg border border-[var(--border-strong)] bg-[var(--surface-subtle)] hover:bg-[var(--surface-hover)] transition cursor-pointer"
-                            >
-                              <Plus className="size-3" />
-                            </button>
-                          </div>
-
-                          <div className="text-right shrink-0 min-w-[72px]">
-                            <p className="text-xs font-black text-foreground tabular-nums">
-                              {formatINR(round2(item.unitPrice * item.quantity))}
-                            </p>
-                            <p className="text-[10px] text-muted-foreground tabular-nums">
-                              {formatINR(item.unitPrice)} ea
-                            </p>
-                          </div>
-                        </div>
-
-                        {/* Inline HSN / GST % Override */}
-                        {editingLineIdx === idx && (
-                          <div className="mt-2 flex flex-wrap items-center gap-2 rounded-xl border border-border bg-[var(--surface-subtle)] p-2 text-[11px]">
-                            <select
-                              aria-label="HSN Preset"
-                              value={item.hsnCode}
-                              onChange={(e) => {
-                                const code = e.target.value;
-                                const preset = HSN_PRESET_LIST.find((h) => h.hsnCode === code);
-                                updateActiveTab((tab) => ({
-                                  ...tab,
-                                  items: tab.items.map((it, i) =>
-                                    i === idx
-                                      ? {
-                                          ...it,
-                                          hsnCode: code,
-                                          gstRate: preset
-                                            ? preset.thresholdAmount &&
-                                              item.unitPrice > preset.thresholdAmount &&
-                                              preset.aboveThresholdGstRate
-                                              ? preset.aboveThresholdGstRate
-                                              : preset.defaultGstRate
-                                            : it.gstRate,
-                                        }
-                                      : it,
-                                  ),
-                                }));
-                              }}
-                              className="rounded-lg border border-[var(--input)] bg-card px-2 py-1 text-[11px] font-semibold text-foreground outline-none focus:border-primary"
-                            >
-                              {HSN_PRESET_LIST.map((h) => (
-                                <option key={h.hsnCode} value={h.hsnCode}>
-                                  {h.hsnCode} ({h.defaultGstRate}%)
-                                </option>
-                              ))}
-                            </select>
-                            <label className="flex items-center gap-1 font-semibold">
-                              <span>GST %:</span>
-                              <input
-                                type="number"
-                                min={0}
-                                max={28}
-                                value={item.gstRate}
-                                onChange={(e) => {
-                                  const raw = e.target.value;
-                                  const parsed = Number.parseFloat(raw);
-                                  const rate =
-                                    raw.trim() === ""
-                                      ? 0
-                                      : Number.isFinite(parsed)
-                                        ? Math.max(0, Math.min(28, parsed))
-                                        : item.gstRate;
-                                  updateActiveTab((tab) => ({
-                                    ...tab,
-                                    items: tab.items.map((it, i) =>
-                                      i === idx ? { ...it, gstRate: rate } : it,
-                                    ),
-                                  }));
-                                }}
-                                className="w-14 rounded-lg border border-[var(--input)] bg-card px-2 py-0.5 text-center font-bold tabular-nums outline-none focus:border-primary"
-                              />
-                            </label>
-                            <button
-                              type="button"
-                              onClick={() => setEditingLineIdx(null)}
-                              className="ml-auto font-bold text-primary hover:underline cursor-pointer"
-                            >
-                              Done
-                            </button>
-                          </div>
-                        )}
-                      </div>
-                    ))}
+                            </React.Fragment>
+                          );
+                        })}
+                      </tbody>
+                    </table>
                   </div>
 
-                  {/* Totals Summary */}
-                  <div className="space-y-1.5 rounded-xl border border-border bg-[var(--surface-subtle)] p-3.5 text-xs">
-                    <div className="flex justify-between text-muted-foreground">
-                      <span className="tabular-nums">
-                        Subtotal ({activeTab.items.reduce((s, i) => s + i.quantity, 0)} units)
-                      </span>
-                      <span className="font-bold text-foreground tabular-nums">
-                        {formatINR(pricing.subtotal)}
-                      </span>
+                  {/* Bottom Action Bar */}
+                  <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-3">
+                    <div>
+                      <p className="text-[11px] font-semibold text-muted-foreground">
+                        Total Items: {activeTab.items.reduce((s, i) => s + i.quantity, 0)}
+                      </p>
+                      <p className="text-xl font-black text-primary tabular-nums">
+                        {formatINR(pricing.total)}
+                      </p>
                     </div>
-                    <div className="flex justify-between text-muted-foreground">
-                      <span>Included GST (CGST + SGST)</span>
-                      <span className="tabular-nums">{formatINR(pricing.gstTotal)}</span>
-                    </div>
-                    <div className="flex justify-between border-t border-border pt-2 text-sm font-black text-foreground">
-                      <span>Estimated Total</span>
-                      <span className="text-primary tabular-nums">{formatINR(pricing.total)}</span>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => updateActiveTab((tab) => resetTabForNewSale(tab))}
+                        className="inline-flex items-center gap-1.5 rounded-xl border border-rose-500/30 bg-rose-500/10 px-3.5 py-2.5 text-xs font-bold text-rose-700 dark:text-rose-300 hover:bg-rose-500/15 transition cursor-pointer"
+                      >
+                        <Trash2 className="size-3.5" />
+                        <span>Cancel Cart</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void handleHoldCurrentCart()}
+                        disabled={holdingCart}
+                        className="inline-flex items-center gap-1.5 rounded-xl border border-amber-500/35 bg-amber-500/12 px-3.5 py-2.5 text-xs font-bold text-amber-800 dark:text-amber-300 hover:bg-amber-500/20 disabled:opacity-50 transition cursor-pointer"
+                      >
+                        <PauseCircle className="size-3.5" />
+                        <span>{holdingCart ? "Holding…" : "Hold Cart"}</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => updateActiveTab((t) => ({ ...t, step: "checkout" }))}
+                        className="inline-flex items-center gap-1.5 rounded-xl bg-primary px-5 py-2.5 text-sm font-extrabold text-primary-foreground shadow-xs hover:bg-[var(--primary-hover)] transition cursor-pointer"
+                      >
+                        <span>Proceed to Checkout</span>
+                        <ChevronRight className="size-4" />
+                      </button>
                     </div>
                   </div>
-
-                  <button
-                    type="button"
-                    onClick={() => updateActiveTab((t) => ({ ...t, step: "checkout" }))}
-                    className="w-full rounded-xl bg-primary py-3 text-sm font-extrabold text-primary-foreground shadow-xs hover:bg-[var(--primary-hover)] transition cursor-pointer"
-                  >
-                    Proceed to Checkout →
-                  </button>
                 </>
               )}
             </div>

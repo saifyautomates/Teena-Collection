@@ -642,14 +642,8 @@ export async function withDbWrite<T>(
         state.loadedAtMs = Date.now();
         state.pendingSupabaseSync = true;
         await setPendingSupabaseFlag(true);
-        try {
-          await withTimeout(saveSupabaseDb(snapshot), 2500, "Supabase write");
-          state.pendingSupabaseSync = false;
-          state.lastSyncedAt = nowISO();
-          await setPendingSupabaseFlag(false);
-        } catch {
-          scheduleSupabaseRetry(state);
-        }
+        // Push immediately to Supabase in background so local UI saves in <5ms
+        void flushPendingSupabaseSync(state);
       }
       return result;
     }
