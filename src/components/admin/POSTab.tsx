@@ -1746,17 +1746,15 @@ export function POSTab({
         </div>
       )}
 
-      {/* Main Two-Column POS Layout */}
-      <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 items-start">
-        {/* LEFT COLUMN (7 cols): Barcode Scan + Product Catalog */}
-        <div className="xl:col-span-7 flex flex-col gap-3 rounded-2xl border border-border bg-card p-4 shadow-[var(--shadow-card)]">
-          {/* Unified Scan & Search Bar */}
-          <div className="flex flex-wrap items-center gap-2">
+      {/* Single-Panel POS Terminal Layout */}
+      <div className="rounded-2xl border border-border bg-card shadow-[var(--shadow-card)] overflow-hidden flex flex-col">
+        {/* Top Unified Scan & Search Bar */}
+        <div className="flex flex-col gap-3 border-b border-border bg-[var(--surface-subtle)]/40 p-3 sm:p-4">
+          <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 rounded-2xl border-2 border-[#8B2020]/35 focus-within:border-[#8B2020] bg-card px-3 py-2 shadow-2xs transition-colors">
             <form
               onSubmit={(e) => {
                 e.preventDefault();
                 if (!searchQuery.trim()) return;
-                // Exact barcode/SKU match adds immediately; otherwise filters list
                 const q = searchQuery.trim().toLowerCase();
                 const exactHit = products.some(
                   (p) =>
@@ -1770,75 +1768,62 @@ export function POSTab({
                 if (exactHit) {
                   handleBarcodeLookup(searchQuery);
                   setSearchQuery("");
+                } else if (filteredProducts.length === 1) {
+                  const only = filteredProducts[0];
+                  const selectedVar = only.variants.find((v) => v.stock > 0) || only.variants[0];
+                  addCatalogItemToCart(only, selectedVar);
+                  setSearchQuery("");
                 }
               }}
-              className="relative flex-1 min-w-[220px]"
+              className="relative flex-1 min-w-[200px] flex items-center"
             >
-              <Scan className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-primary" />
+              <Scan className="absolute left-1.5 top-1/2 -translate-y-1/2 size-4 text-primary pointer-events-none" />
               <input
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Scan barcode, enter SKU, or search sarees & suits…"
-                className="w-full rounded-xl border border-[var(--input)] bg-[var(--surface-subtle)] pl-9 pr-8 py-2 text-xs sm:text-sm font-medium text-foreground placeholder:text-muted-foreground outline-none focus:bg-card focus:border-primary focus:ring-2 focus:ring-primary/15"
+                placeholder="Scan barcode, or search by product name, SKU, variant, color (Enter to add)..."
+                className="w-full bg-transparent pl-8 pr-7 py-1 text-xs sm:text-sm font-medium text-foreground placeholder:text-muted-foreground outline-none"
               />
               {searchQuery && (
                 <button
                   type="button"
                   onClick={() => setSearchQuery("")}
                   aria-label="Clear product search"
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground cursor-pointer"
+                  className="absolute right-1 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground cursor-pointer"
                 >
                   <X className="size-3.5" />
                 </button>
               )}
+              <button
+                type="submit"
+                className="hidden sm:inline-flex items-center gap-1 rounded-xl border border-border bg-[var(--surface-subtle)] px-2.5 py-1.5 text-[11px] font-bold text-foreground hover:bg-[var(--surface-hover)] transition cursor-pointer shrink-0 ml-1"
+              >
+                <span>↵ ENTER</span>
+              </button>
             </form>
 
             <button
               type="button"
               onClick={() => setCameraOpen(true)}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-strong)] bg-[var(--surface-subtle)] px-3 py-2 text-xs font-bold text-foreground hover:bg-[var(--surface-hover)] transition cursor-pointer"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-rose-500/25 bg-rose-500/10 px-3 py-1.5 text-xs font-bold text-rose-800 dark:text-rose-300 hover:bg-rose-500/15 transition cursor-pointer shrink-0"
             >
-              <Camera className="size-4 text-primary" />
-              <span>Camera Scan</span>
+              <Camera className="size-3.5 text-primary" />
+              <span>Camera</span>
             </button>
 
             <button
               type="button"
               onClick={() => setCustomModalOpen(true)}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-amber-500/12 border border-amber-500/30 px-3 py-2 text-xs font-bold text-amber-800 dark:text-amber-300 hover:bg-amber-500/20 transition cursor-pointer"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-amber-500/12 border border-amber-500/30 px-3 py-1.5 text-xs font-bold text-amber-800 dark:text-amber-300 hover:bg-amber-500/20 transition cursor-pointer shrink-0"
             >
-              <Plus className="size-4" />
+              <Plus className="size-3.5" />
               <span>Quick Custom Item</span>
             </button>
-
-            <div className="flex items-center rounded-xl border border-border bg-muted/80 p-0.5">
-              <button
-                type="button"
-                onClick={() => setViewMode("grid")}
-                aria-label="Grid view"
-                className={`rounded-lg p-1.5 transition cursor-pointer ${
-                  viewMode === "grid"
-                    ? "bg-primary text-primary-foreground shadow-xs"
-                    : "text-muted-foreground hover:bg-[var(--surface-hover)] hover:text-foreground"
-                }`}
-              >
-                <LayoutGrid className="size-3.5" />
-              </button>
-              <button
-                type="button"
-                onClick={() => setViewMode("list")}
-                aria-label="List view"
-                className={`rounded-lg p-1.5 transition cursor-pointer ${
-                  viewMode === "list"
-                    ? "bg-primary text-primary-foreground shadow-xs"
-                    : "text-muted-foreground hover:bg-[var(--surface-hover)] hover:text-foreground"
-                }`}
-              >
-                <List className="size-3.5" />
-              </button>
-            </div>
           </div>
+
+          {searchQuery.trim().length > 0 && (
+            <div className="space-y-2.5 pt-1">
 
           {/* Category Filter Pills */}
           <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-none pb-1">
@@ -2098,10 +2083,12 @@ export function POSTab({
               )}
             </div>
           )}
+            </div>
+          )}
         </div>
 
-        {/* RIGHT COLUMN (5 cols): 3-Step Billing Cart / Checkout / Success */}
-        <div className="xl:col-span-5 rounded-2xl border border-border bg-card shadow-[var(--shadow-card)] overflow-hidden flex flex-col">
+        {/* 3-Step Billing Cart / Checkout / Success */}
+        <div className="flex flex-col">
           {/* 3-Step Header */}
           <div className="flex items-center justify-between border-b border-border bg-[var(--surface-subtle)] px-4 py-3">
             <div className="flex items-center gap-2">
@@ -2143,7 +2130,7 @@ export function POSTab({
                   <ShoppingBag className="mx-auto size-10 text-muted-foreground/35 mb-2" />
                   <p className="text-sm font-bold text-foreground">Cart is empty</p>
                   <p className="text-xs text-muted-foreground mt-1">
-                    Scan a barcode or click Add on any garment to start billing.
+                    Scan a barcode or search products to add items
                   </p>
                 </div>
               ) : (

@@ -17,6 +17,7 @@ import {
   Package,
   Printer,
   Receipt,
+  Scan,
   Search,
   Smartphone,
   Sparkles,
@@ -140,6 +141,7 @@ export function OfflineAnalyticsTab({
   const [voidReason, setVoidReason] = useState("Customer cancelled at counter");
   const [restoreStockOnVoid, setRestoreStockOnVoid] = useState(true);
   const [voiding, setVoiding] = useState(false);
+  const [cancelScanInput, setCancelScanInput] = useState("");
 
   // Delete Sale Confirm
   const [deleteTarget, setDeleteTarget] = useState<POSSale | null>(null);
@@ -821,6 +823,71 @@ export function OfflineAnalyticsTab({
 
       {/* Offline Sales History Table */}
       <div className="rounded-2xl border border-border bg-card shadow-[var(--shadow-card)] overflow-hidden">
+        {/* Quick Scan QR to Cancel Sale */}
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            const raw = cancelScanInput.trim();
+            if (!raw) return;
+            let lookup = raw;
+            if (raw.startsWith("{")) {
+              try {
+                const parsed = JSON.parse(raw) as { invoiceNumber?: string; id?: string };
+                lookup = parsed.invoiceNumber || parsed.id || raw;
+              } catch {
+                // fallback to raw
+              }
+            } else if (raw.includes("invoice=")) {
+              try {
+                const u = new URL(raw);
+                lookup = u.searchParams.get("invoice") || raw;
+              } catch {
+                // fallback to raw
+              }
+            }
+            const q = lookup.trim().toLowerCase();
+            const hit = allPosSales.find(
+              (s) =>
+                s.invoiceNumber.toLowerCase() === q ||
+                s.id.toLowerCase() === q ||
+                String(s.tokenNumber ?? "").toLowerCase() === q,
+            );
+            if (!hit) {
+              toast.error(`No sale found for "${lookup}".`);
+              return;
+            }
+            setCancelScanInput("");
+            setPreset("all");
+            setExpandedSaleId(hit.id);
+            if (hit.status === "voided") {
+              setIncludeVoided(true);
+              toast.info(`Sale ${hit.invoiceNumber} is already cancelled.`);
+              return;
+            }
+            setVoidTarget(hit);
+          }}
+          className="border-b border-border bg-rose-500/[0.04] px-4 py-3 flex flex-wrap sm:flex-nowrap items-center gap-2.5"
+        >
+          <div className="relative flex-1 min-w-[220px]">
+            <Scan className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-rose-600 dark:text-rose-400" />
+            <input
+              type="text"
+              value={cancelScanInput}
+              onChange={(e) => setCancelScanInput(e.target.value)}
+              placeholder="Scan invoice QR / enter Invoice # (e.g. POS-1042) & press Enter to Cancel Sale…"
+              className="w-full rounded-xl border border-rose-500/30 bg-card pl-9 pr-3 py-2 text-xs font-semibold text-foreground placeholder:text-muted-foreground outline-none focus:border-rose-500 focus:ring-2 focus:ring-rose-500/15 transition"
+            />
+          </div>
+          <button
+            type="submit"
+            disabled={!cancelScanInput.trim()}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-rose-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-rose-700 disabled:opacity-45 transition cursor-pointer shrink-0"
+          >
+            <Ban className="size-3.5" />
+            <span>Scan &amp; Cancel ↵</span>
+          </button>
+        </form>
+
         <div className="border-b border-border bg-[var(--surface-subtle)] p-4 flex flex-wrap items-center justify-between gap-3">
           <div className="relative flex-1 min-w-[220px] max-w-md">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" />
@@ -1100,6 +1167,7 @@ export function OfflineAnalyticsTab({
             </button>
             <button
               type="button"
+              autoFocus
               disabled={voiding}
               onClick={() => void handleVoidSale()}
               className="rounded-xl bg-amber-600 px-5 py-2 text-xs font-bold text-white hover:bg-amber-700 disabled:opacity-50 cursor-pointer shadow-xs"
