@@ -12,7 +12,6 @@ import {
   ChevronLeft,
   ChevronRight,
   FileText,
-  Heart,
   Home,
   LayoutGrid,
   Lock,
@@ -896,32 +895,6 @@ export function AdminShell({
     );
   };
 
-  const renderPromoCard = (onLinkClick?: () => void) => (
-    <Link
-      href="/"
-      onClick={onLinkClick}
-      className="group relative mx-3 mb-2.5 block h-[120px] overflow-hidden rounded-2xl border border-white/12 bg-[#232B24] dark:bg-[#0A0A0A] shadow-sm shrink-0"
-    >
-      <img
-        src="/sidebar-mannequin.png"
-        alt="Fashion Grows Business"
-        className="h-full w-full object-cover object-left transition-transform duration-500 group-hover:scale-105"
-      />
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0 bg-gradient-to-r from-transparent via-[#232B24]/30 to-[#232B24]/82"
-      />
-      <div className="absolute inset-0 flex flex-col items-end justify-between p-3.5 text-right">
-        <div className="font-serif text-[15px] font-medium leading-[1.14] text-[#FAF7F2] drop-shadow-xs">
-          <div>Fashion</div>
-          <div>Grows</div>
-          <div>Business</div>
-        </div>
-        <Heart className="size-4 text-[#EAE3D8]/85 stroke-[1.5]" />
-      </div>
-    </Link>
-  );
-
   return (
     <div className="admin-theme flex h-[100dvh] w-full overflow-hidden bg-background text-foreground antialiased selection:bg-primary/20">
       {/* Global Command Palette Search Modal */}
@@ -969,8 +942,6 @@ export function AdminShell({
         )}
 
         {renderNavContent(false)}
-
-        {!sidebarCollapsed && renderPromoCard()}
 
         <div className="px-3 pb-3 pt-0.5">
           <button
@@ -1022,8 +993,6 @@ export function AdminShell({
             </div>
 
             {renderNavContent(true)}
-
-            {renderPromoCard(() => setIsMobileMenuOpen(false))}
 
             <div className="px-3 pb-3 pt-0.5">
               <button
