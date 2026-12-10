@@ -111,6 +111,32 @@ export function A4Invoice({
     setPrintStatus("printing");
     try {
       const html = buildA4InvoiceHtml({ order, posSale, settings });
+      // Try QZ Tray silent print if QZ Tray desktop bridge is active
+      const qz = (window as unknown as {
+        qz?: {
+          websocket: { isActive: () => boolean; connect: () => Promise<void> };
+          printers: { getDefault: () => Promise<string> };
+          configs: { create: (printer: string, opts?: Record<string, unknown>) => unknown };
+          print: (cfg: unknown, data: unknown[]) => Promise<void>;
+        };
+      }).qz;
+      if (qz) {
+        try {
+          if (!qz.websocket.isActive()) {
+            await qz.websocket.connect();
+          }
+          const printerName = await qz.printers.getDefault();
+          const cfg = qz.configs.create(printerName, { units: "mm", size: { width: 210, height: 297 } });
+          await qz.print(cfg, [{ type: "html", format: "plain", data: html }]);
+          setPrintStatus("success");
+          toast.success(`A4 Invoice ${docNumber} sent via QZ Tray (${printerName})`);
+          onPrintSuccess?.();
+          return;
+        } catch {
+          // Fall back to standard browser print frame
+        }
+      }
+
       const ok = await printHtmlDocument(html, {
         pageSize: "a4",
         title: `Tax Invoice ${docNumber}`,

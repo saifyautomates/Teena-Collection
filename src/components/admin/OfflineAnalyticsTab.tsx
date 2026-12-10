@@ -31,6 +31,7 @@ import { useToast } from "@/components/admin/ui/Toast";
 import { ConfirmDialog, Modal } from "@/components/admin/ui/Overlays";
 import { BarChartSVG } from "@/components/admin/ui/Charts";
 import { AdminOrderItemsList } from "@/components/admin/AdminOrderItemsList";
+import { SmartSelectionSummary } from "@/components/admin/SmartSelectionSummary";
 import {
   buildGstr1Summary,
   buildHourlyFootfall,
@@ -92,6 +93,7 @@ export function OfflineAnalyticsTab({
 
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(15);
+  const [selectedSaleIds, setSelectedSaleIds] = useState<Set<string>>(() => new Set());
 
   const lastAppliedKeyRef = useRef<string | null>(null);
 
@@ -350,6 +352,20 @@ export function OfflineAnalyticsTab({
     const start = (safePage - 1) * pageSize;
     return filteredSales.slice(start, start + pageSize);
   }, [filteredSales, safePage, pageSize]);
+
+  const selectedSalesMetrics = useMemo(() => {
+    const picked = filteredSales.filter((s) => selectedSaleIds.has(s.id));
+    const sumTotal = round2(picked.reduce((sum, s) => sum + Number(s.total || 0), 0));
+    const sumCollected = round2(
+      picked.reduce((sum, s) => sum + Number(s.moneyCollected || 0), 0),
+    );
+    const avg = picked.length > 0 ? round2(sumTotal / picked.length) : 0;
+    return [
+      { label: "Selected Total", value: formatINR(sumTotal) },
+      { label: "Collected", value: formatINR(sumCollected) },
+      { label: "Avg Bill", value: formatINR(avg) },
+    ];
+  }, [filteredSales, selectedSaleIds]);
 
   const handleVoidSale = async () => {
     if (!voidTarget) return;
@@ -964,10 +980,37 @@ export function OfflineAnalyticsTab({
           </div>
         </div>
 
+        <SmartSelectionSummary
+          selectedCount={selectedSaleIds.size}
+          selectedLabel="Selected Invoices"
+          metrics={selectedSalesMetrics}
+          onClear={() => setSelectedSaleIds(new Set())}
+        />
+
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs whitespace-nowrap">
             <thead className="border-b border-border bg-[var(--surface-subtle)] text-[10.5px] font-bold uppercase tracking-wider text-muted-foreground">
               <tr>
+                <th className="px-3 py-3 w-8 text-center">
+                  <input
+                    type="checkbox"
+                    aria-label="Select all visible invoices"
+                    checked={
+                      visibleSales.length > 0 &&
+                      visibleSales.every((s) => selectedSaleIds.has(s.id))
+                    }
+                    onChange={(e) => {
+                      const next = new Set(selectedSaleIds);
+                      if (e.target.checked) {
+                        visibleSales.forEach((s) => next.add(s.id));
+                      } else {
+                        visibleSales.forEach((s) => next.delete(s.id));
+                      }
+                      setSelectedSaleIds(next);
+                    }}
+                    className="size-3.5 accent-primary cursor-pointer"
+                  />
+                </th>
                 <th className="px-4 py-3 w-8" />
                 <th className="px-4 py-3">Invoice / Token</th>
                 <th className="px-4 py-3">Date (IST)</th>
@@ -981,13 +1024,14 @@ export function OfflineAnalyticsTab({
             <tbody className="divide-y divide-border/70">
               {visibleSales.length === 0 ? (
                 <tr>
-                  <td colSpan={8} className="py-12 text-center text-muted-foreground">
+                  <td colSpan={9} className="py-12 text-center text-muted-foreground">
                     No POS invoices match your current filters.
                   </td>
                 </tr>
               ) : (
                 visibleSales.map((sale) => {
                   const isExpanded = expandedSaleId === sale.id;
+                  const isSelected = selectedSaleIds.has(sale.id);
                   const isHighlighted =
                     initialSaleId === sale.id || initialSaleId === sale.invoiceNumber;
                   return (
@@ -997,11 +1041,28 @@ export function OfflineAnalyticsTab({
                           setExpandedSaleId(isExpanded ? null : sale.id)
                         }
                         className={`cursor-pointer transition-colors ${
-                          isHighlighted
+                          isSelected || isHighlighted
                             ? "bg-primary/[0.06]"
                             : "hover:bg-[var(--surface-hover)]"
                         }`}
                       >
+                        <td
+                          className="px-3 py-3 text-center"
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          <input
+                            type="checkbox"
+                            aria-label={`Select ${sale.invoiceNumber}`}
+                            checked={isSelected}
+                            onChange={(e) => {
+                              const next = new Set(selectedSaleIds);
+                              if (e.target.checked) next.add(sale.id);
+                              else next.delete(sale.id);
+                              setSelectedSaleIds(next);
+                            }}
+                            className="size-3.5 accent-primary cursor-pointer"
+                          />
+                        </td>
                         <td className="px-4 py-3 text-muted-foreground">
                           {isExpanded ? (
                             <ChevronDown className="size-4 text-primary" />

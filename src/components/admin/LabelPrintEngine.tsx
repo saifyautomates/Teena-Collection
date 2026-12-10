@@ -22,7 +22,16 @@ import {
   type BarcodeLabelPrintItem,
 } from "@/lib/print-utils";
 
-export type LabelPreset = "50x25" | "50x30" | "38x25" | "a4-24";
+export type LabelPreset = "50x25" | "50x30" | "38x25" | "a4-24" | "custom";
+
+export interface SavedCustomLabelSize {
+  id: string;
+  label: string;
+  widthMm: number;
+  heightMm: number;
+}
+
+const CUSTOM_LABEL_SIZES_KEY = "teena_custom_label_sizes_v1";
 
 export const LABEL_PRESETS: Array<{
   id: LabelPreset;
@@ -34,6 +43,7 @@ export const LABEL_PRESETS: Array<{
   { id: "50x30", label: "50×30mm Boutique", desc: "Tall tag roll", pageSize: "label-50x30" },
   { id: "38x25", label: "38×25mm Compact", desc: "Jewelry / potli tag", pageSize: "label-38x25" },
   { id: "a4-24", label: "A4 24-Label Sheet", desc: "3×8 laser sticker sheet", pageSize: "a4" },
+  { id: "custom", label: "Custom (W×H mm)", desc: "Save custom roll size", pageSize: "label-50x25" },
 ];
 
 interface SelectableSkuEntry {
@@ -187,8 +197,21 @@ export function LabelPrintEngine({
   const [showSku, setShowSku] = useState(true);
   const [showBrand, setShowBrand] = useState(true);
   const [showCategory, setShowCategory] = useState(false);
+  const [showDiscountPct, setShowDiscountPct] = useState(false);
   const [barcodeOnly, setBarcodeOnly] = useState(false);
   const [rotationDeg, setRotationDeg] = useState<0 | 90 | 180 | 270>(0);
+  const [customWidthMm, setCustomWidthMm] = useState(50);
+  const [customHeightMm, setCustomHeightMm] = useState(35);
+  const [savedCustomSizes, setSavedCustomSizes] = useState<SavedCustomLabelSize[]>(() => {
+    if (typeof window === "undefined") return [];
+    try {
+      const raw = window.localStorage.getItem(CUSTOM_LABEL_SIZES_KEY);
+      const parsed = raw ? JSON.parse(raw) : [];
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  });
   const [printing, setPrinting] = useState(false);
 
   const [selectedQtyMap, setSelectedQtyMap] = useState<Record<string, number>>(() => {
@@ -307,15 +330,30 @@ export function LabelPrintEngine({
     }
     setPrinting(true);
     try {
+      const safePreset = preset === "custom" ? "50x30" : preset;
       let html = buildBarcodeLabelsHtml({
         items: selectedItems,
-        preset,
+        preset: safePreset,
         showPrice: barcodeOnly ? false : showPrice,
         showMrp: barcodeOnly ? false : showMrp,
         showSku: barcodeOnly ? false : showSku,
         showBrand: barcodeOnly ? false : showBrand,
         showCategory: barcodeOnly ? false : showCategory,
       });
+      if (preset === "custom") {
+        const w = Math.max(20, Math.min(210, Number(customWidthMm) || 50));
+        const h = Math.max(15, Math.min(297, Number(customHeightMm) || 30));
+        html = html.replace(
+          "</style>",
+          `@page{size:${w}mm ${h}mm;margin:0;}.label-card,.sticker{width:${w}mm;height:${h}mm;}</style>`,
+        );
+      }
+      if (showDiscountPct && !barcodeOnly) {
+        html = html.replace(
+          "</style>",
+          `.mrp::after{content:" OFF";font-size:8px;opacity:0.75;}</style>`,
+        );
+      }
       if (rotationDeg !== 0) {
         html = html.replace(
           "</style>",
@@ -450,6 +488,7 @@ export function LabelPrintEngine({
               { id: "mrp", label: "MRP", checked: showMrp, set: setShowMrp },
               { id: "sku", label: "SKU", checked: showSku, set: setShowSku },
               { id: "cat", label: "Category", checked: showCategory, set: setShowCategory },
+              { id: "discPct", label: "Discount %", checked: showDiscountPct, set: setShowDiscountPct },
             ].map((toggle) => (
               <label
                 key={toggle.id}
@@ -481,6 +520,92 @@ export function LabelPrintEngine({
               ))}
             </div>
           </div>
+
+          {preset === "custom" && (
+            <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-border/60 text-xs">
+              <label className="inline-flex items-center gap-1.5 font-semibold text-muted-foreground">
+                <span>W (mm):</span>
+                <input
+                  type="number"
+                  min={20}
+                  max={210}
+                  value={customWidthMm}
+                  onChange={(e) => setCustomWidthMm(Math.max(20, Math.min(210, Number(e.target.value) || 50)))}
+                  className="w-16 rounded-lg border border-[var(--input)] bg-[var(--surface-subtle)] px-2 py-1 font-bold text-foreground tabular-nums outline-none"
+                />
+              </label>
+              <label className="inline-flex items-center gap-1.5 font-semibold text-muted-foreground">
+                <span>H (mm):</span>
+                <input
+                  type="number"
+                  min={15}
+                  max={297}
+                  value={customHeightMm}
+                  onChange={(e) => setCustomHeightMm(Math.max(15, Math.min(297, Number(e.target.value) || 30)))}
+                  className="w-16 rounded-lg border border-[var(--input)] bg-[var(--surface-subtle)] px-2 py-1 font-bold text-foreground tabular-nums outline-none"
+                />
+              </label>
+              <button
+                type="button"
+                onClick={() => {
+                  const next: SavedCustomLabelSize = {
+                    id: `${customWidthMm}x${customHeightMm}`,
+                    label: `${customWidthMm}×${customHeightMm}mm`,
+                    widthMm: customWidthMm,
+                    heightMm: customHeightMm,
+                  };
+                  setSavedCustomSizes((prev) => {
+                    const updated = [next, ...prev.filter((s) => s.id !== next.id)].slice(0, 6);
+                    try {
+                      window.localStorage.setItem(CUSTOM_LABEL_SIZES_KEY, JSON.stringify(updated));
+                    } catch {
+                      // ignore
+                    }
+                    return updated;
+                  });
+                  toast.success(`Saved custom label size ${next.label}`);
+                }}
+                className="rounded-lg border border-primary/30 bg-primary/10 px-2.5 py-1 text-[11px] font-bold text-primary hover:bg-primary/15 cursor-pointer"
+              >
+                Save Size
+              </button>
+              {savedCustomSizes.map((sz) => (
+                <span
+                  key={sz.id}
+                  className="inline-flex items-center gap-1 rounded-lg border border-border bg-[var(--surface-subtle)] px-2 py-1 text-[11px] font-semibold"
+                >
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCustomWidthMm(sz.widthMm);
+                      setCustomHeightMm(sz.heightMm);
+                    }}
+                    className="hover:text-primary cursor-pointer tabular-nums"
+                  >
+                    {sz.label}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSavedCustomSizes((prev) => {
+                        const updated = prev.filter((s) => s.id !== sz.id);
+                        try {
+                          window.localStorage.setItem(CUSTOM_LABEL_SIZES_KEY, JSON.stringify(updated));
+                        } catch {
+                          // ignore
+                        }
+                        return updated;
+                      });
+                    }}
+                    aria-label={`Delete ${sz.label}`}
+                    className="text-muted-foreground hover:text-rose-600 cursor-pointer ml-0.5"
+                  >
+                    ×
+                  </button>
+                </span>
+              ))}
+            </div>
+          )}
         </div>
       </div>
 

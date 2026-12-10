@@ -1700,7 +1700,10 @@ export function POSTab({
                     className="w-24 rounded bg-card px-1.5 py-0.5 text-xs font-bold text-foreground outline-none border border-primary"
                   />
                 ) : (
-                  <span className="truncate max-w-[130px]">{tab.name}</span>
+                  <span className="truncate max-w-[130px]">
+                    {tab.name}
+                    {tab.customerId ? ` · ${tab.customerName.split(" ")[0]}` : ""}
+                  </span>
                 )}
 
                 {count > 0 && (
@@ -1711,7 +1714,7 @@ export function POSTab({
                         : "bg-primary/12 text-primary"
                     }`}
                   >
-                    {count}
+                    {count} · {formatINR(round2(tab.items.reduce((s, i) => s + i.unitPrice * i.quantity, 0)))}
                   </span>
                 )}
 

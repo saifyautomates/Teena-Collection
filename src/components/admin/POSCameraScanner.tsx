@@ -5,6 +5,7 @@ import {
   AlertCircle,
   Camera,
   CheckCircle2,
+  Flashlight,
   RefreshCw,
   Scan,
 } from "lucide-react";
@@ -44,6 +45,9 @@ export function POSCameraScanner({ open, onClose, onScan }: POSCameraScannerProp
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [lastDetected, setLastDetected] = useState<string | null>(null);
   const [cameraReady, setCameraReady] = useState(false);
+  const [torchSupported, setTorchSupported] = useState(false);
+  const [torchOn, setTorchOn] = useState(false);
+  const zxingControlsRef = useRef<{ stop: () => void } | null>(null);
 
   useEffect(() => {
     onScanRef.current = onScan;
@@ -58,6 +62,14 @@ export function POSCameraScanner({ open, onClose, onScan }: POSCameraScannerProp
 
   const stopMediaTracks = useCallback(() => {
     cameraSessionIdRef.current += 1;
+    if (zxingControlsRef.current) {
+      try {
+        zxingControlsRef.current.stop();
+      } catch {
+        // ignore
+      }
+      zxingControlsRef.current = null;
+    }
     if (timerRef.current) {
       clearInterval(timerRef.current);
       timerRef.current = null;
@@ -72,6 +84,8 @@ export function POSCameraScanner({ open, onClose, onScan }: POSCameraScannerProp
       }
       streamRef.current = null;
     }
+    setTorchSupported(false);
+    setTorchOn(false);
     if (videoRef.current) {
       videoRef.current.srcObject = null;
     }
@@ -82,6 +96,26 @@ export function POSCameraScanner({ open, onClose, onScan }: POSCameraScannerProp
     setCameraReady(false);
   }, [stopMediaTracks]);
 
+  const playScanBeep = useCallback(() => {
+    try {
+      const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+      if (!AudioCtx) return;
+      const ctx = new AudioCtx();
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(1250, ctx.currentTime);
+      gain.gain.setValueAtTime(0.08, ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.09);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start();
+      osc.stop(ctx.currentTime + 0.09);
+    } catch {
+      // ignore audio errors
+    }
+  }, []);
+
   const emitScan = useCallback((rawCode: string) => {
     const clean = String(rawCode || "").trim();
     if (!clean) return;
@@ -91,8 +125,23 @@ export function POSCameraScanner({ open, onClose, onScan }: POSCameraScannerProp
     }
     lastScanRef.current = { code: clean, at: now };
     setLastDetected(clean);
+    playScanBeep();
     onScanRef.current(clean);
-  }, []);
+  }, [playScanBeep]);
+
+  const toggleTorch = useCallback(async () => {
+    const track = streamRef.current?.getVideoTracks()[0];
+    if (!track) return;
+    const next = !torchOn;
+    try {
+      await track.applyConstraints({
+        advanced: [{ torch: next } as MediaTrackConstraintSet],
+      });
+      setTorchOn(next);
+    } catch {
+      setTorchSupported(false);
+    }
+  }, [torchOn]);
 
   const startCamera = useCallback(async () => {
     stopCamera();
@@ -124,6 +173,9 @@ export function POSCameraScanner({ open, onClose, onScan }: POSCameraScannerProp
       }
 
       streamRef.current = stream;
+      const videoTrack = stream.getVideoTracks()[0];
+      const caps = videoTrack?.getCapabilities?.() as { torch?: boolean } | undefined;
+      setTorchSupported(Boolean(caps?.torch));
 
       if (videoRef.current) {
         videoRef.current.srcObject = stream;
@@ -142,10 +194,30 @@ export function POSCameraScanner({ open, onClose, onScan }: POSCameraScannerProp
       ).BarcodeDetector;
 
       if (!DetectorCtor) {
-        setStatusMessage(
-          "Camera active. Native BarcodeDetector not supported in this browser — enter barcode manually below.",
-        );
-        return;
+        try {
+          const { BrowserMultiFormatReader } = await import("@zxing/browser");
+          if (!mountedRef.current || cameraSessionIdRef.current !== sessionId || !videoRef.current) {
+            return;
+          }
+          const reader = new BrowserMultiFormatReader();
+          setStatusMessage("ZXing scanner active — point camera at barcode…");
+          const controls = await reader.decodeFromStream(
+            stream,
+            videoRef.current,
+            (result) => {
+              if (!mountedRef.current || cameraSessionIdRef.current !== sessionId) return;
+              const text = result?.getText?.();
+              if (text) emitScan(text);
+            },
+          );
+          zxingControlsRef.current = controls;
+          return;
+        } catch {
+          setStatusMessage(
+            "Camera active. Enter barcode manually below if auto-detect is unavailable.",
+          );
+          return;
+        }
       }
 
       const detector = new DetectorCtor({
@@ -244,11 +316,28 @@ export function POSCameraScanner({ open, onClose, onScan }: POSCameraScannerProp
           />
 
           {isCameraActive && !errorMessage && (
-            <div className="pointer-events-none absolute inset-0 flex items-center justify-center p-8">
-              <div className="relative h-2/3 w-4/5 rounded-2xl border-2 border-primary/40 ring-1 ring-primary/30 shadow-[0_0_0_9999px_rgba(9,8,13,0.52)]">
-                <div className="absolute inset-x-3 top-1/2 h-0.5 -translate-y-1/2 bg-rose-500/90 animate-pulse" />
+            <>
+              <div className="pointer-events-none absolute inset-0 flex items-center justify-center p-8">
+                <div className="relative h-2/3 w-4/5 rounded-2xl border-2 border-primary/40 ring-1 ring-primary/30 shadow-[0_0_0_9999px_rgba(9,8,13,0.52)]">
+                  <div className="absolute inset-x-3 top-1/2 h-0.5 -translate-y-1/2 bg-rose-500/90 animate-pulse" />
+                </div>
               </div>
-            </div>
+              {torchSupported && (
+                <button
+                  type="button"
+                  onClick={() => void toggleTorch()}
+                  aria-label="Toggle Flashlight"
+                  className={`absolute top-3 right-3 inline-flex items-center gap-1 rounded-full px-2.5 py-1.5 text-[11px] font-bold shadow-md transition cursor-pointer ${
+                    torchOn
+                      ? "bg-amber-400 text-stone-950"
+                      : "bg-black/65 text-white hover:bg-black/80"
+                  }`}
+                >
+                  <Flashlight className="size-3.5" />
+                  <span>{torchOn ? "Flash On" : "Flash"}</span>
+                </button>
+              )}
+            </>
           )}
 
           {errorMessage && (
