@@ -26,6 +26,7 @@ import type {
   UserSession,
 } from "./types";
 import { useToast } from "@/components/admin/ui/Toast";
+import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 
 export type AdminAuthState =
   | "checking"
@@ -53,6 +54,7 @@ export interface AdminStoreContextValue {
   refresh: (silent?: boolean) => Promise<void>;
   ensureFullBootstrap: () => Promise<void>;
   login: (emailOrPhone: string, password: string) => Promise<boolean>;
+  googleSignIn: () => Promise<void>;
   demoSignIn: () => Promise<boolean>;
   logout: () => Promise<void>;
   retryBootstrap: () => Promise<void>;
@@ -1000,11 +1002,47 @@ export function AdminDataProvider({ children }: { children: React.ReactNode }) {
         try {
           const endpoint =
             scope === "full" ? "/api/admin/bootstrap" : "/api/admin/bootstrap?scope=core";
-          const res = await fetch(endpoint, {
+          let res = await fetch(endpoint, {
             method: "GET",
             cache: "no-store",
             credentials: "same-origin",
           });
+
+          if (res.status === 401) {
+            const supabase = getSupabaseBrowserClient();
+            const supaSession = supabase
+              ? (await supabase.auth.getSession()).data.session
+              : null;
+            if (supaSession?.access_token) {
+              const gRes = await fetch("/api/admin/auth/google", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                credentials: "same-origin",
+                body: JSON.stringify({ accessToken: supaSession.access_token }),
+              });
+              if (gRes.ok) {
+                res = await fetch(endpoint, {
+                  method: "GET",
+                  cache: "no-store",
+                  credentials: "same-origin",
+                });
+              } else if (gRes.status === 403) {
+                const gJson = (await gRes.json().catch(() => null)) as { error?: string } | null;
+                if (!mountedRef.current) return false;
+                fullLoadedRef.current = false;
+                setHasFullData(false);
+                updateAuthState("unauthorized");
+                setCurrentAdmin(null);
+                setCurrentSessionId(null);
+                dbRef.current = null;
+                setDb(null);
+                setError(
+                  gJson?.error || "Access denied: Only authorized admin emails can access /admin.",
+                );
+                return false;
+              }
+            }
+          }
 
           if (res.status === 401) {
             if (!mountedRef.current) return false;
@@ -1256,6 +1294,20 @@ export function AdminDataProvider({ children }: { children: React.ReactNode }) {
     }
   }, [broadcastChange, fetchBootstrap, toast]);
 
+  const googleSignIn = useCallback(async () => {
+    const supabase = getSupabaseBrowserClient();
+    if (!supabase) {
+      toast.error("Google Sign-In is not configured.");
+      return;
+    }
+    await supabase.auth.signInWithOAuth({
+      provider: "google",
+      options: {
+        redirectTo: `${window.location.origin}/admin`,
+      },
+    });
+  }, [toast]);
+
   const logout = useCallback(async () => {
     try {
       await fetch("/api/admin/auth/logout", {
@@ -1264,6 +1316,11 @@ export function AdminDataProvider({ children }: { children: React.ReactNode }) {
       });
     } catch {
       // Proceed with local state reset even if network fails
+    }
+    try {
+      await getSupabaseBrowserClient()?.auth.signOut();
+    } catch {
+      // ignore Supabase signOut errors
     }
     if (mountedRef.current) {
       fullLoadedRef.current = false;
@@ -1455,6 +1512,7 @@ export function AdminDataProvider({ children }: { children: React.ReactNode }) {
       refresh,
       ensureFullBootstrap,
       login,
+      googleSignIn,
       demoSignIn,
       logout,
       retryBootstrap: initSession,
@@ -1478,6 +1536,7 @@ export function AdminDataProvider({ children }: { children: React.ReactNode }) {
       refresh,
       ensureFullBootstrap,
       login,
+      googleSignIn,
       demoSignIn,
       logout,
       initSession,

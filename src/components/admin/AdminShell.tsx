@@ -363,6 +363,7 @@ export function AdminShell({
     demoBootstrapEnabled,
     refresh,
     login,
+    googleSignIn,
     demoSignIn,
     logout,
     retryBootstrap,
@@ -435,7 +436,7 @@ export function AdminShell({
   );
 
   // Sign-in form state
-  const [loginIdentifier, setLoginIdentifier] = useState("jackxparrowww@gmail.com");
+  const [loginIdentifier, setLoginIdentifier] = useState("");
   const [loginPassword, setLoginPassword] = useState("");
   const [loginBusy, setLoginBusy] = useState(false);
 
@@ -751,7 +752,22 @@ export function AdminShell({
             </>
           )}
 
-          <form onSubmit={handleIdentifierLogin} className={`${demoBootstrapEnabled ? "" : "mt-6 "}space-y-3`}>
+          <button
+            type="button"
+            disabled={loginBusy}
+            onClick={() => void googleSignIn()}
+            className="mt-5 flex w-full items-center justify-center gap-2 rounded-full border border-[var(--border-strong)] bg-[var(--surface-subtle)] px-5 py-2.5 text-xs font-bold text-foreground hover:bg-[var(--surface-hover)] transition disabled:opacity-60 cursor-pointer"
+          >
+            <span>Continue with Google (Admin Email)</span>
+          </button>
+
+          <div className="my-4 flex items-center gap-3 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+            <span className="h-px flex-1 bg-border" />
+            <span>Or sign in with password</span>
+            <span className="h-px flex-1 bg-border" />
+          </div>
+
+          <form onSubmit={handleIdentifierLogin} className="space-y-3">
             <div>
               <label
                 htmlFor="admin-login-identifier"

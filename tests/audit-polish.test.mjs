@@ -204,6 +204,7 @@ describe("Teena Collection Audit & Polish Regressions (HTTP)", () => {
   let tempDataDir;
   let serverProc;
   let realDbSnapshot;
+  const adminJar = new CookieJar();
   const serverLogs = [];
   const CUSTOM_PIN = "948271";
 
@@ -263,6 +264,12 @@ describe("Teena Collection Audit & Polish Regressions (HTTP)", () => {
     serverProc.stderr.on("data", (c) => serverLogs.push(c.toString()));
 
     await waitForServerReady(baseUrl, serverProc, serverLogs);
+    const loginRes = await apiFetch(baseUrl, "/api/admin/auth/login", {
+      method: "POST",
+      jar: adminJar,
+      body: { emailOrPhone: "jackxparrowww@gmail.com", password: "312027" },
+    });
+    assert.equal(loginRes.res.status, 200);
   });
 
   after(async () => {
@@ -301,7 +308,7 @@ describe("Teena Collection Audit & Polish Regressions (HTTP)", () => {
     assert.equal(storeBoot.text.includes("admin_notification_delete_pin"), false);
     assert.equal(JSON.stringify(storeBoot.json?.data?.settings || {}).includes(CUSTOM_PIN), false);
 
-    const adminBoot = await apiFetch(baseUrl, "/api/admin/bootstrap");
+    const adminBoot = await apiFetch(baseUrl, "/api/admin/bootstrap", { jar: adminJar });
     assert.equal(adminBoot.res.status, 200);
     assert.equal(adminBoot.json?.ok, true);
     assert.equal("admin_notification_delete_pin" in (adminBoot.json?.data?.settings || {}), false);
@@ -311,6 +318,7 @@ describe("Teena Collection Audit & Polish Regressions (HTTP)", () => {
     const origTagline = adminBoot.json?.data?.settings?.tagline || "Designer Suits & Handloom Sarees";
     const putSettings = await apiFetch(baseUrl, "/api/admin/settings", {
       method: "PUT",
+      jar: adminJar,
       body: { tagline: "Kota Flagship Heritage Boutique" },
     });
     assert.equal(putSettings.res.status, 200);
@@ -322,11 +330,13 @@ describe("Teena Collection Audit & Polish Regressions (HTTP)", () => {
     // Restore tagline and verify custom stored PIN was preserved (default 312027 must fail 403, CUSTOM_PIN works)
     await apiFetch(baseUrl, "/api/admin/settings", {
       method: "PUT",
+      jar: adminJar,
       body: { tagline: origTagline },
     });
 
     const defaultPinRejected = await apiFetch(baseUrl, "/api/admin/notifications", {
       method: "POST",
+      jar: adminJar,
       body: { action: "delete", id: "notif-audit-1", pin: "312027" },
     });
     assert.equal(defaultPinRejected.res.status, 403);
@@ -339,6 +349,7 @@ describe("Teena Collection Audit & Polish Regressions (HTTP)", () => {
     try {
       const missingPinDelete = await apiFetch(baseUrl, "/api/admin/notifications", {
         method: "POST",
+        jar: adminJar,
         body: { action: "delete", id: "notif-audit-1" },
       });
       assert.equal(missingPinDelete.res.status, 403);
@@ -346,18 +357,20 @@ describe("Teena Collection Audit & Polish Regressions (HTTP)", () => {
 
       const wrongPinDelete = await apiFetch(baseUrl, "/api/admin/notifications", {
         method: "POST",
+        jar: adminJar,
         body: { action: "delete", id: "notif-audit-1", pin: "000000" },
       });
       assert.equal(wrongPinDelete.res.status, 403);
 
       const wrongPinClearAll = await apiFetch(baseUrl, "/api/admin/notifications", {
         method: "POST",
+        jar: adminJar,
         body: { action: "clear_all", pin: "000000" },
       });
       assert.equal(wrongPinClearAll.res.status, 403);
 
       // Failed 403 attempts must leave notifications intact
-      const beforeValidBoot = await apiFetch(baseUrl, "/api/admin/bootstrap");
+      const beforeValidBoot = await apiFetch(baseUrl, "/api/admin/bootstrap", { jar: adminJar });
       assert.equal(beforeValidBoot.res.status, 200);
       assert.ok(
         beforeValidBoot.json?.data?.notifications?.some((n) => n.id === "notif-audit-1"),
@@ -367,6 +380,7 @@ describe("Teena Collection Audit & Polish Regressions (HTTP)", () => {
       // Valid PIN deletes single notification (200)
       const validDelete = await apiFetch(baseUrl, "/api/admin/notifications", {
         method: "POST",
+        jar: adminJar,
         body: { action: "delete", id: "notif-audit-1", pin: CUSTOM_PIN },
       });
       assert.equal(validDelete.res.status, 200);
@@ -383,6 +397,7 @@ describe("Teena Collection Audit & Polish Regressions (HTTP)", () => {
       // Valid PIN clears all notifications (200)
       const validClearAll = await apiFetch(baseUrl, "/api/admin/notifications", {
         method: "POST",
+        jar: adminJar,
         body: { action: "clear_all", pin: CUSTOM_PIN },
       });
       assert.equal(validClearAll.res.status, 200);
@@ -393,12 +408,16 @@ describe("Teena Collection Audit & Polish Regressions (HTTP)", () => {
     }
   });
 
-  test("Auth flow: cookieless auto-auths 200 -> logout sets teena_admin_logged_out=1 (401) -> login recovers 200", async () => {
-    // Cookieless auto-auth
+  test("Auth flow: cookieless is rejected 401 -> invalid Google token 401 -> login succeeds 200 -> logout sets teena_admin_logged_out=1 (401)", async () => {
+    // Cookieless access MUST be blocked (401)
     const cookieless = await apiFetch(baseUrl, "/api/admin/bootstrap");
-    assert.equal(cookieless.res.status, 200);
-    assert.equal(cookieless.json?.data?.currentAdmin?.role, "super_admin");
-    assert.equal(cookieless.json?.data?.currentAdmin?.status, "active");
+    assert.equal(cookieless.res.status, 401);
+
+    const badGoogle = await apiFetch(baseUrl, "/api/admin/auth/google", {
+      method: "POST",
+      body: { accessToken: "invalid-token" },
+    });
+    assert.equal(badGoogle.res.status, 401);
 
     const jar = new CookieJar();
     const logoutRes = await apiFetch(baseUrl, "/api/admin/auth/logout", {

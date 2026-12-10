@@ -1174,39 +1174,10 @@ export async function requireAdminAuth(req: Request): Promise<AdminAuthResult> {
     return { ok: true, session, admin };
   }
 
-  const db = await readDb();
-  const defaultAdmin =
-    db.admins.find(
-      (a) => a.id === "adm-jack" && a.status === "active" && a.role === "super_admin",
-    ) ??
-    db.admins.find((a) => a.status === "active" && a.role === "super_admin") ??
-    db.admins.find((a) => a.status === "active") ??
-    db.admins[0];
-  if (defaultAdmin) {
-    const now = nowISO();
-    return {
-      ok: true,
-      admin: defaultAdmin,
-      session: {
-        id: "direct-admin-access",
-        userId: defaultAdmin.id,
-        userName: defaultAdmin.name,
-        userEmail: defaultAdmin.email,
-        role: "admin",
-        deviceType: "desktop",
-        browser: "Browser",
-        os: "Local",
-        ip: "127.0.0.1",
-        location: "Kota, Rajasthan, IN",
-        lastActiveAt: now,
-        isCurrentDevice: true,
-      },
-    };
-  }
   return {
     ok: false,
     response: NextResponse.json(
-      { ok: false, error: "Unauthorized: No active admin found." },
+      { ok: false, error: "Unauthorized: Admin sign-in required." },
       { status: 401 },
     ),
   };
