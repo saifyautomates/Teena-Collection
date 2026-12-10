@@ -1692,35 +1692,12 @@ export function POSTab({
 
           <button
             type="button"
-            onClick={() => setExchangeModalOpen(true)}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-500/30 bg-indigo-500/12 px-3 py-1.5 text-xs font-bold text-indigo-800 dark:text-indigo-300 hover:bg-indigo-500/20 transition cursor-pointer"
-          >
-            <ArrowLeftRight className="size-3.5" />
-            <span>1-Step Exchange</span>
-          </button>
-
-          <button
-            type="button"
             onClick={() => void handleHoldCurrentCart()}
             disabled={activeTab.items.length === 0 || activeTab.step === "success" || holdingCart}
             className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-strong)] bg-[var(--surface-subtle)] px-3 py-1.5 text-xs font-bold text-foreground hover:bg-[var(--surface-hover)] disabled:opacity-45 transition cursor-pointer"
           >
             <PauseCircle className="size-3.5 text-amber-600 dark:text-amber-400" />
             <span>{holdingCart ? "Holding…" : "Hold Cart"}</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setHeldDrawerOpen(true)}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-strong)] bg-[var(--surface-subtle)] px-3 py-1.5 text-xs font-bold text-foreground hover:bg-[var(--surface-hover)] transition cursor-pointer"
-          >
-            <PlayCircle className="size-3.5 text-primary" />
-            <span>Held Orders</span>
-            {heldCarts.length > 0 && (
-              <span className="rounded-full bg-primary px-1.5 py-0.5 text-[10px] font-black text-primary-foreground tabular-nums">
-                {heldCarts.length}
-              </span>
-            )}
           </button>
 
           {tabs.length > 1 && (
