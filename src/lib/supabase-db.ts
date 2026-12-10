@@ -4,6 +4,7 @@ import type { StoreDatabase } from "./types";
 
 let cachedClient: SupabaseClient | null = null;
 let lastLoadedUpdatedAt: string | null = null;
+let normalizedSyncDisabled = false;
 
 export class SupabaseConcurrencyError extends Error {
   constructor(message = "Concurrent modification detected in Supabase store_db") {
@@ -45,6 +46,249 @@ function getSupabaseClient(): SupabaseClient {
     });
   }
   return cachedClient;
+}
+
+async function syncNormalizedTables(
+  client: SupabaseClient,
+  db: StoreDatabase,
+): Promise<void> {
+  if (normalizedSyncDisabled) return;
+
+  try {
+    const nowIso = new Date().toISOString();
+
+    if (db.categories.length > 0) {
+      const { error } = await client.from("tc_categories").upsert(
+        db.categories.map((c) => ({
+          id: c.id,
+          name: c.name,
+          slug: c.slug,
+          description: "",
+          sort_order: c.sortOrder || 0,
+          updated_at: nowIso,
+        })),
+        { onConflict: "id" },
+      );
+      if (error) {
+        if (/relation .* does not exist|Could not find the table/i.test(error.message)) {
+          normalizedSyncDisabled = true;
+          return;
+        }
+      }
+    }
+
+    if (db.products.length > 0) {
+      await client.from("tc_products").upsert(
+        db.products.map((p) => ({
+          id: p.id,
+          name: p.name,
+          slug: p.slug,
+          brand: p.brand || "Teena Collection",
+          category_id: p.categoryId,
+          category: p.category || "",
+          price: p.price || 0,
+          mrp: p.mrp || 0,
+          cost_price: p.costPrice || 0,
+          sku: p.sku,
+          barcode: p.barcode || "",
+          hsn_code: p.hsnCode || "6204",
+          gst_rate: p.gstRate || 5,
+          stock: p.stock || 0,
+          low_stock_at: p.lowStockAt || 5,
+          sales_channel: p.salesChannel || "OFFLINE_ONLY",
+          is_active: Boolean(p.isActive),
+          is_featured: Boolean(p.isFeatured),
+          payload: p,
+          created_at: p.createdAt || nowIso,
+          updated_at: nowIso,
+        })),
+        { onConflict: "id" },
+      );
+
+      const variantRows = db.products.flatMap((p) =>
+        (p.variants || []).map((v) => ({
+          id: v.id,
+          product_id: p.id,
+          size: v.size || "",
+          color: v.color || "",
+          sku: v.sku,
+          barcode: v.barcode || "",
+          stock: v.stock || 0,
+          price_override: v.priceOverride ?? null,
+          updated_at: nowIso,
+        })),
+      );
+      if (variantRows.length > 0) {
+        await client
+          .from("tc_product_variants")
+          .upsert(variantRows, { onConflict: "id" });
+      }
+    }
+
+    if (db.customers.length > 0) {
+      await client.from("tc_customers").upsert(
+        db.customers.map((c) => ({
+          id: c.id,
+          name: c.name,
+          phone: c.phone || "",
+          email: c.email || "",
+          city: c.city || "",
+          total_orders: c.totalOrders || 0,
+          total_spent: c.totalSpent || 0,
+          payload: c,
+          created_at: c.createdAt || nowIso,
+          updated_at: nowIso,
+        })),
+        { onConflict: "id" },
+      );
+    }
+
+    if (db.posSales.length > 0) {
+      await client.from("tc_pos_sales").upsert(
+        db.posSales.slice(0, 200).map((s) => ({
+          id: s.id,
+          invoice_number: s.invoiceNumber,
+          token_number: s.tokenNumber || 0,
+          customer_id: s.customerId || null,
+          customer_name: s.customerName || "Walk-in Customer",
+          customer_phone: s.customerPhone || "",
+          subtotal: s.subtotal || 0,
+          discount_amount: s.discountAmount || 0,
+          credit_applied: s.creditApplied || 0,
+          gst_total: s.gstTotal || 0,
+          total: s.total || 0,
+          money_collected: s.moneyCollected || 0,
+          payment_method: s.paymentMethod || "Cash",
+          status: s.status || "completed",
+          client_sale_id: s.idempotencyKey || null,
+          items: s.items || [],
+          payload: s,
+          created_at: s.createdAt || nowIso,
+        })),
+        { onConflict: "id" },
+      );
+    }
+
+    if (db.posReturns.length > 0) {
+      await client.from("tc_pos_returns").upsert(
+        db.posReturns.slice(0, 200).map((r) => ({
+          id: r.id,
+          return_number: r.returnNumber,
+          pos_sale_id: r.posSaleId,
+          invoice_number: r.invoiceNumber,
+          customer_id: r.customerId || null,
+          total_refund: r.totalRefund || 0,
+          refund_method: r.refundMethod || "StoreCredit",
+          voucher_code: r.voucherCode || null,
+          exchange_sale_id: r.exchangeSaleId || null,
+          items: r.items || [],
+          payload: r,
+          created_at: r.createdAt || nowIso,
+        })),
+        { onConflict: "id" },
+      );
+    }
+
+    if (db.returnVouchers.length > 0) {
+      await client.from("tc_return_vouchers").upsert(
+        db.returnVouchers.map((v) => ({
+          id: v.id,
+          code: v.code,
+          customer_id: v.customerId || null,
+          customer_phone: v.customerPhone || "",
+          source_invoice_number: v.sourceInvoiceNumber || "",
+          original_amount: v.originalAmount || 0,
+          remaining_balance: v.remainingBalance || 0,
+          status: v.status || "active",
+          ledger: v.ledger || [],
+          created_at: v.createdAt || nowIso,
+          updated_at: v.updatedAt || nowIso,
+        })),
+        { onConflict: "id" },
+      );
+    }
+
+    if (db.coupons.length > 0) {
+      await client.from("tc_coupons").upsert(
+        db.coupons.map((c) => ({
+          id: c.id,
+          code: c.code,
+          discount_type: c.discountType,
+          discount_value: c.discountValue || 0,
+          usage_count: c.usageCount || 0,
+          total_revenue: c.totalRevenue || 0,
+          total_savings: c.totalSavings || 0,
+          is_active: Boolean(c.isActive),
+          payload: c,
+          created_at: c.createdAt || nowIso,
+        })),
+        { onConflict: "id" },
+      );
+    }
+
+    if (db.admins.length > 0) {
+      await client.from("tc_admins").upsert(
+        db.admins.map((a) => ({
+          id: a.id,
+          name: a.name,
+          email: a.email || "",
+          phone: a.phone || "",
+          role: a.role,
+          status: a.status,
+          password_hash: a.passwordHash || null,
+          created_at: a.createdAt || nowIso,
+        })),
+        { onConflict: "id" },
+      );
+    }
+
+    if (db.sessions.length > 0) {
+      await client.from("tc_admin_sessions").upsert(
+        db.sessions.map((s) => ({
+          id: s.id,
+          user_id: s.userId,
+          role: s.role,
+          expires_at: s.expiresAt || null,
+          last_active_at: s.lastActiveAt || nowIso,
+          payload: s,
+          created_at: s.lastActiveAt || nowIso,
+        })),
+        { onConflict: "id" },
+      );
+    }
+
+    if (db.notifications.length > 0) {
+      await client.from("tc_notifications").upsert(
+        db.notifications.slice(0, 100).map((n) => ({
+          id: n.id,
+          channel: n.channel,
+          title: n.title,
+          description: n.description || "",
+          target_tab: n.targetTab,
+          entity_id: n.entityId || null,
+          is_read: Boolean(n.isRead),
+          created_at: n.createdAt || nowIso,
+        })),
+        { onConflict: "id" },
+      );
+    }
+
+    if (db.activities.length > 0) {
+      await client.from("tc_audit_logs").upsert(
+        db.activities.slice(0, 100).map((a) => ({
+          id: a.id,
+          type: a.type,
+          title: a.title,
+          detail: a.detail || "",
+          actor: a.actor || "System",
+          created_at: a.createdAt || nowIso,
+        })),
+        { onConflict: "id" },
+      );
+    }
+  } catch {
+    // Non-blocking mirror sync: never fail primary KV write if relational tables aren't migrated yet
+  }
 }
 
 export async function loadSupabaseDb(
@@ -99,6 +343,7 @@ export async function saveSupabaseDb(
     }
     lastLoadedUpdatedAt =
       typeof data.updated_at === "string" ? data.updated_at : nextUpdatedAt;
+    void syncNormalizedTables(client, db);
     return;
   }
 
@@ -119,4 +364,5 @@ export async function saveSupabaseDb(
   }
   lastLoadedUpdatedAt =
     typeof data?.updated_at === "string" ? data.updated_at : nextUpdatedAt;
+  void syncNormalizedTables(client, db);
 }

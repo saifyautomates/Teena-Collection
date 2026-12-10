@@ -9,7 +9,10 @@ import {
 
 export async function POST(req: Request) {
   try {
-    if (process.env.NODE_ENV === "production") {
+    if (
+      process.env.NODE_ENV === "production" ||
+      process.env.VERCEL_ENV === "production"
+    ) {
       return jsonError("Database reset is disabled in production.", 403);
     }
 
