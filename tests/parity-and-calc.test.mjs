@@ -77,4 +77,52 @@ describe("Parity & Calculation Regressions (TDD)", () => {
       "CancelSaleTab must call /api/admin/pos/sales/[id]/void",
     );
   });
+
+  it("Fake Admins: db.ts normalizeLoadedDb strips legacy demo admins (admin-teena, admin-riya)", () => {
+    const dbSource = fs.readFileSync(path.join(ROOT, "src/lib/db.ts"), "utf8");
+    assert.ok(
+      dbSource.includes("LEGACY_DEMO_ADMIN_EMAILS") &&
+        dbSource.includes("teena@teenacollection.com") &&
+        dbSource.includes("riya@teenacollection.com"),
+      "db.ts normalizeLoadedDb must strip legacy demo admins",
+    );
+  });
+
+  it("Bulk & Import: bulk/route.ts emits notifications + sets isActive, import/route.ts updates productBySku", () => {
+    const bulkSrc = fs.readFileSync(
+      path.join(ROOT, "src/app/api/admin/products/bulk/route.ts"),
+      "utf8",
+    );
+    assert.ok(
+      bulkSrc.includes("db.notifications.unshift") && bulkSrc.includes("prod.isActive = targetStock > 0"),
+      "bulk/route.ts must emit notifications and toggle isActive on set_stock",
+    );
+    const importSrc = fs.readFileSync(
+      path.join(ROOT, "src/app/api/admin/products/import/route.ts"),
+      "utf8",
+    );
+    assert.ok(
+      importSrc.includes("productBySku.set(") && importSrc.includes("db.notifications.unshift"),
+      "import/route.ts must update productBySku on create and emit notification",
+    );
+  });
+
+  it("AdminShell & Bootstrap: 15-day retention footer, Stock badge, and bootstrap pruning", () => {
+    const shellSrc = fs.readFileSync(
+      path.join(ROOT, "src/components/admin/AdminShell.tsx"),
+      "utf8",
+    );
+    assert.ok(
+      shellSrc.includes("Notifications older than 15 days are automatically removed"),
+      "AdminShell must show 15-day notification retention footer",
+    );
+    const bootSrc = fs.readFileSync(
+      path.join(ROOT, "src/app/api/admin/bootstrap/route.ts"),
+      "utf8",
+    );
+    assert.ok(
+      bootSrc.includes("15 * 24 * 60 * 60 * 1000"),
+      "bootstrap/route.ts must filter out notifications older than 15 days",
+    );
+  });
 });

@@ -578,6 +578,23 @@ export function AdminShell({
     () => visibleNotifications.filter((n) => !n.isRead).length,
     [visibleNotifications],
   );
+  const stockUnreadCount = useMemo(
+    () =>
+      visibleNotifications.filter(
+        (n) => !n.isRead && (n.targetTab === "products" || /stock|product/i.test(n.title)),
+      ).length,
+    [visibleNotifications],
+  );
+  const posUnreadCount = useMemo(
+    () => visibleNotifications.filter((n) => !n.isRead && isPosNotif(n)).length,
+    [visibleNotifications, isPosNotif],
+  );
+
+  useEffect(() => {
+    if (activeTab === "products") setNotifFilter("stock");
+    else if (activeTab === "billing" || activeTab === "sales") setNotifFilter("pos");
+    else setNotifFilter("all");
+  }, [activeTab]);
 
   const handleMarkNotificationRead = useCallback(
     async (id: string) => {
@@ -1193,8 +1210,14 @@ export function AdminShell({
                       {(
                         [
                           { id: "all", label: `All (${visibleNotifications.length})` },
-                          { id: "stock", label: "Stock" },
-                          { id: "pos", label: "POS Sales" },
+                          {
+                            id: "stock",
+                            label: stockUnreadCount > 0 ? `Stock (${stockUnreadCount})` : "Stock",
+                          },
+                          {
+                            id: "pos",
+                            label: posUnreadCount > 0 ? `POS Sales (${posUnreadCount})` : "POS Sales",
+                          },
                           { id: "unread", label: `Unread (${unreadCount})` },
                         ] as const
                       ).map((tab) => (
@@ -1325,6 +1348,9 @@ export function AdminShell({
                         })}
                       </ul>
                     )}
+                  </div>
+                  <div className="border-t border-border bg-[var(--surface-subtle)] px-4 py-2 text-center text-[10.5px] font-medium text-muted-foreground">
+                    Notifications older than 15 days are automatically removed.
                   </div>
                 </div>
               )}

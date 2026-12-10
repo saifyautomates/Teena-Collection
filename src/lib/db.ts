@@ -283,6 +283,18 @@ function normalizeLoadedDb(db: StoreDatabase): void {
     }
   }
 
+  const LEGACY_DEMO_ADMIN_IDS = new Set(["admin-teena", "admin-riya"]);
+  const LEGACY_DEMO_ADMIN_EMAILS = new Set([
+    "teena@teenacollection.com",
+    "riya@teenacollection.com",
+    "staff.test@teenacollection.com",
+  ]);
+  db.admins = db.admins.filter(
+    (a) =>
+      !LEGACY_DEMO_ADMIN_IDS.has(a.id) &&
+      !LEGACY_DEMO_ADMIN_EMAILS.has(String(a.email || "").trim().toLowerCase()),
+  );
+
   db.sessions = db.sessions.filter((s) => s.id !== LEGACY_DEMO_SESSION_ID);
   for (const session of db.sessions) {
     if (!session.publicId) {

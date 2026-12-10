@@ -56,7 +56,17 @@ export async function POST(req: Request) {
           actor: auth.admin.name,
           createdAt: ts,
         });
-        return { affected: count };
+        db.notifications.unshift({
+          id: generateId("notif"),
+          title: `Cleared Catalog (${count} products)`,
+          description: `${auth.admin.name} removed all ${count} products from the catalog.`,
+          channel: "system",
+          isRead: false,
+          createdAt: ts,
+          targetTab: "products",
+        });
+        db.notifications = db.notifications.slice(0, 50);
+        return { affected: count, notifications: db.notifications };
       }
 
       const idSet = new Set(ids);
@@ -66,6 +76,17 @@ export async function POST(req: Request) {
         const before = db.products.length;
         db.products = db.products.filter((p) => !idSet.has(p.id));
         affected = before - db.products.length;
+        if (affected > 0) {
+          db.notifications.unshift({
+            id: generateId("notif"),
+            title: `Deleted ${affected} Product${affected > 1 ? "s" : ""}`,
+            description: `${auth.admin.name} deleted ${affected} selected product(s).`,
+            channel: "system",
+            isRead: false,
+            createdAt: ts,
+            targetTab: "products",
+          });
+        }
       } else {
         for (const prod of db.products) {
           if (!idSet.has(prod.id)) continue;
@@ -76,12 +97,13 @@ export async function POST(req: Request) {
               const perVariant = Math.floor(targetStock / prod.variants.length);
               const remainder = targetStock % prod.variants.length;
               prod.variants.forEach((v, idx) => {
-                v.stock = perVariant + (idx === 0 ? remainder : 0);
+                v.stock = perVariant + (idx < remainder ? 1 : 0);
               });
             } else {
               prod.stock = targetStock;
             }
             syncProductStockFromVariants(prod);
+            prod.isActive = targetStock > 0;
           } else if (action === "free_delivery") {
             prod.deliveryFee = 0;
           } else if (action === "archive") {
@@ -99,9 +121,31 @@ export async function POST(req: Request) {
           }
           prod.updatedAt = ts;
         }
+        if (affected > 0 && ["set_stock", "archive", "restore"].includes(action)) {
+          const title =
+            action === "set_stock"
+              ? `Bulk Stock Updated (${affected} products)`
+              : action === "archive"
+                ? `Archived ${affected} Product${affected > 1 ? "s" : ""}`
+                : `Restored ${affected} Product${affected > 1 ? "s" : ""}`;
+          const message =
+            action === "set_stock"
+              ? `${auth.admin.name} set stock to ${Math.max(0, Math.floor(Number.isFinite(value) ? value : 10))} units across ${affected} product(s).`
+              : `${auth.admin.name} ${action}d ${affected} product(s).`;
+          db.notifications.unshift({
+            id: generateId("notif"),
+            title,
+            description: message,
+            channel: "system",
+            isRead: false,
+            createdAt: ts,
+            targetTab: "products",
+          });
+        }
       }
 
-      return { affected, products: db.products };
+      db.notifications = db.notifications.slice(0, 50);
+      return { affected, products: db.products, notifications: db.notifications };
     });
 
     return jsonOk(result);

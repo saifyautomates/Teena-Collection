@@ -833,16 +833,27 @@ export function LabelPrintEngine({
                   item.mrp > item.price && item.mrp > 0
                     ? Math.round(((item.mrp - item.price) / item.mrp) * 100)
                     : 0;
+                const isQuarterTurn = rotationDeg === 90 || rotationDeg === 270;
                 const previewAspect =
                   preset === "custom"
-                    ? `${Math.max(20, customWidthMm)} / ${Math.max(15, customHeightMm)}`
+                    ? isQuarterTurn
+                      ? `${Math.max(15, customHeightMm)} / ${Math.max(20, customWidthMm)}`
+                      : `${Math.max(20, customWidthMm)} / ${Math.max(15, customHeightMm)}`
                     : preset === "50x30"
-                      ? "50 / 30"
+                      ? isQuarterTurn
+                        ? "30 / 50"
+                        : "50 / 30"
                       : preset === "38x25"
-                        ? "38 / 25"
+                        ? isQuarterTurn
+                          ? "25 / 38"
+                          : "38 / 25"
                         : preset === "a4-24"
-                          ? "63 / 33"
-                          : "50 / 25";
+                          ? isQuarterTurn
+                            ? "33 / 63"
+                            : "63 / 33"
+                          : isQuarterTurn
+                            ? "25 / 50"
+                            : "50 / 25";
 
                 return (
                   <div

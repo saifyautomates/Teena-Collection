@@ -362,6 +362,7 @@ export async function POST(req: Request) {
           };
           syncProductStockFromVariants(newProd);
           db.products.unshift(newProd);
+          productBySku.set(sku, newProd);
           created++;
         }
       });
@@ -375,7 +376,31 @@ export async function POST(req: Request) {
         createdAt: ts,
       });
 
-      return { created, updated, skipped, failed };
+      if (created > 0 || updated > 0) {
+        db.notifications.unshift({
+          id: generateId("notif"),
+          title: `CSV Import: +${created} new, ${updated} updated`,
+          description: `${auth.admin.name} imported ${created} new and updated ${updated} products (${skipped} skipped).`,
+          channel: "system",
+          isRead: false,
+          createdAt: ts,
+          targetTab: "products",
+        });
+        db.notifications = db.notifications.slice(0, 50);
+      }
+
+      return {
+        created,
+        updated,
+        skipped,
+        failed,
+        notifications: db.notifications,
+      } as unknown as {
+        created: number;
+        updated: number;
+        skipped: number;
+        failed: Array<{ row: number; sku: string; error: string }>;
+      };
     });
 
     return jsonOk(summary);
