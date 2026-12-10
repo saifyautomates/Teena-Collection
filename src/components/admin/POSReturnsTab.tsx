@@ -741,14 +741,6 @@ export function POSReturnsTab({ onUseCreditInPOS }: POSReturnsTabProps) {
           <span className="text-xs font-medium text-muted-foreground">
             Pro-rata historical net unit pricing &amp; strict returnable quantity enforcement
           </span>
-          <button
-            type="button"
-            onClick={() => setExchangeModalOpen(true)}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-500/30 bg-indigo-500/12 px-3 py-1.5 text-xs font-bold text-indigo-800 dark:text-indigo-300 hover:bg-indigo-500/20 transition cursor-pointer"
-          >
-            <ArrowLeftRight className="size-3.5" />
-            <span>1-Step Exchange</span>
-          </button>
         </div>
       </div>
 
@@ -1292,14 +1284,6 @@ export function POSReturnsTab({ onUseCreditInPOS }: POSReturnsTabProps) {
                         <p className="text-[10.5px] text-emerald-700 dark:text-emerald-400">
                           Generates instant TC-CR-XXXX voucher usable immediately at POS.
                         </p>
-                        <button
-                          type="button"
-                          onClick={() => setExchangeModalOpen(true)}
-                          className="inline-flex items-center gap-1 rounded-lg border border-indigo-500/30 bg-indigo-500/12 px-2.5 py-1 text-[10.5px] font-bold text-indigo-800 dark:text-indigo-300 hover:bg-indigo-500/20 cursor-pointer"
-                        >
-                          <ArrowLeftRight className="size-3" />
-                          <span>Or Do 1-Step Exchange</span>
-                        </button>
                       </div>
                     )
                   )}
@@ -1640,13 +1624,6 @@ export function POSReturnsTab({ onUseCreditInPOS }: POSReturnsTabProps) {
         posReturn={receiptReturn}
         onClose={() => setReceiptReturn(null)}
         onUseCreditInPOS={onUseCreditInPOS}
-      />
-
-      {/* 1-Step Exchange Modal */}
-      <OneStepExchangeModal
-        open={exchangeModalOpen}
-        initialSaleId={selectedSaleId}
-        onClose={() => setExchangeModalOpen(false)}
       />
     </div>
   );

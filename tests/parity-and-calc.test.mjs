@@ -47,10 +47,6 @@ describe("Parity & Calculation Regressions (TDD)", () => {
       "POSTab must wire setDetailProduct to open the Quick-Detail drawer",
     );
     assert.ok(
-      source.includes("setExchangeModalOpen(true)"),
-      "POSTab must wire setExchangeModalOpen(true) to open OneStepExchangeModal",
-    );
-    assert.ok(
       source.includes('step: "success"'),
       "POSTab handleCompleteSale must transition to step: \"success\"",
     );

@@ -2133,15 +2133,6 @@ export function POSTab({
                 <PauseCircle className="size-3 text-amber-600" />
                 Held ({heldCarts.length})
               </button>
-              <button
-                type="button"
-                onClick={() => setExchangeModalOpen(true)}
-                className="inline-flex items-center gap-1 rounded-full border border-border bg-background px-2 py-0.5 text-[10.5px] font-bold text-foreground hover:bg-muted transition cursor-pointer"
-                title="One-step return & exchange"
-              >
-                <RefreshCw className="size-3 text-primary" />
-                Exchange
-              </button>
             </div>
             <div className="flex items-center gap-1.5 text-[10.5px] font-bold">
               {(["cart", "checkout", "success"] as CheckoutStep[]).map((stepKey, idx) => (
