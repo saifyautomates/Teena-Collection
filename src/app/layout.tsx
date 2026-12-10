@@ -38,6 +38,11 @@ const siteUrl = resolveSiteUrl();
 
 export const metadata: Metadata = {
   metadataBase: siteUrl,
+  icons: {
+    icon: "/icon.jpg",
+    shortcut: "/icon.jpg",
+    apple: "/icon.jpg",
+  },
   title: {
     default: "Teena Collection | Designer Suits & Handloom Sarees",
     template: "%s | Teena Collection",
