@@ -111,10 +111,8 @@ export function getSessionSigningSecret(): string {
   }
   const seed =
     process.env.SUPABASE_SERVICE_ROLE_KEY ||
-    process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ||
-    process.env.VERCEL_PROJECT_ID ||
     process.env.JACK_ADMIN_PASSWORD ||
-    "teena-collection-fallback-secret";
+    `${process.env.VERCEL_PROJECT_ID || "local"}:${process.env.VERCEL_GIT_COMMIT_SHA || "teena-collection-server-secret"}`;
   return crypto
     .createHash("sha256")
     .update(`teena-collection-session-secret:${seed}`)

@@ -12,16 +12,19 @@ export function Header() {
   const [isGoogleAdmin, setIsGoogleAdmin] = useState(false);
   const [authBusy, setAuthBusy] = useState(false);
 
-  const verifyAdminEmail = async (email: string | null) => {
-    if (!email) {
+  const verifyAdminSession = async (accessToken: string | null | undefined) => {
+    if (!accessToken) {
       setIsGoogleAdmin(false);
       return;
     }
     try {
       const res = await fetch("/api/store/admin-check", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email }),
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${accessToken}`,
+        },
+        body: JSON.stringify({ accessToken }),
       });
       const json = await res.json();
       setIsGoogleAdmin(Boolean(json?.isAdmin));
@@ -34,17 +37,17 @@ export function Header() {
     const supabase = getSupabaseBrowserClient();
     if (!supabase) return;
     let mounted = true;
-    void supabase.auth.getUser().then(({ data: userRes }) => {
+    void supabase.auth.getSession().then(({ data: sessRes }) => {
       if (!mounted) return;
-      const email = userRes.user?.email ?? null;
-      setGoogleEmail(email);
-      void verifyAdminEmail(email);
+      const session = sessRes.session;
+      setGoogleEmail(session?.user?.email ?? null);
+      void verifyAdminSession(session?.access_token);
     });
     const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
       if (!mounted) return;
       const email = session?.user?.email ?? null;
       setGoogleEmail(email);
-      void verifyAdminEmail(email);
+      void verifyAdminSession(session?.access_token);
       if (
         typeof window !== "undefined" &&
         (window.location.hash === "#" ||

@@ -649,13 +649,8 @@ export async function withDbWrite<T>(
     }
 
     if (!process.env.TEENA_DATA_DIR?.trim() && isSupabaseConfigured()) {
-      let current: StoreDatabase;
-      if (state.db && Date.now() - state.loadedAtMs < getPreMutationFreshnessMs()) {
-        current = state.db;
-      } else {
-        current = await loadSupabaseDb(loadOrSeedJsonDb);
-        normalizeLoadedDb(current);
-      }
+      const current = await loadSupabaseDb(loadOrSeedJsonDb);
+      normalizeLoadedDb(current);
       const snapshot = structuredClone(current);
       const result = await mutator(snapshot);
       const isAborted =
