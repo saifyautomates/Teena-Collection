@@ -1466,7 +1466,7 @@ export function POSTab({
       const completedSale = localPreviewSale;
       updateActiveTab((tab) => ({
         ...resetTabForNewSale(tab),
-        step: "success",
+        step: "cart",
         completedSale,
         offlineQueuedPreview: true,
       }));
@@ -1494,9 +1494,8 @@ export function POSTab({
 
       const completedSale = data.sale;
       updateActiveTab((tab) => ({
-        ...tab,
-        items: [],
-        step: "success",
+        ...resetTabForNewSale(tab),
+        step: "cart",
         completedSale,
         offlineQueuedPreview: false,
       }));
@@ -1973,16 +1972,140 @@ export function POSTab({
           {activeTab.step === "cart" && (
             <div className="p-4 flex flex-col gap-4">
               {activeTab.items.length === 0 ? (
-                <div className="py-16 text-center">
-                  <ShoppingBag className="mx-auto size-10 text-muted-foreground/35 mb-2" />
-                  <p className="text-sm font-bold text-foreground">Cart is empty</p>
-                  <p className="text-xs text-muted-foreground mt-1">
-                    Scan a barcode or search products to add items
-                  </p>
+                <div className="py-14 sm:py-16 text-center space-y-3">
+                  <div>
+                    <ShoppingBag className="mx-auto size-10 text-muted-foreground/35 mb-2" />
+                    <p className="text-sm font-bold text-foreground">Cart is empty</p>
+                    <p className="text-xs text-muted-foreground mt-1">
+                      Scan a barcode or search products to add items
+                    </p>
+                  </div>
+                  {activeTab.completedSale && (
+                    <div className="inline-flex flex-wrap items-center justify-center gap-2 rounded-2xl border border-emerald-500/25 bg-emerald-500/[0.06] px-3.5 py-2 text-xs">
+                      <span className="font-bold text-emerald-800 dark:text-emerald-300 tabular-nums">
+                        Last Bill: {activeTab.completedSale.invoiceNumber} (Token #{activeTab.completedSale.tokenNumber}) · {formatINR(activeTab.completedSale.total)}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => autoPrintSaleNow(activeTab.completedSale!)}
+                        className="inline-flex items-center gap-1 rounded-lg bg-primary px-2.5 py-1 text-[11px] font-bold text-primary-foreground hover:bg-[var(--primary-hover)] transition cursor-pointer"
+                      >
+                        <Printer className="size-3" />
+                        <span>Reprint</span>
+                      </button>
+                    </div>
+                  )}
                 </div>
               ) : (
                 <>
-                  <div className="overflow-x-auto admin-scrollbar">
+                  {/* Mobile Cart Cards (< 640px) */}
+                  <div className="sm:hidden space-y-2.5">
+                    {activeTab.items.map((item, idx) => {
+                      const prod = products.find((p) => p.id === item.productId);
+                      const matchedVar = item.variantId
+                        ? prod?.variants.find((v) => v.id === item.variantId)
+                        : prod?.variants[0];
+                      const stockCount = item.isCustom
+                        ? "∞"
+                        : matchedVar
+                          ? matchedVar.stock
+                          : (prod?.stock ?? 0);
+                      return (
+                        <div
+                          key={`mob-${item.productId}-${item.variantId || ""}-${idx}`}
+                          className="rounded-2xl border border-border bg-[var(--surface-subtle)]/40 p-3 space-y-2.5"
+                        >
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="min-w-0">
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <p className="text-xs font-extrabold text-foreground leading-snug">
+                                  {item.name}
+                                  {[item.size, item.color].filter(Boolean).length > 0
+                                    ? ` - ${[item.size, item.color].filter(Boolean).join(" / ")}`
+                                    : ""}
+                                </p>
+                                {item.isCustom && (
+                                  <span className="rounded border border-amber-500/30 bg-amber-500/12 px-1.5 py-0.5 text-[9px] font-bold text-amber-700 dark:text-amber-300">
+                                    CUSTOM
+                                  </span>
+                                )}
+                              </div>
+                              <p className="mt-0.5 font-mono text-[10.5px] text-muted-foreground">
+                                {item.sku} · Stock:{" "}
+                                <span className="font-bold text-amber-600 dark:text-amber-400">
+                                  {stockCount}
+                                </span>
+                              </p>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                updateActiveTab((tab) => ({
+                                  ...tab,
+                                  items: tab.items.filter((_, i) => i !== idx),
+                                }))
+                              }
+                              aria-label={`Remove ${item.name}`}
+                              className="rounded-lg p-1.5 text-muted-foreground hover:bg-rose-500/10 hover:text-rose-600 transition cursor-pointer shrink-0"
+                            >
+                              <Trash2 className="size-3.5" />
+                            </button>
+                          </div>
+
+                          <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-border/60">
+                            <div className="inline-flex items-center gap-1 rounded-xl border border-[var(--input)] bg-card px-2 py-1">
+                              <span className="text-[11px] font-bold text-muted-foreground">₹</span>
+                              <input
+                                type="number"
+                                min={0}
+                                aria-label={`Mobile price for ${item.name}`}
+                                value={item.unitPrice}
+                                onChange={(e) => {
+                                  const nextPrice = Math.max(0, Number(e.target.value) || 0);
+                                  updateActiveTab((tab) => ({
+                                    ...tab,
+                                    items: tab.items.map((it, i) =>
+                                      i === idx ? { ...it, unitPrice: nextPrice } : it,
+                                    ),
+                                  }));
+                                }}
+                                className="w-16 bg-transparent text-right text-xs font-extrabold text-foreground tabular-nums outline-none"
+                              />
+                            </div>
+
+                            <div className="flex items-center gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => handleUpdateQty(idx, -1)}
+                                aria-label="Decrease quantity"
+                                className="flex size-8 items-center justify-center rounded-lg border border-[var(--border-strong)] bg-card hover:bg-[var(--surface-hover)] transition cursor-pointer"
+                              >
+                                <Minus className="size-3.5" />
+                              </button>
+                              <span className="w-6 text-center text-xs font-black tabular-nums">
+                                {item.quantity}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => handleUpdateQty(idx, 1)}
+                                aria-label="Increase quantity"
+                                className="flex size-8 items-center justify-center rounded-lg border border-[var(--border-strong)] bg-card hover:bg-[var(--surface-hover)] transition cursor-pointer"
+                              >
+                                <Plus className="size-3.5" />
+                              </button>
+                            </div>
+
+                            <span className="text-xs font-black text-foreground tabular-nums">
+                              {formatINR(round2(item.unitPrice * item.quantity))}
+                            </span>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  {/* Desktop Cart Table (>= 640px) */}
+                  <div className="hidden sm:block overflow-x-auto admin-scrollbar">
                     <table className="w-full text-left text-xs min-w-[640px]">
                       <thead className="border-b border-border bg-[var(--surface-subtle)]/60 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
                         <tr>
@@ -2267,7 +2390,7 @@ export function POSTab({
                   <Percent className="size-3.5 text-primary" /> 1. Discount &amp; Offers
                 </span>
 
-                <div className="grid grid-cols-3 gap-2">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                   {(["none", "percentage", "fixed"] as const).map((dtype) => (
                     <button
                       key={dtype}
@@ -2409,7 +2532,7 @@ export function POSTab({
                   )}
                 </div>
 
-                <div className="grid grid-cols-3 gap-2">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                   <button
                     type="button"
                     onClick={() =>
@@ -2757,7 +2880,7 @@ export function POSTab({
                   const isBalanced = Math.abs(sDiff) <= 0.05;
                   return (
                     <div className="space-y-2 pt-1 text-[11px]">
-                      <div className="grid grid-cols-3 gap-2">
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                         <div>
                           <label className="font-semibold text-muted-foreground">Cash ₹</label>
                           <input
