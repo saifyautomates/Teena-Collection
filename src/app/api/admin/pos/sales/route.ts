@@ -408,6 +408,28 @@ export async function POST(req: Request) {
       }
 
       const ts = nowISO();
+
+      const notifiedLowStockIds = new Set<string>();
+      for (const item of resolvedItems) {
+        if (item.isCustom || notifiedLowStockIds.has(item.productId)) continue;
+        const prod = db.products.find((p) => p.id === item.productId);
+        if (prod && prod.stock <= Math.max(1, prod.lowStockAt || 3)) {
+          notifiedLowStockIds.add(prod.id);
+          db.notifications.unshift({
+            id: generateId("notif"),
+            channel: "system",
+            title:
+              prod.stock <= 0
+                ? `Out of Stock: ${prod.name}`
+                : `Low Stock Alert: ${prod.name}`,
+            description: `${prod.sku} · Remaining stock: ${prod.stock} (Threshold: ${prod.lowStockAt})`,
+            targetTab: "products",
+            entityId: prod.id,
+            isRead: false,
+            createdAt: ts,
+          });
+        }
+      }
       const maxInvNum = db.posSales.reduce((max, s) => {
         const m = s.invoiceNumber.match(/(\d+)$/);
         return m ? Math.max(max, Number.parseInt(m[1], 10)) : max;

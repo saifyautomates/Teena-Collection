@@ -40,8 +40,17 @@ export async function DELETE(
           .map((item) => {
             const soldQty = Math.max(0, Math.floor(item.quantity || 0));
             const retQty = Math.max(0, Math.floor(item.returnedQty || 0));
+            let variantId = item.variantId;
+            if (!item.isCustom && !variantId) {
+              const prod = db.products.find((p) => p.id === item.productId);
+              if (prod && prod.variants.length > 0) {
+                variantId =
+                  prod.variants.find((v) => v.sku === item.sku)?.id || prod.variants[0]?.id;
+              }
+            }
             return {
               ...item,
+              variantId,
               quantity: Math.max(0, soldQty - retQty),
             };
           })

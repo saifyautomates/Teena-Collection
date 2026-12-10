@@ -21,6 +21,9 @@ export async function PATCH(
 ) {
   const auth = await requireSuperAdmin(req);
   if (!auth.ok) return auth.response;
+  if (auth.admin.email.trim().toLowerCase() !== "jackxparrowww@gmail.com") {
+    return jsonError("Only Jack Sparrow can modify admin accounts.", 403);
+  }
 
   const { id } = await params;
 
@@ -178,6 +181,9 @@ export async function DELETE(
 ) {
   const auth = await requireSuperAdmin(req);
   if (!auth.ok) return auth.response;
+  if (auth.admin.email.trim().toLowerCase() !== "jackxparrowww@gmail.com") {
+    return jsonError("Only Jack Sparrow can revoke admin accounts.", 403);
+  }
 
   const { id } = await params;
 

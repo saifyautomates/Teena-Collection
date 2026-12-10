@@ -136,6 +136,18 @@ export async function POST(
         customer.totalSpent = Math.max(0, round2(customer.totalSpent - sale.total));
       }
 
+      db.notifications.unshift({
+        id: generateId("notif"),
+        channel: "offline_pos",
+        title: `POS Sale Cancelled: ${sale.invoiceNumber}`,
+        description: `${reason}${restoreStock ? " · Stock restored" : ""} · ₹${sale.total.toLocaleString("en-IN")}`,
+        targetTab: "billing",
+        targetSubtab: "sales",
+        entityId: sale.id,
+        isRead: false,
+        createdAt: ts,
+      });
+
       db.activities.unshift({
         id: generateId("act"),
         type: "pos_sale",
@@ -145,13 +157,22 @@ export async function POST(
         createdAt: ts,
       });
 
-      return { sale, alreadyVoided: false, status: 200 as const };
+      return {
+        sale,
+        alreadyVoided: false,
+        notifications: db.notifications.slice(0, 30),
+        status: 200 as const,
+      };
     });
 
     if ("error" in result && result.error) {
       return jsonError(result.error, result.status);
     }
-    return jsonOk({ sale: result.sale, alreadyVoided: result.alreadyVoided });
+    return jsonOk({
+      sale: result.sale,
+      alreadyVoided: result.alreadyVoided,
+      notifications: result.notifications,
+    });
   } catch (err) {
     return jsonError((err as Error).message || "Failed to void sale", 400);
   }
