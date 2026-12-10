@@ -1605,7 +1605,7 @@ export function POSTab({
       const completedSale = localPreviewSale;
       updateActiveTab((tab) => ({
         ...resetTabForNewSale(tab),
-        step: "cart",
+        step: "success",
         completedSale,
         offlineQueuedPreview: true,
       }));
@@ -1635,7 +1635,7 @@ export function POSTab({
       const completedSale = data.sale;
       updateActiveTab((tab) => ({
         ...resetTabForNewSale(tab),
-        step: "cart",
+        step: "success",
         completedSale,
         offlineQueuedPreview: false,
       }));
@@ -2119,11 +2119,29 @@ export function POSTab({
           {/* 3-Step Header (hidden in Checkout so it matches clean Checkout & Billing layout) */}
           {activeTab.step !== "checkout" && (
           <div className="flex items-center justify-between border-b border-border bg-[var(--surface-subtle)] px-4 py-3">
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 flex-wrap">
               <ShoppingBag className="size-4 text-primary" />
               <span className="text-sm font-extrabold text-foreground">
                 {activeTab.name}
               </span>
+              <button
+                type="button"
+                onClick={() => setHeldDrawerOpen(true)}
+                className="inline-flex items-center gap-1 rounded-full border border-border bg-background px-2 py-0.5 text-[10.5px] font-bold text-foreground hover:bg-muted transition cursor-pointer"
+                title="View held bills"
+              >
+                <PauseCircle className="size-3 text-amber-600" />
+                Held ({heldCarts.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setExchangeModalOpen(true)}
+                className="inline-flex items-center gap-1 rounded-full border border-border bg-background px-2 py-0.5 text-[10.5px] font-bold text-foreground hover:bg-muted transition cursor-pointer"
+                title="One-step return & exchange"
+              >
+                <RefreshCw className="size-3 text-primary" />
+                Exchange
+              </button>
             </div>
             <div className="flex items-center gap-1.5 text-[10.5px] font-bold">
               {(["cart", "checkout", "success"] as CheckoutStep[]).map((stepKey, idx) => (
@@ -2201,12 +2219,19 @@ export function POSTab({
                           <div className="flex items-start justify-between gap-2">
                             <div className="min-w-0">
                               <div className="flex flex-wrap items-center gap-1.5">
-                                <p className="text-xs font-extrabold text-foreground leading-snug">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    const p = productById.get(item.productId);
+                                    if (p) setDetailProduct(p);
+                                  }}
+                                  className="text-left text-xs font-extrabold text-foreground leading-snug hover:text-primary transition cursor-pointer"
+                                >
                                   {item.name}
                                   {[item.size, item.color].filter(Boolean).length > 0
                                     ? ` - ${[item.size, item.color].filter(Boolean).join(" / ")}`
                                     : ""}
-                                </p>
+                                </button>
                                 {item.isCustom && (
                                   <span className="rounded border border-amber-500/30 bg-amber-500/12 px-1.5 py-0.5 text-[9px] font-bold text-amber-700 dark:text-amber-300">
                                     CUSTOM

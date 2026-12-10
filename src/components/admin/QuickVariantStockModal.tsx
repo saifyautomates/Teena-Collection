@@ -60,8 +60,12 @@ function QuickVariantStockModalInner({
 }) {
   const [variants, setVariants] = useState<ProductVariant[]>(() => {
     const raw = (product.variants || []).map((v) => ({ ...v }));
-    const hasReal = raw.some((v) => v.size && v.size.toLowerCase() !== "default");
-    return hasReal ? raw.filter((v) => v.size?.toLowerCase() !== "default") : raw;
+    const hasReal = raw.some(
+      (v) => (v.size && v.size.toLowerCase() !== "default") || Boolean(v.color?.trim()),
+    );
+    return hasReal
+      ? raw.filter((v) => v.size?.toLowerCase() !== "default" || Boolean(v.color?.trim()))
+      : raw;
   });
   const [simpleStock, setSimpleStock] = useState<number>(product.stock || 0);
   const [isSaving, setIsSaving] = useState(false);
@@ -110,11 +114,11 @@ function QuickVariantStockModalInner({
               stock: Math.max(0, Math.floor(Number(v.stock) || 0)),
             })),
             stock: totalStock,
-            ...(totalStock > 0 && !product.isActive ? { isActive: true } : {}),
+            isActive: totalStock > 0,
           }
         : {
             stock: Math.max(0, Math.floor(simpleStock)),
-            ...(simpleStock > 0 && !product.isActive ? { isActive: true } : {}),
+            isActive: Math.max(0, Math.floor(simpleStock)) > 0,
           };
 
       const res = await apiFetch<{ product: Product }>(

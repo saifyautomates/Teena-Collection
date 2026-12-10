@@ -675,8 +675,15 @@ export function validateBulkImportRows(
     { rowIndices: number[]; rows: Array<Record<string, string>> }
   >();
 
+  let lastGroupKey = "";
   normalized.forEach((rec, idx) => {
-    const skuKey = (rec.sku || `ROW-${idx + 1}`).trim().toUpperCase();
+    const rawSku = (rec.sku || "").trim().toUpperCase();
+    const hasVariantContinuation =
+      !rawSku &&
+      Boolean(lastGroupKey) &&
+      Boolean(rec.size || rec.color || rec.variant_sku || rec.variant_stock);
+    const skuKey = rawSku || (hasVariantContinuation ? lastGroupKey : `ROW-${idx + 1}`);
+    if (rawSku) lastGroupKey = rawSku;
     const bucket = grouped.get(skuKey) || { rowIndices: [], rows: [] };
     bucket.rowIndices.push(idx + 2); // 1-indexed + header row
     bucket.rows.push(rec);
@@ -714,10 +721,11 @@ export function validateBulkImportRows(
       );
     }
 
-    const price = Number.parseFloat(first.price || "0");
-    const mrpRaw = Number.parseFloat(first.mrp || "");
+    const cleanNum = (raw?: string) => (raw || "").replace(/[^\d.-]/g, "");
+    const price = Number.parseFloat(cleanNum(first.price) || "0");
+    const mrpRaw = Number.parseFloat(cleanNum(first.mrp));
     const mrp = Number.isFinite(mrpRaw) && mrpRaw > 0 ? mrpRaw : price;
-    const costPriceRaw = Number.parseFloat(first.cost_price || "0");
+    const costPriceRaw = Number.parseFloat(cleanNum(first.cost_price) || "0");
     const costPrice = Number.isFinite(costPriceRaw) && costPriceRaw >= 0 ? costPriceRaw : 0;
 
     if (!Number.isFinite(price) || price <= 0) {
@@ -737,8 +745,9 @@ export function validateBulkImportRows(
     const variants: BulkImportVariantInput[] = [];
     for (const r of group.rows) {
       if (r.size || r.color || r.variant_sku || r.variant_stock) {
-        const vStock = Math.max(0, Number.parseInt(r.variant_stock || r.stock || "0", 10) || 0);
-        const vPrice = Number.parseFloat(r.variant_price || "");
+        const vStockRaw = r.variant_stock ? cleanNum(r.variant_stock) : group.rows.length === 1 ? cleanNum(r.stock) : "0";
+        const vStock = Math.max(0, Number.parseInt(vStockRaw || "0", 10) || 0);
+        const vPrice = Number.parseFloat(cleanNum(r.variant_price));
         variants.push({
           size: r.size || "Free Size",
           color: r.color || "Boutique Classic",

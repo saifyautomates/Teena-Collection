@@ -165,7 +165,7 @@ function AdminGlobalSearchModal({
       }
       if (
         role === "manager" &&
-        !["dashboard", "billing", "sales", "products", "categories", "customers"].includes(nav.tab)
+        !["dashboard", "billing", "sales", "products", "categories", "customers", "coupons"].includes(nav.tab)
       ) {
         return false;
       }
