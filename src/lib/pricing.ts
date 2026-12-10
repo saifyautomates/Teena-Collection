@@ -134,50 +134,17 @@ export interface GstBreakdown {
  */
 export function calculateGstBreakdown(
   amount: number,
-  gstRate: number,
-  inclusive = true,
+  _gstRate = 0,
+  _inclusive = true,
 ): GstBreakdown {
-  const safeAmount = Math.max(0, Number.isFinite(amount) ? amount : 0);
-  const safeRate = Math.max(0, Number.isFinite(gstRate) ? gstRate : 0);
-
-  if (safeRate === 0 || safeAmount === 0) {
-    const rounded = round2(safeAmount);
-    return {
-      taxableAmount: rounded,
-      gstAmount: 0,
-      cgst: 0,
-      sgst: 0,
-      totalAmount: rounded,
-      gstRate: safeRate,
-    };
-  }
-
-  if (inclusive) {
-    const taxableAmount = round2((safeAmount * 100) / (100 + safeRate));
-    const gstAmount = round2(safeAmount - taxableAmount);
-    const cgst = round2(gstAmount / 2);
-    const sgst = round2(gstAmount - cgst);
-    return {
-      taxableAmount,
-      gstAmount,
-      cgst,
-      sgst,
-      totalAmount: round2(safeAmount),
-      gstRate: safeRate,
-    };
-  }
-
-  const taxableAmount = round2(safeAmount);
-  const gstAmount = round2((taxableAmount * safeRate) / 100);
-  const cgst = round2(gstAmount / 2);
-  const sgst = round2(gstAmount - cgst);
+  const rounded = round2(Math.max(0, Number.isFinite(amount) ? amount : 0));
   return {
-    taxableAmount,
-    gstAmount,
-    cgst,
-    sgst,
-    totalAmount: round2(taxableAmount + gstAmount),
-    gstRate: safeRate,
+    taxableAmount: rounded,
+    gstAmount: 0,
+    cgst: 0,
+    sgst: 0,
+    totalAmount: rounded,
+    gstRate: 0,
   };
 }
 
@@ -280,37 +247,26 @@ export function calculateProRataLineBreakdowns(
     netTotals[largestIdx] = Math.max(0, round2(netTotals[largestIdx] + diff));
   }
 
-  let gstTotal = 0;
   const lines: ProRataLineBreakdown[] = rawLines.map((l, i) => {
     const netLineTotal = netTotals[i];
-    const gstAmount =
-      l.gstRate === 0 || netLineTotal === 0
-        ? 0
-        : round2(netLineTotal - netLineTotal / (1 + l.gstRate / 100));
-    const taxableAmount = round2(netLineTotal - gstAmount);
-    const cgst = round2(gstAmount / 2);
-    const sgst = round2(gstAmount - cgst);
-    gstTotal = round2(gstTotal + gstAmount);
     return {
       index: l.index,
       grossLineTotal: l.grossLineTotal,
       netLineTotal,
-      gstRate: l.gstRate,
-      taxableAmount,
-      gstAmount,
-      cgst,
-      sgst,
+      gstRate: 0,
+      taxableAmount: netLineTotal,
+      gstAmount: 0,
+      cgst: 0,
+      sgst: 0,
     };
   });
-
-  const taxableSubtotal = round2(targetNet - gstTotal);
 
   return {
     lines,
     subtotal,
     netGoodsTotal: targetNet,
-    taxableSubtotal,
-    gstTotal,
+    taxableSubtotal: targetNet,
+    gstTotal: 0,
   };
 }
 

@@ -69,7 +69,7 @@ const QUICK_NAV_ACTIONS: SearchResultItem[] = [
     id: "nav-products",
     category: "navigation",
     title: "Products & Stock",
-    subtitle: "Manage ethnic wear catalog, variants, GST/HSN & bulk import",
+    subtitle: "Manage ethnic wear catalog, variants & bulk import",
     tab: "products",
   },
   {
@@ -105,7 +105,7 @@ const QUICK_NAV_ACTIONS: SearchResultItem[] = [
     id: "nav-settings",
     category: "navigation",
     title: "Boutique Settings",
-    subtitle: "Configure boutique identity, GSTIN, address, contact & store hours",
+    subtitle: "Configure boutique identity, address, contact & store hours",
     tab: "settings",
   },
 ];

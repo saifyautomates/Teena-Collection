@@ -191,10 +191,10 @@ export function ThermalReceipt({
           <p className="text-[10px] text-stone-600">{settings.tagline}</p>
           <p className="mt-0.5 text-[9.5px] text-stone-600">{settings.storeAddress}</p>
           <p className="text-[9.5px] text-stone-600">
-            Ph: {settings.contactPhone} · GSTIN: {settings.gstin}
+            Ph: {settings.contactPhone}
           </p>
           <p className="mt-1 inline-block rounded border border-stone-800 px-2 py-0.5 text-[9px] font-extrabold uppercase tracking-wider text-stone-900">
-            {customerGstin ? "B2B Tax Invoice" : "Retail Invoice"}
+            Boutique Receipt
           </p>
         </div>
 
@@ -225,12 +225,6 @@ export function ThermalReceipt({
             <div className="flex justify-between gap-2">
               <span className="text-stone-500">Phone:</span>
               <span>{customerPhone}</span>
-            </div>
-          )}
-          {customerGstin && (
-            <div className="flex justify-between gap-2">
-              <span className="text-stone-500">Customer GSTIN:</span>
-              <span className="font-bold">{customerGstin}</span>
             </div>
           )}
           <div className="flex justify-between gap-2">
@@ -267,7 +261,7 @@ export function ThermalReceipt({
                 </div>
                 <div className="text-[9.5px] text-stone-600 tabular-nums">
                   {item.quantity} × {formatINR(item.unitPrice)}
-                  {variant ? ` · ${variant}` : ""} · HSN {item.hsnCode || "6204"} ({gstRate}% GST)
+                  {variant ? ` · ${variant}` : ""}
                 </div>
               </div>
             );
@@ -298,14 +292,6 @@ export function ThermalReceipt({
               <span className="tabular-nums">{formatINR(order.codFee)}</span>
             </div>
           )}
-          <div className="flex justify-between text-[10px] text-stone-500">
-            <span>Taxable Value</span>
-            <span className="tabular-nums">{formatINR(taxableSubtotal)}</span>
-          </div>
-          <div className="flex justify-between text-[10px] text-stone-500">
-            <span>{isInterState ? "Included GST (IGST)" : "Included GST (CGST + SGST)"}</span>
-            <span className="tabular-nums">{formatINR(gstTotal)}</span>
-          </div>
           {roundOff !== 0 && (
             <div className="flex justify-between text-[10px] text-stone-500">
               <span>Round-Off</span>

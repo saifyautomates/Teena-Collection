@@ -68,7 +68,7 @@ export function SettingsTab() {
         </button>
       </div>
 
-      {/* Boutique Identity, Contact & GSTIN */}
+      {/* Boutique Identity & Contact */}
       <div className="relative overflow-hidden rounded-3xl border border-border bg-card p-6 shadow-[var(--shadow-card)] space-y-5">
         <div className="absolute inset-x-0 top-0 h-[3px] bg-primary" />
         <div className="flex items-center gap-3 border-b border-border pb-4">
@@ -77,10 +77,10 @@ export function SettingsTab() {
           </div>
           <div>
             <h3 className="text-base font-extrabold text-foreground">
-              Boutique Identity, Contact &amp; GSTIN
+              Boutique Identity &amp; Contact
             </h3>
             <p className="text-xs text-muted-foreground">
-              Printed on POS thermal receipts, A4 GST tax invoices, return credit slips, and barcode labels.
+              Printed on POS thermal receipts, A4 invoices, return credit slips, and barcode labels.
             </p>
           </div>
         </div>
@@ -150,17 +150,6 @@ export function SettingsTab() {
               value={form.storeHours}
               onChange={(e) => setForm((p) => ({ ...p, storeHours: e.target.value }))}
               className={inputCls}
-            />
-          </div>
-          <div>
-            <label className="block text-[11px] font-bold uppercase tracking-wider text-muted-foreground mb-1">
-              GSTIN
-            </label>
-            <input
-              type="text"
-              value={form.gstin}
-              onChange={(e) => setForm((p) => ({ ...p, gstin: e.target.value }))}
-              className={`${inputCls} font-mono`}
             />
           </div>
           <div>

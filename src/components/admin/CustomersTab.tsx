@@ -792,11 +792,6 @@ export function CustomersTab({ initialCustomerId, deepLinkToken }: CustomersTabP
                                     />
                                     {c.channel === "POS" ? "POS Walk-in" : c.channel}
                                   </span>
-                                  {c.customerGstin && (
-                                    <span className="inline-flex items-center gap-1 rounded-full border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 font-mono text-[10px] font-bold text-amber-800 dark:text-amber-300">
-                                      B2B · {c.customerGstin}
-                                    </span>
-                                  )}
                                 </div>
                               </div>
                             </div>
@@ -1264,33 +1259,6 @@ export function CustomersTab({ initialCustomerId, deepLinkToken }: CustomersTabP
               onChange={(e) => setFormAddress(e.target.value)}
               placeholder="Street, area, landmarks"
               className="w-full rounded-xl border border-[var(--input)] bg-[var(--surface-subtle)] px-3 py-2 text-foreground outline-none focus:bg-card focus:border-primary"
-            />
-          </div>
-
-          <div>
-            <div className="mb-1 flex items-center justify-between">
-              <label className="font-bold text-muted-foreground">
-                B2B Customer GSTIN (optional)
-              </label>
-              {formGstin.trim() !== "" && (
-                <span
-                  className={`text-[10.5px] font-bold ${
-                    isValidGstin(formGstin)
-                      ? "text-emerald-700 dark:text-emerald-400"
-                      : "text-rose-600 dark:text-rose-400"
-                  }`}
-                >
-                  {isValidGstin(formGstin) ? "Valid 15-char GSTIN" : "Invalid GSTIN format"}
-                </span>
-              )}
-            </div>
-            <input
-              type="text"
-              maxLength={15}
-              value={formGstin}
-              onChange={(e) => setFormGstin(normalizeGstin(e.target.value))}
-              placeholder="e.g. 08AABCT1234F1Z5"
-              className="w-full rounded-xl border border-[var(--input)] bg-[var(--surface-subtle)] px-3 py-2 font-mono uppercase text-foreground outline-none focus:bg-card focus:border-primary"
             />
           </div>
 

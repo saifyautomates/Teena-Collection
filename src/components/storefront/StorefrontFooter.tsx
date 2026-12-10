@@ -54,11 +54,6 @@ export function StorefrontFooter() {
             <p className="text-[11px] font-semibold text-[#8B2020]">
               Shopping available exclusively at our physical boutique.
             </p>
-            {settings?.gstin && (
-              <p className="text-[11px] font-mono text-[#6E565F]">
-                GSTIN: {settings.gstin}
-              </p>
-            )}
           </div>
 
           {/* Boutique Store */}

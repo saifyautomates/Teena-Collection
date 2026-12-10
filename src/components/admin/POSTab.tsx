@@ -2269,15 +2269,6 @@ export function POSTab({
                                       </span>
                                     )}
                                   </div>
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      setEditingLineIdx(editingLineIdx === idx ? null : idx)
-                                    }
-                                    className="mt-1 inline-flex items-center gap-1 rounded-md border border-border bg-[var(--surface-subtle)] px-1.5 py-0.5 text-[10px] font-semibold text-muted-foreground hover:bg-[var(--surface-hover)] hover:text-foreground transition cursor-pointer tabular-nums"
-                                  >
-                                    HSN {item.hsnCode} · {item.gstRate}% GST (edit)
-                                  </button>
                                 </td>
                                 <td className="py-3 px-3 font-mono text-[11px] text-muted-foreground">
                                   {item.sku}
@@ -2774,44 +2765,6 @@ export function POSTab({
                     </div>
                   );
                 })()}
-
-                <div>
-                  <div className="mb-1 flex items-center justify-between text-[10.5px]">
-                    <label
-                      htmlFor="pos-customer-gstin"
-                      className="font-bold text-muted-foreground"
-                    >
-                      Customer GSTIN (B2B Optional)
-                    </label>
-                    {activeTab.customerGstin.trim() !== "" && (
-                      <span
-                        className={`font-bold ${
-                          isValidGstin(activeTab.customerGstin)
-                            ? "text-emerald-700 dark:text-emerald-400"
-                            : "text-rose-600 dark:text-rose-400"
-                        }`}
-                      >
-                        {isValidGstin(activeTab.customerGstin)
-                          ? "Valid B2B GSTIN"
-                          : "Invalid 15-char GSTIN"}
-                      </span>
-                    )}
-                  </div>
-                  <input
-                    id="pos-customer-gstin"
-                    type="text"
-                    maxLength={15}
-                    value={activeTab.customerGstin}
-                    onChange={(e) =>
-                      updateActiveTab((t) => ({
-                        ...t,
-                        customerGstin: normalizeGstin(e.target.value),
-                      }))
-                    }
-                    placeholder="Optional 15-char GSTIN (e.g. 08AABCT1234F1Z5)"
-                    className="w-full rounded-xl border border-[var(--input)] bg-[var(--surface-subtle)] px-3 py-1.5 font-mono text-[11px] uppercase text-foreground placeholder:normal-case placeholder:font-sans placeholder:text-muted-foreground outline-none focus:border-primary"
-                  />
-                </div>
               </div>
 
               {/* 3. Store Credit / Exchange Voucher */}
@@ -3222,23 +3175,19 @@ export function POSTab({
                             <div className="min-w-0">
                               <p className="font-bold text-foreground truncate">{item.name}</p>
                               <p className="text-[10.5px] text-muted-foreground">
-                                HSN: {item.hsnCode || "6204"} · GST: {gstRate}% · Qty: {item.quantity}
+                                Qty: {item.quantity}
                               </p>
                             </div>
                             <span className="font-bold text-foreground tabular-nums shrink-0">
                               {formatINR(lineGross)}
                             </span>
                           </div>
-                          <div className="flex justify-between text-[10px] text-muted-foreground tabular-nums">
-                            <span>Taxable: {formatINR(lineTaxable)}</span>
-                            <span>GST ({gstRate}%): {formatINR(lineGst)}</span>
-                          </div>
                         </div>
                       );
                     })}
                   </div>
 
-                  {/* Totals & GST Breakdown */}
+                  {/* Totals Breakdown */}
                   <div className="border-t border-border pt-2.5 text-xs space-y-1">
                     <div className="flex justify-between text-muted-foreground">
                       <span>Items Subtotal</span>
@@ -3248,24 +3197,6 @@ export function POSTab({
                       <span>Discount</span>
                       <span className="tabular-nums">- {formatINR(pricing.discountAmount)}</span>
                     </div>
-                    <div className="flex justify-between text-muted-foreground">
-                      <span>Taxable Amount</span>
-                      <span className="tabular-nums">{formatINR(pricing.taxableSubtotal)}</span>
-                    </div>
-                    <div className="rounded-xl bg-sky-500/[0.06] border border-sky-500/20 px-2.5 py-1.5 text-[11px] space-y-0.5">
-                      <div className="flex justify-between text-sky-900 dark:text-sky-300">
-                        <span>CGST</span>
-                        <span className="tabular-nums">{formatINR(round2(pricing.gstTotal / 2))}</span>
-                      </div>
-                      <div className="flex justify-between text-sky-900 dark:text-sky-300">
-                        <span>SGST</span>
-                        <span className="tabular-nums">{formatINR(round2(pricing.gstTotal - round2(pricing.gstTotal / 2)))}</span>
-                      </div>
-                    </div>
-                    <div className="flex justify-between text-muted-foreground">
-                      <span>Total GST Amount</span>
-                      <span className="tabular-nums font-semibold text-foreground">{formatINR(pricing.gstTotal)}</span>
-                    </div>
                     {pricing.creditApplied > 0 && (
                       <div className="flex justify-between text-primary font-semibold">
                         <span>Store Credit Applied</span>
@@ -3273,7 +3204,7 @@ export function POSTab({
                       </div>
                     )}
                     <div className="flex justify-between font-bold text-foreground pt-1">
-                      <span>Sale Total (Incl. GST)</span>
+                      <span>Sale Total</span>
                       <span className="tabular-nums">{formatINR(pricing.total)}</span>
                     </div>
                   </div>

@@ -1089,59 +1089,8 @@ function ProductFormInner({
               </label>
             </div>
 
-            <div className="grid gap-3 grid-cols-2 sm:grid-cols-4 items-end">
-              <label className="text-xs font-bold text-muted-foreground">
-                HSN Preset
-                <select
-                  className={inputCls}
-                  value=""
-                  onChange={(e) => {
-                    const code = e.target.value;
-                    if (!code) return;
-                    const resolvedGst = resolveGstRateForHsn(code, draft.price);
-                    setDraft((prev) => ({
-                      ...prev,
-                      hsnCode: code,
-                      gstRate: resolvedGst,
-                    }));
-                    toast.info(`Applied HSN ${code} (${resolvedGst}% GST)`);
-                  }}
-                >
-                  <option value="">Select HSN…</option>
-                  {HSN_PRESET_LIST.map((preset) => (
-                    <option key={preset.hsnCode} value={preset.hsnCode}>
-                      {preset.label}
-                    </option>
-                  ))}
-                </select>
-              </label>
-
-              <label className="text-xs font-bold text-muted-foreground">
-                HSN Code
-                <input
-                  className={`${inputCls} font-mono`}
-                  value={draft.hsnCode}
-                  onChange={(e) => setField("hsnCode", e.target.value)}
-                  placeholder="6204"
-                />
-              </label>
-
-              <label className="text-xs font-bold text-muted-foreground">
-                GST Rate (%)
-                <select
-                  className={inputCls}
-                  value={String(draft.gstRate)}
-                  onChange={(e) => setField("gstRate", Number(e.target.value))}
-                >
-                  <option value="0">0% GST</option>
-                  <option value="3">3% GST</option>
-                  <option value="5">5% GST</option>
-                  <option value="12">12% GST</option>
-                  <option value="18">18% GST</option>
-                </select>
-              </label>
-
-              <div className="rounded-xl border border-border bg-card px-3 py-2 flex items-center justify-between text-xs">
+            <div className="flex items-center justify-end">
+              <div className="rounded-xl border border-border bg-card px-3 py-2 flex items-center justify-between gap-4 text-xs">
                 <div>
                   <p className="text-[10px] font-semibold text-muted-foreground">Profit</p>
                   <p

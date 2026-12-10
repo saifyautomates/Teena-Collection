@@ -182,7 +182,7 @@ export function A4Invoice({
       title={
         <span className="flex items-center gap-2">
           <FileText className="size-4 text-primary" />
-          <span>A4 Tax Invoice Preview</span>
+          <span>A4 Invoice Preview</span>
         </span>
       }
       subtitle={`${docNumber} · ${customerName}`}
@@ -225,14 +225,11 @@ export function A4Invoice({
             <p className="text-[11px] text-stone-600">
               Phone: {settings.contactPhone} · Email: {settings.contactEmail}
             </p>
-            <p className="mt-1 text-[11px] font-bold text-stone-800">
-              GSTIN: {settings.gstin}
-            </p>
           </div>
 
           <div className="sm:text-right">
             <span className="inline-block rounded-md bg-[#8B2020] px-3 py-1 text-[11px] font-extrabold tracking-widest text-white uppercase">
-              {customerGstin ? "B2B TAX INVOICE" : "RETAIL TAX INVOICE"}
+              BOUTIQUE INVOICE
             </span>
             <p className="mt-2 text-sm font-extrabold text-stone-900">{docNumber}</p>
             {createdAt && (
@@ -279,11 +276,6 @@ export function A4Invoice({
             </p>
             <p className="mt-1 text-sm font-bold text-stone-900">{customerName}</p>
             {customerPhone && <p className="text-[11px] text-stone-700">{customerPhone}</p>}
-            {customerGstin && (
-              <p className="mt-0.5 font-mono text-[11px] font-bold text-stone-900">
-                Customer GSTIN: {customerGstin}
-              </p>
-            )}
             {order?.customerEmail && (
               <p className="text-[11px] text-stone-600">{order.customerEmail}</p>
             )}
@@ -316,19 +308,8 @@ export function A4Invoice({
               <tr className="bg-[#8B2020] text-[10.5px] font-bold uppercase tracking-wider text-white">
                 <th className="px-2.5 py-2.5 text-center">#</th>
                 <th className="px-3 py-2.5">Item &amp; Description</th>
-                <th className="px-2.5 py-2.5 text-center">HSN</th>
                 <th className="px-2.5 py-2.5 text-center">Qty</th>
-                <th className="px-2.5 py-2.5 text-right">Taxable</th>
-                {isInterState ? (
-                  <th className="px-2.5 py-2.5 text-right" colSpan={2}>
-                    IGST
-                  </th>
-                ) : (
-                  <>
-                    <th className="px-2.5 py-2.5 text-right">CGST</th>
-                    <th className="px-2.5 py-2.5 text-right">SGST</th>
-                  </>
-                )}
+                <th className="px-2.5 py-2.5 text-right">Rate</th>
                 <th className="px-3 py-2.5 text-right">Net Total</th>
               </tr>
             </thead>
@@ -347,35 +328,12 @@ export function A4Invoice({
                         {variant ? ` · ${variant}` : ""}
                       </p>
                     </td>
-                    <td className="px-2.5 py-2.5 text-center font-mono text-[11px]">
-                      {item.hsnCode || "6204"}
-                    </td>
                     <td className="px-2.5 py-2.5 text-center font-bold tabular-nums">
                       {item.quantity}
                     </td>
                     <td className="px-2.5 py-2.5 text-right tabular-nums">
-                      {formatINR(breakdown.taxableAmount)}
+                      {formatINR(item.unitPrice)}
                     </td>
-                    {isInterState ? (
-                      <td
-                        className="px-2.5 py-2.5 text-right tabular-nums text-stone-600"
-                        colSpan={2}
-                      >
-                        {formatINR(breakdown.gstAmount)}
-                        <span className="block text-[9px]">({breakdown.gstRate}%)</span>
-                      </td>
-                    ) : (
-                      <>
-                        <td className="px-2.5 py-2.5 text-right tabular-nums text-stone-600">
-                          {formatINR(breakdown.cgst)}
-                          <span className="block text-[9px]">({breakdown.gstRate / 2}%)</span>
-                        </td>
-                        <td className="px-2.5 py-2.5 text-right tabular-nums text-stone-600">
-                          {formatINR(breakdown.sgst)}
-                          <span className="block text-[9px]">({breakdown.gstRate / 2}%)</span>
-                        </td>
-                      </>
-                    )}
                     <td className="px-3 py-2.5 text-right font-bold tabular-nums text-stone-900">
                       {breakdown.netLineTotal < breakdown.grossLineTotal && (
                         <span className="mr-1.5 text-[10px] font-normal text-stone-400 line-through">
@@ -395,7 +353,6 @@ export function A4Invoice({
         <div className="mt-6 flex flex-col sm:flex-row justify-between gap-6">
           <div className="max-w-sm space-y-1 text-[11px] text-stone-600">
             <p className="font-bold text-stone-900">Terms &amp; Boutique Declaration</p>
-            <p>• Prices are inclusive of applicable GST under Indian Tax Regulations.</p>
             <p>• Exchanges accepted within 7 days with original tags &amp; invoice.</p>
             <p>• Handloom silk, organza &amp; zardozi garments require dry-clean care only.</p>
           </div>
@@ -411,14 +368,6 @@ export function A4Invoice({
                 <span className="tabular-nums">-{formatINR(discountAmount)}</span>
               </div>
             )}
-            <div className="flex justify-between text-[11px] text-stone-500">
-              <span>Taxable Value</span>
-              <span className="tabular-nums">{formatINR(gstSummary.taxable)}</span>
-            </div>
-            <div className="flex justify-between text-[11px] text-stone-500">
-              <span>{isInterState ? "Total GST (IGST)" : "Total GST (CGST + SGST)"}</span>
-              <span className="tabular-nums">{formatINR(gstSummary.gst)}</span>
-            </div>
             {roundOff !== 0 && (
               <div className="flex justify-between text-[11px] text-stone-500">
                 <span>Round-Off</span>
