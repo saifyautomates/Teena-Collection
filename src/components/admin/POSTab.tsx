@@ -86,6 +86,11 @@ import { ThermalReceipt } from "@/components/admin/ThermalReceipt";
 import { A4Invoice } from "@/components/admin/A4Invoice";
 import { POSReturnReceipt } from "@/components/admin/POSReturnReceipt";
 import { PrintLabelsModal } from "@/components/admin/PrintLabelsModal";
+import {
+  buildA4InvoiceHtml,
+  buildThermalReceiptHtml,
+  printHtmlDocument,
+} from "@/lib/print-utils";
 
 type CheckoutStep = "cart" | "checkout" | "success";
 
@@ -1305,6 +1310,31 @@ export function POSTab({
     }
   };
 
+  const autoPrintSaleNow = useCallback(
+    (sale: POSSale) => {
+      if (typeof window === "undefined") return;
+      const settings =
+        db?.settings ||
+        ({
+          brandName: "Teena Collection",
+          tagline: "Designer Suits & Handloom Sarees",
+          storeAddress: "Teena Collection, Kota, Rajasthan",
+          contactPhone: "+91 63754 45804",
+          contactEmail: "jackxparrowww@gmail.com",
+          gstin: "08AABCT1234F1Z5",
+        } as NonNullable<typeof db>["settings"]);
+      const isA4 = sale.printerTarget === "a4";
+      const html = isA4
+        ? buildA4InvoiceHtml({ posSale: sale, settings })
+        : buildThermalReceiptHtml({ sale, settings });
+      void printHtmlDocument(html, {
+        pageSize: isA4 ? "A4" : "80mm",
+        title: sale.invoiceNumber,
+      });
+    },
+    [db?.settings],
+  );
+
   const handleCompleteSale = async () => {
     if (activeTab.items.length === 0) {
       toast.error("POS cart is empty.");
@@ -1433,15 +1463,17 @@ export function POSTab({
         createdAt: nowIso,
       };
 
+      const completedSale = localPreviewSale;
       updateActiveTab((tab) => ({
         ...resetTabForNewSale(tab),
         step: "success",
-        completedSale: localPreviewSale,
+        completedSale,
         offlineQueuedPreview: true,
       }));
       toast.warning(
         "Saved offline to queue — will sync automatically when Wi-Fi reconnects",
       );
+      autoPrintSaleNow(completedSale);
     };
 
     setSubmittingSale(true);
@@ -1471,6 +1503,7 @@ export function POSTab({
       toast.success(
         `Sale ${completedSale.invoiceNumber} completed (Token #${completedSale.tokenNumber})`,
       );
+      autoPrintSaleNow(completedSale);
     } catch (err) {
       if (isLikelyNetworkError(err)) {
         await queueSaleLocally();
@@ -2308,7 +2341,38 @@ export function POSTab({
 
           {/* STEP 2: CHECKOUT */}
           {activeTab.step === "checkout" && (
-            <div className="p-4 flex flex-col gap-4 max-h-[700px] overflow-y-auto admin-scrollbar">
+            <div className="p-3 sm:p-5 space-y-4 bg-[var(--surface-subtle)]/30">
+              {/* Top Checkout & Billing Header */}
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border bg-card px-4 py-3 shadow-2xs">
+                <div className="flex items-center gap-3 min-w-0">
+                  <button
+                    type="button"
+                    onClick={() => updateActiveTab((t) => ({ ...t, step: "cart" }))}
+                    className="rounded-xl border border-[var(--border-strong)] bg-[var(--surface-subtle)] px-3 py-1.5 text-xs font-bold text-foreground hover:bg-[var(--surface-hover)] transition cursor-pointer shrink-0"
+                  >
+                    ← Back to Cart ({activeTab.items.reduce((s, i) => s + i.quantity, 0)} items)
+                  </button>
+                  <div className="min-w-0">
+                    <h3 className="text-sm font-extrabold text-foreground truncate">
+                      Checkout &amp; Billing
+                    </h3>
+                    <p className="text-[11px] text-muted-foreground truncate">
+                      Select discount, customer profile, and payment tender
+                    </p>
+                  </div>
+                </div>
+                <div className="text-right shrink-0">
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                    NET PAYABLE
+                  </p>
+                  <p className="text-lg font-black text-primary tabular-nums">
+                    {formatINR(pricing.moneyCollected)}
+                  </p>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+                <div className="lg:col-span-7 flex flex-col gap-4">
               {/* Customer Picker */}
               <div className="rounded-xl border border-border bg-[var(--surface-subtle)] p-3 space-y-2">
                 <div className="flex items-center justify-between">
@@ -2843,91 +2907,172 @@ export function POSTab({
                   );
                 })()}
 
-                {/* Print Format Target */}
-                <div className="flex items-center justify-between border-t border-border/70 pt-2 text-xs">
-                  <span className="font-semibold text-muted-foreground">Print Target:</span>
-                  <div className="flex items-center gap-1">
-                    {(["thermal", "a4"] as const).map((target) => (
-                      <button
-                        key={target}
-                        type="button"
-                        onClick={() =>
-                          updateActiveTab((t) => ({ ...t, printerTarget: target }))
-                        }
-                        className={`rounded-lg border px-2.5 py-1 text-[11px] font-bold uppercase transition cursor-pointer ${
-                          activeTab.printerTarget === target
-                            ? "border-primary bg-primary/12 text-primary"
-                            : "border-border bg-card text-muted-foreground hover:bg-[var(--surface-hover)] hover:text-foreground"
-                        }`}
-                      >
-                        {target === "thermal" ? "Thermal 80mm" : "A4 Invoice"}
-                      </button>
-                    ))}
-                  </div>
-                </div>
               </div>
+                </div>
 
-              {/* Payable Breakdown */}
-              <div className="rounded-xl border border-border bg-card p-3.5 text-xs space-y-1 shadow-2xs">
-                <div className="flex justify-between text-muted-foreground">
-                  <span>Subtotal</span>
-                  <span className="tabular-nums">{formatINR(pricing.subtotal)}</span>
-                </div>
-                {pricing.discountAmount > 0 && (
-                  <div className="flex justify-between text-emerald-700 dark:text-emerald-400 font-semibold">
-                    <span>Total Savings / Discount</span>
-                    <span className="tabular-nums">-{formatINR(pricing.discountAmount)}</span>
-                  </div>
-                )}
-                <div className="flex justify-between text-[11px] text-muted-foreground">
-                  <span>Taxable Value</span>
-                  <span className="tabular-nums">{formatINR(pricing.taxableSubtotal)}</span>
-                </div>
-                <div className="flex justify-between text-[11px] text-muted-foreground">
-                  <span>Included GST (CGST + SGST)</span>
-                  <span className="tabular-nums">{formatINR(pricing.gstTotal)}</span>
-                </div>
-                {pricing.roundOff !== 0 && (
-                  <div className="flex justify-between text-[11px] text-muted-foreground">
-                    <span>Round-Off</span>
-                    <span className="tabular-nums">
-                      {pricing.roundOff > 0 ? "+" : "-"}
-                      {formatINR(Math.abs(pricing.roundOff))}
+                {/* RIGHT COLUMN: Order Summary, Admin Profit, Automatic Printer Target, Complete Sale */}
+                <div className="lg:col-span-5 rounded-2xl border border-border bg-card p-4 space-y-3 shadow-2xs">
+                  <div className="flex items-center justify-between border-b border-border pb-2.5">
+                    <h4 className="text-sm font-extrabold text-foreground">Order Summary</h4>
+                    <span className="text-xs font-semibold text-muted-foreground">
+                      {activeTab.items.length} {activeTab.items.length === 1 ? "item" : "items"}
                     </span>
                   </div>
-                )}
-                {pricing.creditApplied > 0 && (
-                  <div className="flex justify-between text-primary font-semibold">
-                    <span>Store Credit Applied</span>
-                    <span className="tabular-nums">-{formatINR(pricing.creditApplied)}</span>
-                  </div>
-                )}
-                <div className="flex justify-between border-t border-border pt-2 text-sm font-black text-foreground">
-                  <span>Collect at Counter</span>
-                  <span className="text-primary tabular-nums">
-                    {formatINR(pricing.moneyCollected)}
-                  </span>
-                </div>
-              </div>
 
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => updateActiveTab((t) => ({ ...t, step: "cart" }))}
-                  className="rounded-xl border border-[var(--border-strong)] bg-[var(--surface-subtle)] px-4 py-2.5 text-xs font-bold text-foreground hover:bg-[var(--surface-hover)] transition cursor-pointer"
-                >
-                  ← Back
-                </button>
-                <button
-                  type="button"
-                  disabled={submittingSale}
-                  onClick={() => void handleCompleteSale()}
-                  className="flex-1 rounded-xl bg-primary py-2.5 text-sm font-extrabold text-primary-foreground shadow-xs hover:bg-[var(--primary-hover)] disabled:opacity-50 transition cursor-pointer tabular-nums"
-                >
-                  {submittingSale
-                    ? "Completing Sale…"
-                    : `Complete Sale (${formatINR(pricing.moneyCollected)})`}
-                </button>
+                  {/* Itemized Breakdown */}
+                  <div className="max-h-48 overflow-y-auto admin-scrollbar divide-y divide-border/70 text-xs">
+                    {activeTab.items.map((item, idx) => {
+                      const lineGross = round2(item.unitPrice * item.quantity);
+                      const gstRate = Number(item.gstRate ?? 5);
+                      const lineTaxable = round2(lineGross / (1 + gstRate / 100));
+                      const lineGst = round2(lineGross - lineTaxable);
+                      return (
+                        <div key={`${item.productId}-${idx}`} className="py-2 first:pt-0 space-y-1">
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="min-w-0">
+                              <p className="font-bold text-foreground truncate">{item.name}</p>
+                              <p className="text-[10.5px] text-muted-foreground">
+                                HSN: {item.hsnCode || "6204"} · GST: {gstRate}% · Qty: {item.quantity}
+                              </p>
+                            </div>
+                            <span className="font-bold text-foreground tabular-nums shrink-0">
+                              {formatINR(lineGross)}
+                            </span>
+                          </div>
+                          <div className="flex justify-between text-[10px] text-muted-foreground tabular-nums">
+                            <span>Taxable: {formatINR(lineTaxable)}</span>
+                            <span>GST ({gstRate}%): {formatINR(lineGst)}</span>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  {/* Totals & GST Breakdown */}
+                  <div className="border-t border-border pt-2.5 text-xs space-y-1">
+                    <div className="flex justify-between text-muted-foreground">
+                      <span>Items Subtotal</span>
+                      <span className="tabular-nums font-semibold text-foreground">{formatINR(pricing.subtotal)}</span>
+                    </div>
+                    <div className="flex justify-between text-muted-foreground">
+                      <span>Discount</span>
+                      <span className="tabular-nums">- {formatINR(pricing.discountAmount)}</span>
+                    </div>
+                    <div className="flex justify-between text-muted-foreground">
+                      <span>Taxable Amount</span>
+                      <span className="tabular-nums">{formatINR(pricing.taxableSubtotal)}</span>
+                    </div>
+                    <div className="rounded-xl bg-sky-500/[0.06] border border-sky-500/20 px-2.5 py-1.5 text-[11px] space-y-0.5">
+                      <div className="flex justify-between text-sky-900 dark:text-sky-300">
+                        <span>CGST</span>
+                        <span className="tabular-nums">{formatINR(round2(pricing.gstTotal / 2))}</span>
+                      </div>
+                      <div className="flex justify-between text-sky-900 dark:text-sky-300">
+                        <span>SGST</span>
+                        <span className="tabular-nums">{formatINR(round2(pricing.gstTotal - round2(pricing.gstTotal / 2)))}</span>
+                      </div>
+                    </div>
+                    <div className="flex justify-between text-muted-foreground">
+                      <span>Total GST Amount</span>
+                      <span className="tabular-nums font-semibold text-foreground">{formatINR(pricing.gstTotal)}</span>
+                    </div>
+                    {pricing.creditApplied > 0 && (
+                      <div className="flex justify-between text-primary font-semibold">
+                        <span>Store Credit Applied</span>
+                        <span className="tabular-nums">-{formatINR(pricing.creditApplied)}</span>
+                      </div>
+                    )}
+                    <div className="flex justify-between font-bold text-foreground pt-1">
+                      <span>Sale Total (Incl. GST)</span>
+                      <span className="tabular-nums">{formatINR(pricing.total)}</span>
+                    </div>
+                  </div>
+
+                  {/* Customer Payable Box */}
+                  <div className="flex items-center justify-between rounded-xl border border-rose-500/25 bg-rose-500/[0.08] px-3.5 py-2.5">
+                    <span className="text-xs font-extrabold text-rose-900 dark:text-rose-200">
+                      Customer Payable
+                    </span>
+                    <span className="text-lg font-black text-rose-800 dark:text-rose-300 tabular-nums">
+                      {formatINR(pricing.moneyCollected)}
+                    </span>
+                  </div>
+
+                  {/* ADMIN PROFIT Box */}
+                  {(() => {
+                    const costExclTax = round2(
+                      activeTab.items.reduce(
+                        (s, item) => s + Number(item.unitCost || 0) * item.quantity,
+                        0,
+                      ),
+                    );
+                    const profitExclTax = round2(pricing.taxableSubtotal - costExclTax);
+                    return (
+                      <div className="rounded-xl border border-emerald-500/25 bg-emerald-500/[0.07] px-3.5 py-2.5 text-xs space-y-1">
+                        <p className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-800 dark:text-emerald-300">
+                          ADMIN PROFIT
+                        </p>
+                        <div className="flex justify-between text-muted-foreground">
+                          <span>Cost of product (Excl. Tax)</span>
+                          <span className="tabular-nums font-semibold text-foreground">{formatINR(costExclTax)}</span>
+                        </div>
+                        <div className="flex justify-between font-extrabold text-emerald-700 dark:text-emerald-300">
+                          <span>Your profit (Excl. Tax)</span>
+                          <span className="tabular-nums">{formatINR(profitExclTax)}</span>
+                        </div>
+                      </div>
+                    );
+                  })()}
+
+                  {/* Automatic Printer Target */}
+                  <div className="space-y-1.5 pt-1">
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="font-bold text-foreground">Automatic Printer Target</span>
+                      <span className="text-[11px] text-muted-foreground">
+                        {activeTab.printerTarget === "a4" ? "A4 Tax Invoice" : "Thermal Slip (80mm)"}
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-2 gap-2">
+                      {(["thermal", "a4"] as const).map((target) => (
+                        <button
+                          key={target}
+                          type="button"
+                          onClick={() =>
+                            updateActiveTab((t) => ({ ...t, printerTarget: target }))
+                          }
+                          className={`flex items-center justify-center gap-1.5 rounded-xl border py-2 text-xs font-bold transition cursor-pointer ${
+                            activeTab.printerTarget === target
+                              ? "border-primary bg-primary text-primary-foreground shadow-xs"
+                              : "border-[var(--border-strong)] bg-[var(--surface-subtle)] text-foreground hover:bg-[var(--surface-hover)]"
+                          }`}
+                        >
+                          {target === "thermal" ? (
+                            <>
+                              <Receipt className="size-3.5" />
+                              <span>Thermal Slip (80mm)</span>
+                            </>
+                          ) : (
+                            <>
+                              <FileText className="size-3.5" />
+                              <span>A4 Tax Invoice</span>
+                            </>
+                          )}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    disabled={submittingSale}
+                    onClick={() => void handleCompleteSale()}
+                    className="w-full rounded-xl bg-primary py-3 text-sm font-extrabold text-primary-foreground shadow-xs hover:bg-[var(--primary-hover)] disabled:opacity-50 transition cursor-pointer tabular-nums"
+                  >
+                    {submittingSale
+                      ? "Completing & Printing…"
+                      : `✓ Complete Sale — ${formatINR(pricing.moneyCollected)}`}
+                  </button>
+                </div>
               </div>
             </div>
           )}
