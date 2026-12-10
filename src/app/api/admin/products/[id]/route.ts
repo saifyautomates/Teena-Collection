@@ -179,6 +179,8 @@ export async function PATCH(
         }));
       }
 
+      const prevStock = prod.stock;
+
       if (body.stock !== undefined && (!Array.isArray(body.variants) || prod.variants.length === 0)) {
         const nextStock = Math.max(0, Math.floor(Number(body.stock)));
         if (prod.variants.length === 1) {
@@ -216,7 +218,10 @@ export async function PATCH(
         title: isStockOnly
           ? `Stock Quantity Updated: ${prod.name}`
           : `Product Updated: ${prod.name}`,
-        description: `${prod.sku} · ₹${prod.price.toLocaleString("en-IN")} · Stock ${prod.stock}`,
+        description:
+          prevStock !== prod.stock
+            ? `Stock: ${prevStock} → ${prod.stock} · ${prod.sku} · ₹${prod.price.toLocaleString("en-IN")}`
+            : `${prod.sku} · ₹${prod.price.toLocaleString("en-IN")} · Stock ${prod.stock}`,
         targetTab: "products",
         entityId: prod.id,
         isRead: false,
