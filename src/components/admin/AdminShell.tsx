@@ -327,6 +327,46 @@ export function AdminShell({
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [isNotifOpen, setIsNotifOpen] = useState(false);
+
+  // Global HID barcode scanner listener: scanning from any non-billing page jumps to POS
+  useEffect(() => {
+    if (activeTab === "billing") return;
+    let buffer = "";
+    let lastKeyAt = 0;
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName?.toLowerCase();
+      if (tag === "input" || tag === "textarea" || tag === "select" || target?.isContentEditable) {
+        return;
+      }
+      const now = Date.now();
+      if (now - lastKeyAt > 120) buffer = "";
+      lastKeyAt = now;
+
+      if (e.key === "Enter") {
+        const code = buffer.trim();
+        buffer = "";
+        if (code.length >= 5) {
+          e.preventDefault();
+          try {
+            window.sessionStorage.setItem("teena_pending_pos_scan", code);
+          } catch {
+            // ignore storage errors
+          }
+          onNavigate("billing", "pos");
+        }
+        return;
+      }
+
+      if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        buffer += e.key;
+      }
+    };
+
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [activeTab, onNavigate]);
   const [pinModalState, setPinModalState] = useState<{
     mode: "delete" | "clear_all";
     notificationId?: string;
