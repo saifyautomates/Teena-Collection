@@ -691,21 +691,11 @@ export function ProductsTab({
         </button>
       </div>
 
-      {/* 4 Channel Tabs */}
+      {/* Inventory Filter Tabs */}
       <div className="inline-flex p-1 bg-muted/80 rounded-xl border border-border max-w-full overflow-x-auto gap-1">
         {(
           [
             { key: "all", label: `All (${kpis.activeCount})`, Icon: Layers },
-            {
-              key: "ONLINE_AND_OFFLINE",
-              label: `Catalog + POS (${kpis.onlineAndOfflineCount})`,
-              Icon: Package,
-            },
-            {
-              key: "OFFLINE_ONLY",
-              label: `Counter Only (${kpis.offlineOnlyCount})`,
-              Icon: Store,
-            },
             {
               key: "archived",
               label: `Archived (${kpis.archivedCount})`,
@@ -1015,29 +1005,6 @@ export function ProductsTab({
                           </div>
                           <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
                             <span>{p.brand}</span>
-                            <span>•</span>
-                            <button
-                              type="button"
-                              onClick={() => void handleToggleChannel(p)}
-                              title="Click to toggle Catalog + POS vs Counter Only"
-                              className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[9.5px] font-extrabold uppercase transition cursor-pointer ${
-                                isOffline
-                                  ? "border-violet-500/30 bg-violet-500/12 text-violet-800 hover:bg-violet-500/20 dark:text-violet-300"
-                                  : "border-indigo-500/30 bg-indigo-500/12 text-indigo-800 hover:bg-indigo-500/20 dark:text-indigo-300"
-                              }`}
-                            >
-                              {isOffline ? (
-                                <>
-                                  <Store className="size-2.5" />
-                                  Counter Only
-                                </>
-                              ) : (
-                                <>
-                                  <Package className="size-2.5" />
-                                  Catalog + POS
-                                </>
-                              )}
-                            </button>
                           </div>
                         </div>
                       </div>

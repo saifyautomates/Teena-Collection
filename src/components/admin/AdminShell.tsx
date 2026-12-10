@@ -63,7 +63,7 @@ interface NavItemConfig {
   key: AdminTabId;
   label: string;
   description: string;
-  group: "Operations" | "Catalog" | "System";
+  group: "Operations" | "Inventory" | "System";
   icon: React.ComponentType<{ className?: string }>;
 }
 
@@ -92,22 +92,22 @@ export const ADMIN_NAV_ITEMS: NavItemConfig[] = [
   {
     key: "products",
     label: "Products & Stock",
-    description: "Ethnic wear catalog, variants, HSN/GST & bulk import",
-    group: "Catalog",
+    description: "Ethnic wear inventory, variants, HSN/GST & bulk import",
+    group: "Inventory",
     icon: Package,
   },
   {
     key: "categories",
     label: "Categories",
     description: "Manage boutique collections & display ordering",
-    group: "Catalog",
+    group: "Inventory",
     icon: LayoutGrid,
   },
   {
     key: "customers",
     label: "Customers",
     description: "Boutique customer profiles, credits & POS purchase history",
-    group: "Catalog",
+    group: "Inventory",
     icon: Users,
   },
   {
@@ -128,7 +128,7 @@ export const ADMIN_NAV_ITEMS: NavItemConfig[] = [
 
 const NAV_GROUPS: NavItemConfig["group"][] = [
   "Operations",
-  "Catalog",
+  "Inventory",
   "System",
 ];
 

@@ -303,22 +303,15 @@ export function DashboardTab({
 
     return {
       posCount,
-      onlineCount,
-      total,
+      onlineCount: 0,
+      total: posRev,
       segments: [
         {
-          label: "POS",
+          label: "Store POS",
           value: posRev,
           count: posCount,
-          percentage: pct(posRev),
+          percentage: posRev > 0 ? 100 : 0,
           color: "#2D362E",
-        },
-        {
-          label: "Online",
-          value: onlineRev,
-          count: onlineCount,
-          percentage: pct(onlineRev),
-          color: "#BFC3B6",
         },
       ],
     };
@@ -1178,7 +1171,7 @@ export function DashboardTab({
             <DualLineChartSVG
               data={salesTrendData}
               series1Label="POS Revenue"
-              series2Label="Online Revenue"
+              series2Label="Store Counter"
               series1Color="var(--primary)"
               series2Color="#BFC3B6"
               isCurrency={true}
@@ -1267,10 +1260,8 @@ export function DashboardTab({
             <Info className="size-3.5 shrink-0 text-[#4A463F] dark:text-muted-foreground" />
             <span>
               {metrics.grossSales <= 0
-                ? "No channel data recorded yet."
-                : `${channelSummary.posCount + channelSummary.onlineCount} transactions across ${
-                    channelSummary.onlineCount > 0 ? "POS & Online" : "POS Register"
-                  }.`}
+                ? "No POS sales recorded yet."
+                : `${channelSummary.posCount} transactions at Store POS Register.`}
             </span>
           </button>
         </div>
@@ -1738,7 +1729,6 @@ export function DashboardTab({
             <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-none">
               {[
                 { id: "all", label: "All" },
-                { id: "order", label: "Online Orders" },
                 { id: "pos_sale", label: "POS Sales" },
                 { id: "return", label: "Returns" },
                 { id: "product", label: "Products" },

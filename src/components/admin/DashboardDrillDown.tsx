@@ -329,8 +329,8 @@ export function DashboardDrillDown({
     switch (type) {
       case "revenue":
         return {
-          title: "Total Sales & Channel Revenue",
-          subtitle: "Itemized Online & Offline POS revenue breakdown with store credit split",
+          title: "Total Sales & POS Revenue",
+          subtitle: "Itemized Store Counter POS revenue breakdown with store credit split",
           icon: TrendingUp,
           badgeClass:
             "bg-emerald-500/12 border border-emerald-500/25 text-emerald-700 dark:text-emerald-300",
@@ -345,8 +345,8 @@ export function DashboardDrillDown({
         };
       case "cash":
         return {
-          title: "Cash Outstanding (COD & Unpaid Orders)",
-          subtitle: "Pending cash-on-delivery and unpaid online orders awaiting settlement",
+          title: "Cash Outstanding (Pending Dues)",
+          subtitle: "Pending counter dues awaiting settlement",
           icon: DollarSign,
           badgeClass:
             "bg-rose-500/12 border border-rose-500/25 text-rose-700 dark:text-rose-300",
@@ -362,7 +362,7 @@ export function DashboardDrillDown({
       case "orders":
         return {
           title: "All Completed Transactions",
-          subtitle: "Unified ledger of Online Orders and In-Store POS invoices",
+          subtitle: "Complete ledger of In-Store POS invoices",
           icon: ShoppingCart,
           badgeClass:
             "bg-violet-500/12 border border-violet-500/25 text-violet-700 dark:text-violet-300",
@@ -377,15 +377,15 @@ export function DashboardDrillDown({
         };
       case "active-catalog":
         return {
-          title: "Active Boutique Catalog",
-          subtitle: "All active ethnic wear products across Online & Offline POS channels",
+          title: "Active Store Stock",
+          subtitle: "All active ethnic wear products available at the store counter",
           icon: Package,
           badgeClass: "bg-primary/12 border border-primary/25 text-primary",
         };
       case "unpaid":
         return {
-          title: "Unpaid, Incomplete & Cancelled Orders",
-          subtitle: "Audit unpaid online orders, failed payments & cancelled transactions",
+          title: "Unpaid, Incomplete & Cancelled Bills",
+          subtitle: "Audit unpaid bills & cancelled transactions",
           icon: AlertTriangle,
           badgeClass:
             "bg-rose-500/12 border border-rose-500/25 text-rose-700 dark:text-rose-300",
@@ -1315,26 +1315,9 @@ export function DashboardDrillDown({
 
             {mode === "active-catalog" && (
               <div className="inline-flex flex-wrap rounded-xl bg-muted/80 p-1 gap-1 border border-border text-xs font-bold">
-                {(
-                  [
-                    { key: "all", label: `All Active (${baseList.length})` },
-                    { key: "ONLINE_AND_OFFLINE", label: "Online & POS" },
-                    { key: "OFFLINE_ONLY", label: "POS Only" },
-                  ] as const
-                ).map((item) => (
-                  <button
-                    key={item.key}
-                    type="button"
-                    onClick={() => setCatalogChannelFilter(item.key)}
-                    className={`rounded-lg px-3 py-1.5 transition cursor-pointer ${
-                      catalogChannelFilter === item.key
-                        ? "bg-card text-foreground shadow-xs border border-border/60"
-                        : "text-muted-foreground hover:text-foreground"
-                    }`}
-                  >
-                    {item.label}
-                  </button>
-                ))}
+                <span className="rounded-lg bg-card px-3 py-1.5 text-foreground shadow-2xs">
+                  Store Counter ({baseList.length})
+                </span>
               </div>
             )}
 
@@ -1480,9 +1463,7 @@ export function DashboardDrillDown({
                       </td>
                       <td className="px-4 py-3">
                         <p className="font-semibold text-foreground">{p.category}</p>
-                        <p className="text-[10px] text-muted-foreground">
-                          {p.salesChannel === "OFFLINE_ONLY" ? "POS Only" : "Online & POS"}
-                        </p>
+                        <p className="text-[10px] text-muted-foreground">Store Counter</p>
                       </td>
                       <td className="px-4 py-3 text-right font-bold text-foreground tabular-nums">
                         {formatINR(p.price)}
