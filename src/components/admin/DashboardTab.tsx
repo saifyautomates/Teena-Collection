@@ -555,9 +555,9 @@ export function DashboardTab({
           <img
             src="/hero-boutique-rack.png"
             alt="Teena Collections boutique rack"
-            className="hidden sm:block h-full w-full object-cover object-right dark:opacity-25"
+            className="h-full w-full object-cover object-right opacity-35 sm:opacity-100 dark:opacity-20 sm:dark:opacity-25"
           />
-          <div className="absolute inset-0 bg-gradient-to-r from-[#EFE8DE] from-24% via-[#EFE8DE]/80 via-40% to-transparent to-56% dark:from-card dark:via-card/85 dark:to-transparent" />
+          <div className="absolute inset-0 bg-gradient-to-r from-[#EFE8DE] from-35% via-[#EFE8DE]/88 via-65% to-[#EFE8DE]/40 sm:from-24% sm:via-[#EFE8DE]/80 sm:via-40% sm:to-transparent sm:to-56% dark:from-card dark:via-card/85 dark:to-transparent" />
 
           {/* Bottom-right soft sage drape accent */}
           <svg
@@ -603,7 +603,7 @@ export function DashboardTab({
         </div>
 
         {/* Top-Right Floating Controls (Date Range, Download CSV, Refresh) */}
-        <div className="relative sm:absolute sm:top-3.5 sm:right-3.5 z-30 flex flex-wrap items-center gap-1.5 sm:gap-2 px-4 pt-3.5 sm:p-0">
+        <div className="relative sm:absolute sm:top-3.5 sm:right-3.5 z-30 flex flex-wrap items-center justify-between sm:justify-start gap-1.5 sm:gap-2 px-4 pt-3.5 sm:p-0">
           {/* IST Date Range Selector */}
           <div className="relative" ref={dateDropdownRef}>
             <button

@@ -1302,7 +1302,7 @@ export function AdminShell({
                 aria-expanded={isProfileOpen}
                 aria-haspopup="menu"
                 aria-label="Admin account menu"
-                className="flex items-center gap-2 rounded-full border border-border bg-card pl-1.5 pr-3 py-1 hover:bg-[var(--surface-hover)] transition cursor-pointer shadow-2xs"
+                className="flex items-center gap-2 rounded-full border border-border bg-card p-1 md:pl-1.5 md:pr-3 md:py-1 hover:bg-[var(--surface-hover)] transition cursor-pointer shadow-2xs"
               >
                 <div className="flex size-7 shrink-0 items-center justify-center rounded-full bg-[#2D362E] text-[#FAF7F2] dark:bg-primary dark:text-primary-foreground font-serif text-xs font-semibold select-none">
                   {(currentAdmin?.name || "A").charAt(0).toUpperCase()}
