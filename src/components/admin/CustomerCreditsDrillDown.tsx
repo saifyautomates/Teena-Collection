@@ -102,8 +102,15 @@ export function CustomerCreditsDrillDown({ onBack }: { onBack: () => void }) {
   );
 
   const totalUsedOrSettled = useMemo(
-    () => Math.max(0, round2(totalIssuedCredit - totalActiveCredit)),
-    [totalIssuedCredit, totalActiveCredit],
+    () =>
+      round2(
+        vouchers.reduce((sum, v) => {
+          const orig = Math.max(0, Number(v.originalAmount || 0));
+          const rem = v.status === "active" ? Math.max(0, Number(v.remainingBalance || 0)) : 0;
+          return sum + Math.max(0, round2(orig - rem));
+        }, 0),
+      ),
+    [vouchers],
   );
 
   const filteredVouchers = useMemo(() => {

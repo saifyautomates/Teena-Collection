@@ -221,9 +221,18 @@ export function CustomersTab({ initialCustomerId, deepLinkToken }: CustomersTabP
       }
 
       const activeOrders = matchedOrders.filter(
-        (o) => o.status !== "cancelled" && o.status !== "refunded",
+        (o) =>
+          o.status !== "cancelled" &&
+          o.status !== "refunded" &&
+          o.paymentStatus !== "refunded",
       );
       const activePos = matchedPos.filter((s) => s.status !== "voided");
+
+      const onlineReturns = db?.onlineReturns || [];
+      const activeOrderIds = new Set(activeOrders.map((o) => o.id));
+      const onlinePartialRefunds = onlineReturns
+        .filter((r) => r.status === "refunded" && activeOrderIds.has(r.orderId))
+        .reduce((sum, r) => sum + Math.max(0, Number(r.refundAmount || 0)), 0);
 
       const seenReturnIds = new Set<string>();
       let posRefunds = 0;
@@ -240,9 +249,12 @@ export function CustomersTab({ initialCustomerId, deepLinkToken }: CustomersTabP
         for (const r of returnsByPhone.get(cPhone) || []) accumReturn(r);
       }
 
-      const validOrdersSpend = activeOrders.reduce(
-        (sum, o) => sum + Number(o.total || 0),
+      const validOrdersSpend = Math.max(
         0,
+        round2(
+          activeOrders.reduce((sum, o) => sum + Number(o.total || 0), 0) -
+            onlinePartialRefunds,
+        ),
       );
       const grossPosSpend = activePos.reduce(
         (sum, s) => sum + Number(s.total || 0),
@@ -270,9 +282,23 @@ export function CustomersTab({ initialCustomerId, deepLinkToken }: CustomersTabP
 
   // Combined spend header
   const combinedMetrics = useMemo(() => {
-    const onlineSpend = orders
-      .filter((o) => o.status !== "cancelled" && o.status !== "refunded")
-      .reduce((sum, o) => sum + Number(o.total || 0), 0);
+    const validOnlineOrderList = orders.filter(
+      (o) =>
+        o.status !== "cancelled" &&
+        o.status !== "refunded" &&
+        o.paymentStatus !== "refunded",
+    );
+    const validOnlineOrderIds = new Set(validOnlineOrderList.map((o) => o.id));
+    const totalOnlinePartialRefunds = (db?.onlineReturns || [])
+      .filter((r) => r.status === "refunded" && validOnlineOrderIds.has(r.orderId))
+      .reduce((sum, r) => sum + Math.max(0, Number(r.refundAmount || 0)), 0);
+    const onlineSpend = Math.max(
+      0,
+      round2(
+        validOnlineOrderList.reduce((sum, o) => sum + Number(o.total || 0), 0) -
+          totalOnlinePartialRefunds,
+      ),
+    );
     const totalPosRefunds = posReturns
       .filter((r) => !(r as { isDeleted?: boolean }).isDeleted)
       .reduce((sum, r) => sum + Number(r.totalRefund || 0), 0);

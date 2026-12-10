@@ -854,8 +854,7 @@ export function buildHourlyFootfall(
   for (const s of posSales) {
     if (!isValidPOSSale(s) || !inPeriod(s.createdAt)) continue;
     const hr = getISTHour(s.createdAt);
-    const clamped = Math.max(10, Math.min(21, hr));
-    const bucket = byHour.get(clamped);
+    const bucket = byHour.get(hr);
     if (bucket) {
       bucket.salesCount++;
       bucket.revenue = round2(bucket.revenue + Number(s.total || 0));

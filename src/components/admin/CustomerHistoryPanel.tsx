@@ -84,18 +84,26 @@ export function CustomerHistoryPanel() {
     for (const sale of posSales) {
       const digits = phoneDigits(sale.customerPhone);
       const name = sale.customerName?.trim() || "Walk-in Customer";
-      const key =
-        digits.length >= 8
+      const key = sale.customerId
+        ? `id:${sale.customerId}`
+        : digits.length >= 8
           ? `phone:${digits}`
-          : sale.customerId
-            ? `id:${sale.customerId}`
-            : `name:${name.toLowerCase()}`;
+          : `name:${name.toLowerCase()}`;
 
       const existing = map.get(key);
       if (existing) {
         existing.totalOrders += 1;
         existing.totalSpent = round2(existing.totalSpent + sale.total);
         existing.sales.push(sale);
+        if (!existing.customerId && sale.customerId) {
+          existing.customerId = sale.customerId;
+        }
+        if (!existing.phone && sale.customerPhone) {
+          existing.phone = sale.customerPhone;
+        }
+        if (!existing.email) {
+          existing.email = findCustomerEmail(existing.customerId, existing.phone);
+        }
         if (existing.name === "Walk-in Customer" && name !== "Walk-in Customer") {
           existing.name = name;
         }
@@ -131,7 +139,7 @@ export function CustomerHistoryPanel() {
             !(r as { isDeleted?: boolean }).isDeleted &&
             (saleIds.has(r.posSaleId) ||
               (entry.customerId && r.customerId === entry.customerId) ||
-              (digits.length >= 10 && phoneDigits(r.customerPhone) === digits)),
+              (digits.length >= 8 && phoneDigits(r.customerPhone) === digits)),
         )
         .reduce((sum, r) => sum + Number(r.totalRefund || 0), 0);
       entry.totalSpent = Math.max(0, round2(entry.totalSpent - entryRefunds));
@@ -139,7 +147,7 @@ export function CustomerHistoryPanel() {
       entry.vouchers = vouchers.filter(
         (v) =>
           (entry.customerId && v.customerId === entry.customerId) ||
-          (digits.length >= 10 && phoneDigits(v.customerPhone) === digits),
+          (digits.length >= 8 && phoneDigits(v.customerPhone) === digits),
       );
       entry.activeCreditBalance = round2(
         entry.vouchers

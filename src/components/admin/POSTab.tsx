@@ -4191,17 +4191,43 @@ export function OneStepExchangeModal({
 
   const returnCreditAmount = useMemo(() => {
     if (!selectedSale) return 0;
+    const totalSaleUnits = Math.max(
+      1,
+      selectedSale.items.reduce((s, si) => s + Math.max(0, Number(si.quantity || 0)), 0),
+    );
+    const priorRefunds = (db?.posReturns || [])
+      .filter((r) => r.posSaleId === selectedSale.id)
+      .reduce((s, r) => round2(s + Math.max(0, Number(r.totalRefund || 0))), 0);
+    const maxRemainingRefund = Math.max(0, round2(selectedSale.total - priorRefunds));
+
     let sum = 0;
+    let totalReturningUnits = 0;
     selectedSale.items.forEach((item, idx) => {
       const qty = returnQtyByIdx[idx] || 0;
       if (qty <= 0) return;
-      const unitPaid = round2(
-        item.unitPrice * (selectedSale.total / Math.max(selectedSale.subtotal, 1)),
-      );
-      sum = round2(sum + round2(unitPaid * qty));
+      totalReturningUnits += qty;
+      const lineRefund =
+        selectedSale.subtotal > 0
+          ? round2((item.unitPrice * qty) * (selectedSale.total / selectedSale.subtotal))
+          : round2((selectedSale.total / totalSaleUnits) * qty);
+      sum = round2(sum + lineRefund);
     });
-    return sum;
-  }, [selectedSale, returnQtyByIdx]);
+
+    let total = round2(Math.min(sum, maxRemainingRefund));
+    const allLinesFullyReturned = selectedSale.items.every((si, idx) => {
+      const prevRet = Math.max(0, Number(si.returnedQty || 0));
+      const nowRet = returnQtyByIdx[idx] || 0;
+      return prevRet + nowRet >= Math.max(0, Math.floor(si.quantity || 0));
+    });
+    if (
+      allLinesFullyReturned &&
+      maxRemainingRefund > total &&
+      round2(maxRemainingRefund - total) <= 0.05 * Math.max(1, totalReturningUnits)
+    ) {
+      total = maxRemainingRefund;
+    }
+    return total;
+  }, [db?.posReturns, selectedSale, returnQtyByIdx]);
 
   const exchangeTotals = useMemo(() => {
     if (replacementItems.length === 0) {
@@ -4546,10 +4572,14 @@ export function OneStepExchangeModal({
                       const alreadyRet = Math.max(0, Number(item.returnedQty || 0));
                       const maxRet = Math.max(0, item.quantity - alreadyRet);
                       const chosen = returnQtyByIdx[idx] || 0;
-                      const netPaid = round2(
-                        item.unitPrice *
-                          (selectedSale.total / Math.max(selectedSale.subtotal, 1)),
+                      const totalSaleUnits = Math.max(
+                        1,
+                        selectedSale.items.reduce((s, si) => s + Math.max(0, Number(si.quantity || 0)), 0),
                       );
+                      const netPaid =
+                        selectedSale.subtotal > 0
+                          ? round2(item.unitPrice * (selectedSale.total / selectedSale.subtotal))
+                          : round2(selectedSale.total / totalSaleUnits);
                       return (
                         <div
                           key={`${item.sku}-${idx}`}
