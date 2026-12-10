@@ -3,15 +3,15 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 :root {
-  --background: #F6F4F0;
-  --foreground: #18121E;
-  --card: #FFFFFF;
-  --card-foreground: #18121E;
-  --popover: #FFFFFF;
+  --background: #F5F0E8;
+  --foreground: #1E241F;
+  --card: #FAF7F2;
+  --card-foreground: #1E241F;
+  --popover: #FAF7F2;
   --popover-foreground: #18121E;
-  --primary: #9F1239;
-  --primary-hover: #881337;
-  --primary-foreground: #FFFFFF;
+  --primary: #2D362E;
+  --primary-hover: #222923;
+  --primary-foreground: #FAF7F2;
   --secondary: #EFECE6;
   --secondary-foreground: #18121E;
   --muted: #EFECE6;
@@ -20,9 +20,9 @@
   --accent-foreground: #FFFFFF;
   --destructive: #E11D48;
   --destructive-foreground: #FFFFFF;
-  --border: #E4DFD7;
-  --input: #DDD6CC;
-  --ring: #9F1239;
+  --border: #E4DDD2;
+  --input: #D9D0C3;
+  --ring: #2D362E;
 
   /* Luxury Boutique & SaaS Elevation Tokens */
   --surface-subtle: #FBF9F6;
