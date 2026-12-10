@@ -148,7 +148,7 @@ export function DashboardTab({
   onNavigate: (tab: string, subtab?: string, filter?: string, entityId?: string) => void;
   onDrillDown: (type: string) => void;
 }) {
-  const { db, loading, refreshing, error, refresh, apiFetch, ensureFullBootstrap, hasFullData } =
+  const { db, currentAdmin, loading, refreshing, error, refresh, apiFetch, ensureFullBootstrap, hasFullData } =
     useAdminStore();
   const { toast } = useToast();
 
@@ -402,9 +402,17 @@ export function DashboardTab({
     return [...pool].sort((a, b) => a.stock - b.stock).slice(0, 6);
   }, [products]);
 
+  const visibleActivities = useMemo(
+    () =>
+      currentAdmin?.role === "super_admin"
+        ? activities
+        : activities.filter((act) => act.type !== "auth"),
+    [activities, currentAdmin?.role],
+  );
+
   // Filtered Activities for Modal
   const filteredActivities = useMemo(() => {
-    return activities.filter((act) => {
+    return visibleActivities.filter((act) => {
       if (activityFilter !== "all" && act.type !== activityFilter) return false;
       if (deferredActivitySearch.trim()) {
         const q = deferredActivitySearch.toLowerCase().trim();
@@ -416,7 +424,7 @@ export function DashboardTab({
       }
       return true;
     });
-  }, [activities, activityFilter, deferredActivitySearch]);
+  }, [visibleActivities, activityFilter, deferredActivitySearch]);
 
   const handleCopyId = async (val: string) => {
     try {
@@ -596,7 +604,7 @@ export function DashboardTab({
         </div>
 
         {/* Top-Right Floating Controls (Date Range, Download CSV, Refresh) */}
-        <div className="relative sm:absolute sm:top-3.5 sm:right-3.5 z-30 flex flex-wrap items-center justify-between sm:justify-start gap-1.5 sm:gap-2 px-4 pt-3.5 sm:p-0">
+        <div className="relative sm:absolute sm:top-3.5 sm:right-3.5 z-20 flex flex-wrap items-center justify-between sm:justify-start gap-1.5 sm:gap-2 px-4 pt-3.5 sm:p-0">
           {/* IST Date Range Selector */}
           <div className="relative" ref={dateDropdownRef}>
             <button
@@ -1670,12 +1678,12 @@ export function DashboardTab({
           </div>
 
           <div className="space-y-1.5">
-            {activities.length === 0 ? (
+            {visibleActivities.length === 0 ? (
               <div className="py-8 text-center text-xs text-muted-foreground">
                 Store operational — waiting for activity events.
               </div>
             ) : (
-              activities.slice(0, 7).map((act) => {
+              visibleActivities.slice(0, 7).map((act) => {
                 const meta = getActivityMeta(act.type);
                 const Icon = meta.icon;
                 return (

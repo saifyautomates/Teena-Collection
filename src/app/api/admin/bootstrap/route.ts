@@ -30,6 +30,10 @@ export async function GET(req: Request) {
     const canSms = hasPermission(role, "sms:write");
     const canAnalytics = hasPermission(role, "analytics:read");
     const canReviews = hasPermission(role, "reviews:write");
+    const visibleActivities =
+      role === "super_admin"
+        ? safeDb.activities
+        : safeDb.activities.filter((a) => a.type !== "auth");
 
     if (scope === "core") {
       return jsonOk({
@@ -82,7 +86,7 @@ export async function GET(req: Request) {
         sessions: canSessions ? safeDb.sessions : [],
         notifications: safeDb.notifications,
         visitors: [],
-        activities: canAnalytics ? safeDb.activities.slice(0, 15) : [],
+        activities: canAnalytics ? visibleActivities.slice(0, 15) : [],
         heldPosCarts: safeDb.heldPosCarts,
         currentAdmin: sanitizeAdminForClient(auth.admin),
         currentSessionId: auth.session.publicId || auth.session.id,
@@ -98,7 +102,7 @@ export async function GET(req: Request) {
       queries: canQueries ? safeDb.queries : [],
       smsLogs: canSms ? safeDb.smsLogs : [],
       visitors: canAnalytics ? safeDb.visitors : [],
-      activities: canAnalytics ? safeDb.activities : [],
+      activities: canAnalytics ? visibleActivities : [],
       reviews: canReviews ? safeDb.reviews : [],
       currentAdmin: sanitizeAdminForClient(auth.admin),
       currentSessionId: auth.session.publicId || auth.session.id,

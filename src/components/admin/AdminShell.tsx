@@ -1040,7 +1040,7 @@ export function AdminShell({
       {/* Main Content Shell */}
       <div className="flex flex-1 flex-col min-w-0 overflow-hidden">
         {/* Sticky Top Navbar */}
-        <header className="sticky top-0 z-30 flex h-[52px] sm:h-[56px] shrink-0 items-center justify-between border-b border-border bg-background/90 px-3 sm:px-6 backdrop-blur-md">
+        <header className="sticky top-0 z-40 flex h-[52px] sm:h-[56px] shrink-0 items-center justify-between border-b border-border bg-background/90 px-3 sm:px-6 backdrop-blur-md">
           <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1 mr-2">
             <button
               type="button"
