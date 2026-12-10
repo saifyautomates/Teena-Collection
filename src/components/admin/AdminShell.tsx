@@ -900,7 +900,7 @@ export function AdminShell({
     <Link
       href="/"
       onClick={onLinkClick}
-      className="group relative mx-3 mb-2.5 block h-[120px] overflow-hidden rounded-2xl border border-white/12 bg-[#232B24] shadow-sm shrink-0"
+      className="group relative mx-3 mb-2.5 block h-[120px] overflow-hidden rounded-2xl border border-white/12 bg-[#232B24] dark:bg-[#0A0A0A] shadow-sm shrink-0"
     >
       <img
         src="/sidebar-mannequin.png"
@@ -933,7 +933,7 @@ export function AdminShell({
 
       {/* Desktop Collapsible Sidebar */}
       <aside
-        className={`hidden lg:flex flex-col border-r border-[#3C473D] dark:border-[#283029] bg-[#2D362E] dark:bg-[#161B17] text-[#F5EFE6] transition-all duration-200 shrink-0 ${
+        className={`hidden lg:flex flex-col border-r border-[#3C473D] dark:border-[#1F1F23] bg-[#2D362E] dark:bg-[#000000] text-[#F5EFE6] transition-all duration-200 shrink-0 ${
           sidebarCollapsed ? "w-[74px]" : "w-60"
         }`}
       >
@@ -1000,7 +1000,7 @@ export function AdminShell({
             onClick={() => setIsMobileMenuOpen(false)}
           />
           <div
-            className="relative z-10 flex h-full w-64 max-w-[85vw] flex-col border-r border-[#3C473D] dark:border-[#283029] bg-[#2D362E] dark:bg-[#161B17] text-[#F5EFE6] shadow-2xl"
+            className="relative z-10 flex h-full w-64 max-w-[85vw] flex-col border-r border-[#3C473D] dark:border-[#1F1F23] bg-[#2D362E] dark:bg-[#000000] text-[#F5EFE6] shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="relative flex items-center justify-center px-4 pt-4 pb-2.5">

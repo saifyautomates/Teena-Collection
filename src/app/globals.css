@@ -51,33 +51,33 @@
 
 .dark,
 html.dark {
-  --background: #09080D;
-  --foreground: #F8F6F2;
-  --card: #13111A;
-  --card-foreground: #F8F6F2;
-  --popover: #1B1824;
-  --popover-foreground: #F8F6F2;
+  --background: #000000;
+  --foreground: #FAFAFA;
+  --card: #0A0A0A;
+  --card-foreground: #FAFAFA;
+  --popover: #111111;
+  --popover-foreground: #FAFAFA;
   --primary: #E11D48;
   --primary-hover: #BE123C;
   --primary-foreground: #FFFFFF;
-  --secondary: #1B1824;
-  --secondary-foreground: #F8F6F2;
-  --muted: #1B1824;
-  --muted-foreground: #ACA2B8;
+  --secondary: #111111;
+  --secondary-foreground: #FAFAFA;
+  --muted: #111111;
+  --muted-foreground: #A1A1AA;
   --accent: #F5B942;
-  --accent-foreground: #09080D;
+  --accent-foreground: #000000;
   --destructive: #FB7185;
-  --destructive-foreground: #09080D;
-  --border: #2D273B;
-  --input: #362F47;
+  --destructive-foreground: #000000;
+  --border: #1F1F23;
+  --input: #27272A;
   --ring: #E11D48;
 
-  /* Dark Elevation Steps */
-  --surface-subtle: #100E16;
-  --surface-elevated: #1B1824;
-  --surface-hover: #231F2E;
-  --border-strong: #3E3652;
-  --ivory: #13111A;
+  /* Dark Elevation Steps (Pure Black OLED) */
+  --surface-subtle: #050505;
+  --surface-elevated: #121212;
+  --surface-hover: #1A1A1A;
+  --border-strong: #2E2E32;
+  --ivory: #0A0A0A;
   --burgundy: #FB7185;
   --gold: #F5B942;
 
