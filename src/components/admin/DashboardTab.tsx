@@ -41,13 +41,24 @@ import {
   Wallet,
 } from "lucide-react";
 import { useAdminStore } from "@/lib/admin-store";
+import dynamic from "next/dynamic";
 import { useToast } from "@/components/admin/ui/Toast";
 import { Modal } from "@/components/admin/ui/Overlays";
 import { DonutChartSVG, DualLineChartSVG } from "@/components/admin/ui/Charts";
 import { AdminOrderItemsList } from "@/components/admin/AdminOrderItemsList";
-import { QuickVariantStockModal } from "@/components/admin/QuickVariantStockModal";
-import { ThermalReceipt } from "@/components/admin/ThermalReceipt";
-import { A4Invoice } from "@/components/admin/A4Invoice";
+
+const QuickVariantStockModal = dynamic(
+  () => import("@/components/admin/QuickVariantStockModal").then((m) => m.QuickVariantStockModal),
+  { ssr: false },
+);
+const ThermalReceipt = dynamic(
+  () => import("@/components/admin/ThermalReceipt").then((m) => m.ThermalReceipt),
+  { ssr: false },
+);
+const A4Invoice = dynamic(
+  () => import("@/components/admin/A4Invoice").then((m) => m.A4Invoice),
+  { ssr: false },
+);
 import {
   buildChannelBreakdown,
   buildDashboardCsvReport,
@@ -507,10 +518,13 @@ export function DashboardTab({
             .join(", ") || "POS items",
       }));
 
-    let combined = [...onlineRows, ...posRows].sort(
+    return [...onlineRows, ...posRows].sort(
       (a, b) => toEpochMs(b.createdAt) - toEpochMs(a.createdAt),
     );
+  }, [orders, posReturns, posSales, db?.onlineReturns, reportingBounds]);
 
+  const filteredSalesHistory = useMemo<UnifiedSaleRow[]>(() => {
+    let combined = allSalesHistory;
     if (salesChannelFilter === "online") {
       combined = combined.filter((row) => row.source === "Online");
     } else if (salesChannelFilter === "pos") {
@@ -532,7 +546,7 @@ export function DashboardTab({
     }
 
     return combined;
-  }, [orders, posReturns, posSales, reportingBounds, salesChannelFilter, deferredSalesSearchQuery]);
+  }, [allSalesHistory, salesChannelFilter, deferredSalesSearchQuery]);
 
   const matchingOrder = useMemo(() => {
     if (!selectedSale || selectedSale.source !== "Online") return null;
@@ -672,8 +686,8 @@ export function DashboardTab({
   };
 
   const visibleSalesRows = showAllTransactions
-    ? allSalesHistory
-    : allSalesHistory.slice(0, 15);
+    ? filteredSalesHistory
+    : filteredSalesHistory.slice(0, 15);
 
   const validPosCount = useMemo(
     () => posSales.filter(isValidPOSSale).length,
@@ -1657,7 +1671,7 @@ export function DashboardTab({
           </table>
         </div>
 
-        {allSalesHistory.length > 15 && (
+        {filteredSalesHistory.length > 15 && (
           <div className="flex justify-center border-t border-border bg-[var(--surface-subtle)] py-3">
             <button
               type="button"
@@ -1666,7 +1680,7 @@ export function DashboardTab({
             >
               {showAllTransactions
                 ? "Show Recent 15"
-                : `Show All ${allSalesHistory.length} Transactions`}
+                : `Show All ${filteredSalesHistory.length} Transactions`}
             </button>
           </div>
         )}

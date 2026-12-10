@@ -40,7 +40,7 @@ export function SmartSelectionSummary({
       aria-label="Selection calculation summary"
       className={`sticky top-2 z-30 mb-4 ${className}`}
     >
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[var(--border-strong)] bg-card/95 p-2.5 sm:px-4 sm:py-2.5 shadow-[var(--shadow-card)] backdrop-blur-md transition-all">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[var(--border-strong)] bg-card p-2.5 sm:px-4 sm:py-2.5 shadow-[var(--shadow-card)] transition-all">
         {/* Left: Selected pill + Metric Chips */}
         <div className="flex flex-1 flex-wrap items-center gap-2 sm:gap-3 overflow-x-auto pb-1 sm:pb-0 scrollbar-none">
           <div className="flex items-center gap-1.5 rounded-xl bg-primary/12 px-2.5 py-1 text-primary border border-primary/25">

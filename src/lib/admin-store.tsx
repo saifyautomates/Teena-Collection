@@ -14,6 +14,7 @@ import type {
   AdminUser,
   ApiResponse,
   Category,
+  Coupon,
   Customer,
   HeldPOSCart,
   PolicyPage,
@@ -315,7 +316,11 @@ function isMutationDeterministicallyHandled(
     const reqBody = parseBodyJson(rawBody);
     return Array.isArray(data.products) || reqBody?.action === "delete_all";
   }
-  if (path.startsWith("/api/admin/products") && path !== "/api/admin/products/bulk-import") {
+  if (
+    path.startsWith("/api/admin/products") &&
+    path !== "/api/admin/products/bulk-import" &&
+    path !== "/api/admin/products/import"
+  ) {
     return Boolean(
       (data.product && typeof data.product === "object") ||
         (method === "DELETE" && typeof data.deletedId === "string"),
@@ -353,6 +358,13 @@ function isMutationDeterministicallyHandled(
   }
   if (path.startsWith("/api/admin/vouchers")) {
     return Boolean(data.voucher && typeof data.voucher === "object");
+  }
+  if (path.startsWith("/api/admin/coupons") && path !== "/api/admin/coupons/validate") {
+    return Boolean(
+      (data.coupon && typeof data.coupon === "object") ||
+        (method === "DELETE" && typeof data.deletedId === "string") ||
+        (path === "/api/admin/coupons/bulk-delete" && typeof data.deletedCount === "number"),
+    );
   }
   return false;
 }
@@ -857,6 +869,31 @@ function applyMutationPatch(
       ...prev,
       returnVouchers: upsertById(prev.returnVouchers, data.voucher as ReturnVoucher, false),
     };
+  }
+
+  if (path.startsWith("/api/admin/coupons") && path !== "/api/admin/coupons/validate") {
+    if (data.coupon && typeof data.coupon === "object") {
+      return {
+        ...prev,
+        coupons: upsertById(prev.coupons, data.coupon as Coupon, true),
+      };
+    }
+    if (method === "DELETE" && typeof data.deletedId === "string") {
+      return {
+        ...prev,
+        coupons: prev.coupons.filter((c) => c.id !== data.deletedId),
+      };
+    }
+    if (path === "/api/admin/coupons/bulk-delete" && typeof data.deletedCount === "number") {
+      const reqBody = parseBodyJson(rawBody);
+      const ids = Array.isArray(reqBody?.ids) ? new Set(reqBody.ids.map(String)) : null;
+      if (ids && ids.size > 0) {
+        return {
+          ...prev,
+          coupons: prev.coupons.filter((c) => !ids.has(c.id)),
+        };
+      }
+    }
   }
 
   if (path.startsWith("/api/admin/admins")) {

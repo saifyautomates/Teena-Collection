@@ -85,7 +85,7 @@ export function Modal({
       role="dialog"
       aria-modal="true"
       aria-labelledby={title ? titleId : undefined}
-      className={`fixed inset-0 ${zIndexClass} flex items-center justify-center bg-black/65 p-3 sm:p-6 backdrop-blur-sm`}
+      className={`fixed inset-0 ${zIndexClass} flex items-center justify-center bg-black/70 p-3 sm:p-6`}
       onClick={() => {
         if (closeOnBackdrop) onClose();
       }}
@@ -213,7 +213,7 @@ export function ConfirmDialog({
       role="dialog"
       aria-modal="true"
       aria-labelledby={titleId}
-      className="fixed inset-0 z-[200] flex items-center justify-center bg-black/65 p-4 sm:p-6 backdrop-blur-sm"
+      className="fixed inset-0 z-[200] flex items-center justify-center bg-black/70 p-4 sm:p-6"
       onClick={() => {
         if (allowBackdropClose && !isBusy) onCancel();
       }}
@@ -348,7 +348,7 @@ function PromptDialogInner({
       role="dialog"
       aria-modal="true"
       aria-labelledby={titleId}
-      className="fixed inset-0 z-[200] flex items-center justify-center bg-black/65 p-4 sm:p-6 backdrop-blur-sm"
+      className="fixed inset-0 z-[200] flex items-center justify-center bg-black/70 p-4 sm:p-6"
       onClick={() => {
         if (!loading) onCancel();
       }}
@@ -488,7 +488,7 @@ export function SlideDrawer({
       aria-labelledby={title ? titleId : undefined}
       className={`fixed inset-0 ${zIndexClass} flex ${
         side === "left" ? "justify-start" : "justify-end"
-      } bg-black/65 backdrop-blur-sm`}
+      } bg-black/70`}
       onClick={() => {
         if (closeOnBackdrop) onClose();
       }}

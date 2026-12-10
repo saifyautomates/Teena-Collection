@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { verifyPasswordAsync } from "@/lib/auth-utils";
 import {
   ADMIN_LOGGED_OUT_COOKIE,
   ADMIN_SESSION_COOKIE,
@@ -16,11 +17,11 @@ import {
   isSessionExpired,
   isStrictProductionAuth,
   jsonError,
+  readDb,
   recordLoginFailure,
   sanitizeAdminForClient,
   sanitizeSessionForClient,
   SESSION_ABSOLUTE_TTL_MS,
-  verifyPassword,
   withDbWrite,
 } from "@/lib/db";
 import { nowISO } from "@/lib/date-utils";
@@ -69,6 +70,21 @@ export async function POST(req: Request) {
       );
     }
 
+    const currentDb = await readDb();
+    const preAuthAdmin = findAdminByIdentifier(currentDb.admins, rawIdentifier);
+    if (!preAuthAdmin) {
+      recordLoginFailure(meta.ip, rawIdentifier);
+      return jsonError("Invalid email/phone or password.", 401);
+    }
+    if (preAuthAdmin.status !== "active") {
+      recordLoginFailure(meta.ip, rawIdentifier);
+      return jsonError("Admin account is not active.", 403);
+    }
+    if (!preAuthAdmin.passwordHash || !(await verifyPasswordAsync(password, preAuthAdmin.passwordHash))) {
+      recordLoginFailure(meta.ip, rawIdentifier);
+      return jsonError("Invalid email/phone or password.", 401);
+    }
+
     const result = await withDbWrite((db) => {
       const admin = findAdminByIdentifier(db.admins, rawIdentifier);
 
@@ -78,10 +94,6 @@ export async function POST(req: Request) {
 
       if (admin.status !== "active") {
         return { ok: false as const, error: "Admin account is not active.", status: 403 as const };
-      }
-
-      if (!admin.passwordHash || !verifyPassword(password, admin.passwordHash)) {
-        return { ok: false as const, error: "Invalid email/phone or password.", status: 401 as const };
       }
 
       const session = createAdminSession(admin, meta);

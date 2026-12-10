@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useDeferredValue, useEffect, useMemo, useState } from "react";
 import {
   AlertTriangle,
   ArrowLeft,
@@ -101,6 +101,7 @@ export function DashboardDrillDown({
 
   // Shared Search & Filter States
   const [search, setSearch] = useState("");
+  const deferredSearch = useDeferredValue(search);
   const [channelFilter, setChannelFilter] = useState<"all" | "online" | "pos">("all");
   const [stockFilter, setStockFilter] = useState<"all" | "in_stock" | "low" | "out">("all");
   const [catalogChannelFilter, setCatalogChannelFilter] = useState<"all" | SalesChannel>("all");
@@ -541,7 +542,7 @@ export function DashboardDrillDown({
   // -------------------------------------------------------------------------
 
   const renderRevenueOrProfit = (mode: "revenue" | "profit") => {
-    const q = search.toLowerCase().trim();
+    const q = deferredSearch.toLowerCase().trim();
     const filtered = revenueLines.filter((r) => {
       if (mode === "revenue") {
         if (channelFilter === "online" && r.source !== "Online") return false;
@@ -871,7 +872,7 @@ export function DashboardDrillDown({
   };
 
   const renderOrdersLedger = () => {
-    const q = search.toLowerCase().trim();
+    const q = deferredSearch.toLowerCase().trim();
     const mapped = [
       ...validOrders.map((o) => ({
         key: `ord-${o.id}`,
@@ -1106,7 +1107,7 @@ export function DashboardDrillDown({
   };
 
   const renderCashOrUnpaid = (mode: "cash" | "unpaid") => {
-    const q = search.toLowerCase().trim();
+    const q = deferredSearch.toLowerCase().trim();
     const list: Order[] =
       mode === "cash"
         ? orders.filter((o) => isValidOnlineOrder(o) && o.paymentStatus === "unpaid")
@@ -1432,7 +1433,7 @@ export function DashboardDrillDown({
   };
 
   const renderInventoryDrilldown = (mode: "stock" | "low_stock" | "active-catalog") => {
-    const q = search.toLowerCase().trim();
+    const q = deferredSearch.toLowerCase().trim();
     const baseList =
       mode === "low_stock"
         ? products.filter((p) => p.isActive && p.stock <= Math.max(1, p.lowStockAt || 5))
@@ -1841,7 +1842,7 @@ export function DashboardDrillDown({
   };
 
   const renderVisitorsDrilldown = () => {
-    const q = search.toLowerCase().trim();
+    const q = deferredSearch.toLowerCase().trim();
     const filtered = visitors
       .filter((v) => {
         if (visitorDeviceFilter !== "all" && v.device !== visitorDeviceFilter) return false;

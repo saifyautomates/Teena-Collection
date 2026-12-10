@@ -332,7 +332,7 @@ function ProductPhotosModalInner({
   return createPortal(
     <>
       <div
-        className="fixed inset-0 z-[170] flex items-center justify-center bg-black/80 p-3 sm:p-6 backdrop-blur-md overflow-y-auto"
+        className="fixed inset-0 z-[170] flex items-center justify-center bg-black/82 p-3 sm:p-6 overflow-y-auto"
         role="dialog"
         aria-modal="true"
         aria-label={`Photos for ${product.name}`}
@@ -661,7 +661,7 @@ function ProductPhotosModalInner({
         {/* Fullscreen Zoom Lightbox */}
         {isZoomed && activePhoto?.url && (
           <div
-            className="fixed inset-0 z-[220] flex flex-col items-center justify-center bg-black/95 backdrop-blur-xl p-4 select-none"
+            className="fixed inset-0 z-[220] flex flex-col items-center justify-center bg-black/95 p-4 select-none"
             onClick={() => {
               setIsZoomed(false);
               setZoomScale(1);

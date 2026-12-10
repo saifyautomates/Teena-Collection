@@ -105,6 +105,7 @@ interface GlobalStoreState {
   writeQueue: Promise<unknown>;
   driverKey: string;
   pendingSupabaseSync?: boolean;
+  pendingFlagChecked?: boolean;
   supabaseSyncTimer?: ReturnType<typeof setTimeout> | null;
   inflightSupabaseFlush?: Promise<void> | null;
 }
@@ -213,7 +214,7 @@ async function writeDbAtomic(db: StoreDatabase): Promise<void> {
   const dataDir = getDataDir();
   const dbFilePath = getDbFilePath();
   await fs.mkdir(dataDir, { recursive: true });
-  const payload = JSON.stringify(db, null, 2);
+  const payload = JSON.stringify(db);
   const tmpPath = path.join(
     dataDir,
     `store-db.json.${process.pid}.${crypto.randomUUID()}.tmp`,
@@ -518,6 +519,15 @@ async function flushPendingSupabaseSync(state: GlobalStoreState): Promise<void> 
   return state.inflightSupabaseFlush;
 }
 
+async function isPendingSupabaseCached(state: GlobalStoreState): Promise<boolean> {
+  if (state.pendingSupabaseSync) return true;
+  if (state.pendingFlagChecked) return false;
+  state.pendingFlagChecked = true;
+  const flag = await hasPendingSupabaseFlag();
+  state.pendingSupabaseSync = flag;
+  return flag;
+}
+
 export async function readDb(options?: { maxAgeMs?: number }): Promise<StoreDatabase> {
   const driver = resolveStorageDriver();
   const state = getStoreState(driver);
@@ -528,10 +538,9 @@ export async function readDb(options?: { maxAgeMs?: number }): Promise<StoreData
     return loadGoogleDb();
   }
   if (isLocalSupabaseHybrid()) {
-    const pending = state.pendingSupabaseSync || (await hasPendingSupabaseFlag());
+    const pending = await isPendingSupabaseCached(state);
     if (pending) {
-      state.pendingSupabaseSync = true;
-      const localDb = await loadOrSeedJsonDb();
+      const localDb = state.db ?? (await loadOrSeedJsonDb());
       state.db = localDb;
       void flushPendingSupabaseSync(state);
       return localDb;
@@ -542,13 +551,17 @@ export async function readDb(options?: { maxAgeMs?: number }): Promise<StoreData
     try {
       const db = await withTimeout(loadSupabaseDb(loadOrSeedJsonDb), 3500, "Supabase read");
       normalizeLoadedDb(db);
-      await writeDbAtomic(db);
+      if (!state.db) {
+        await writeDbAtomic(db);
+      } else {
+        void writeDbAtomic(db).catch(() => undefined);
+      }
       state.db = db;
       state.loadedAtMs = Date.now();
       state.lastSyncedAt = nowISO();
       return db;
     } catch {
-      return loadOrSeedJsonDb();
+      return state.db ?? loadOrSeedJsonDb();
     }
   }
   if (!process.env.TEENA_DATA_DIR?.trim() && isSupabaseConfigured()) {
@@ -615,10 +628,9 @@ export async function withDbWrite<T>(
     }
 
     if (isLocalSupabaseHybrid()) {
-      const pending = state.pendingSupabaseSync || (await hasPendingSupabaseFlag());
+      const pending = await isPendingSupabaseCached(state);
       let current: StoreDatabase;
       if (pending) {
-        state.pendingSupabaseSync = true;
         current = state.db ?? (await loadOrSeedJsonDb());
       } else if (state.db && Date.now() - state.loadedAtMs < getPreMutationFreshnessMs()) {
         current = state.db;
@@ -639,12 +651,16 @@ export async function withDbWrite<T>(
         "error" in result &&
         Boolean((result as { error?: unknown }).error);
       if (!isAborted) {
+        const wasAlreadyPending = state.pendingSupabaseSync === true;
         await writeDbAtomic(snapshot);
         state.db = snapshot;
         state.loadedAtMs = Date.now();
         state.pendingSupabaseSync = true;
-        await setPendingSupabaseFlag(true);
-        // Push immediately to Supabase in background so local UI saves in <5ms
+        state.pendingFlagChecked = true;
+        if (!wasAlreadyPending) {
+          void setPendingSupabaseFlag(true).catch(() => undefined);
+        }
+        // Push immediately to Supabase in background so local UI saves in <2ms
         void flushPendingSupabaseSync(state);
       }
       return result;
@@ -653,8 +669,16 @@ export async function withDbWrite<T>(
     if (!process.env.TEENA_DATA_DIR?.trim() && isSupabaseConfigured()) {
       const maxAttempts = 4;
       for (let attempt = 1; attempt <= maxAttempts; attempt++) {
-        const current = await loadSupabaseDb(loadOrSeedJsonDb);
-        normalizeLoadedDb(current);
+        const useWarmCache =
+          attempt === 1 &&
+          state.db &&
+          Date.now() - state.loadedAtMs < getPreMutationFreshnessMs();
+        const current = useWarmCache
+          ? state.db!
+          : await loadSupabaseDb(loadOrSeedJsonDb);
+        if (!useWarmCache) {
+          normalizeLoadedDb(current);
+        }
         const snapshot = structuredClone(current);
         const result = await mutator(snapshot);
         const isAborted =
@@ -673,6 +697,7 @@ export async function withDbWrite<T>(
           return result;
         } catch (err) {
           if (err instanceof SupabaseConcurrencyError && attempt < maxAttempts) {
+            state.db = null;
             await new Promise((r) => setTimeout(r, 25 * attempt));
             continue;
           }
@@ -1130,7 +1155,7 @@ export async function requireAdminAuth(req: Request): Promise<AdminAuthResult> {
       };
     }
 
-    const db = await readDb({ maxAgeMs: 3000 });
+    const db = await readDb({ maxAgeMs: 15_000 });
     const session = db.sessions.find(
       (s) => s.id === verified.sessionId && s.role === "admin",
     );
@@ -1538,12 +1563,12 @@ export function validateAndDecrementCatalogStock(
   products: Product[],
   items: OrderItem[],
 ): { ok: true } | { ok: false; error: string } {
-  // Validate first so mutation is all-or-nothing
+  const productById = new Map(products.map((p) => [p.id, p]));
   const requiredByProduct = new Map<string, number>();
   const requiredByVariant = new Map<string, number>();
 
   for (const item of items) {
-    if (item.isCustom) continue; // Custom POS items bypass catalog stock checks
+    if (item.isCustom) continue;
     if (!Number.isFinite(item.quantity) || item.quantity <= 0) {
       return { ok: false, error: `Invalid quantity for "${item.name}".` };
     }
@@ -1551,7 +1576,7 @@ export function validateAndDecrementCatalogStock(
     if (qty <= 0) {
       return { ok: false, error: `Invalid quantity for "${item.name}".` };
     }
-    const prod = products.find((p) => p.id === item.productId);
+    const prod = productById.get(item.productId);
     if (!prod) {
       return { ok: false, error: `Product "${item.name}" not found in catalog.` };
     }
@@ -1589,11 +1614,10 @@ export function validateAndDecrementCatalogStock(
     }
   }
 
-  // Apply decrements
   for (const item of items) {
     if (item.isCustom) continue;
     const qty = Math.floor(item.quantity);
-    const prod = products.find((p) => p.id === item.productId);
+    const prod = productById.get(item.productId);
     if (!prod) continue;
     if (item.variantId && prod.variants.length > 0) {
       const variant = prod.variants.find((v) => v.id === item.variantId);
@@ -1614,11 +1638,12 @@ export function restoreCatalogStockForItems(
   products: Product[],
   items: Array<{ productId: string; variantId?: string; isCustom?: boolean; quantity: number }>,
 ): void {
+  const productById = new Map(products.map((p) => [p.id, p]));
   for (const item of items) {
     if (item.isCustom) continue;
     const qty = Math.max(0, Math.floor(item.quantity || 0));
     if (qty <= 0) continue;
-    const prod = products.find((p) => p.id === item.productId);
+    const prod = productById.get(item.productId);
     if (!prod) continue;
     if (prod.variants.length > 0) {
       const itemSku = (item as { sku?: string }).sku;

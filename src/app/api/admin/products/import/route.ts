@@ -35,6 +35,14 @@ export async function POST(req: Request) {
       const failed: Array<{ row: number; sku: string; error: string }> = [];
       const ts = nowISO();
 
+      const productBySku = new Map(db.products.map((p) => [p.sku.toUpperCase(), p]));
+      const categoryByKey = new Map<string, (typeof db.categories)[number]>();
+      for (const c of db.categories) {
+        categoryByKey.set(c.name.toLowerCase(), c);
+        categoryByKey.set(c.slug.toLowerCase(), c);
+        categoryByKey.set(c.id.toLowerCase(), c);
+      }
+
       rows.forEach((row, index) => {
         const sku = String(row?.sku || "").trim().toUpperCase();
         const name = String(row?.name || "").trim();
@@ -71,7 +79,7 @@ export async function POST(req: Request) {
           return;
         }
 
-        const existing = db.products.find((p) => p.sku.toUpperCase() === sku);
+        const existing = productBySku.get(sku);
 
         if (mode === "new_only" && existing) {
           skipped++;
@@ -82,14 +90,8 @@ export async function POST(req: Request) {
           return;
         }
 
-        const catInput = String(row.category || "").trim();
-        const matchedCat =
-          db.categories.find(
-            (c) =>
-              c.name.toLowerCase() === catInput.toLowerCase() ||
-              c.slug.toLowerCase() === catInput.toLowerCase() ||
-              c.id.toLowerCase() === catInput.toLowerCase(),
-          ) || db.categories[0];
+        const catInput = String(row.category || "").trim().toLowerCase();
+        const matchedCat = categoryByKey.get(catInput) || db.categories[0];
 
         const mrpRaw =
           row.mrp !== undefined && row.mrp !== null && String(row.mrp).trim() !== ""

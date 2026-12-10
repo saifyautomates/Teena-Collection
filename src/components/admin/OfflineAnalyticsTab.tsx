@@ -352,10 +352,10 @@ export function OfflineAnalyticsTab({
     };
   }, [periodReturns, periodValidSales]);
 
-  // Hourly footfall chart data
+  // Hourly footfall chart data (reuse already-filtered periodValidSales)
   const hourlyBuckets = useMemo(
-    () => buildHourlyFootfall(allPosSales, bounds.inCurrentPeriod),
-    [allPosSales, bounds],
+    () => buildHourlyFootfall(periodValidSales),
+    [periodValidSales],
   );
 
   const peakHour = useMemo(
@@ -395,19 +395,29 @@ export function OfflineAnalyticsTab({
     return filteredSales.slice(start, start + pageSize);
   }, [filteredSales, safePage, pageSize]);
 
+  const saleById = useMemo(
+    () => new Map(filteredSales.map((s) => [s.id, s])),
+    [filteredSales],
+  );
+
   const selectedSalesMetrics = useMemo(() => {
-    const picked = filteredSales.filter((s) => selectedSaleIds.has(s.id));
-    const sumTotal = round2(picked.reduce((sum, s) => sum + Number(s.total || 0), 0));
-    const sumCollected = round2(
-      picked.reduce((sum, s) => sum + Number(s.moneyCollected || 0), 0),
-    );
-    const avg = picked.length > 0 ? round2(sumTotal / picked.length) : 0;
+    let sumTotal = 0;
+    let sumCollected = 0;
+    let count = 0;
+    for (const id of selectedSaleIds) {
+      const s = saleById.get(id);
+      if (!s) continue;
+      count++;
+      sumTotal = round2(sumTotal + Number(s.total || 0));
+      sumCollected = round2(sumCollected + Number(s.moneyCollected || 0));
+    }
+    const avg = count > 0 ? round2(sumTotal / count) : 0;
     return [
       { label: "Selected Total", value: formatINR(sumTotal) },
       { label: "Collected", value: formatINR(sumCollected) },
       { label: "Avg Bill", value: formatINR(avg) },
     ];
-  }, [filteredSales, selectedSaleIds]);
+  }, [saleById, selectedSaleIds]);
 
   const handleVoidSale = async () => {
     if (!voidTarget) return;

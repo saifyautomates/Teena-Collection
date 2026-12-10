@@ -1013,7 +1013,7 @@ export function AdminShell({
           className="fixed inset-0 z-[100] lg:hidden flex"
         >
           <div
-            className="fixed inset-0 bg-black/60 backdrop-blur-xs"
+            className="fixed inset-0 bg-black/65"
             onClick={() => setIsMobileMenuOpen(false)}
           />
           <div
@@ -1060,7 +1060,7 @@ export function AdminShell({
       {/* Main Content Shell */}
       <div className="flex flex-1 flex-col min-w-0 overflow-hidden">
         {/* Sticky Top Navbar */}
-        <header className="sticky top-0 z-40 flex h-[52px] sm:h-[56px] shrink-0 items-center justify-between border-b border-border bg-background/90 px-3 sm:px-6 backdrop-blur-md">
+        <header className="sticky top-0 z-40 flex h-[52px] sm:h-[56px] shrink-0 items-center justify-between border-b border-border bg-background/98 px-3 sm:px-6">
           <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1 mr-2">
             <button
               type="button"
@@ -1438,7 +1438,7 @@ export function AdminShell({
         {/* Native-Style Mobile & Tablet Bottom Navigation Bar */}
         <nav
           aria-label="Mobile quick navigation"
-          className="fixed inset-x-0 bottom-0 z-30 flex items-center justify-around border-t border-border bg-background/95 px-2 pt-1.5 pb-[calc(0.45rem+env(safe-area-inset-bottom))] backdrop-blur-md lg:hidden"
+          className="fixed inset-x-0 bottom-0 z-30 flex items-center justify-around border-t border-border bg-background/98 px-2 pt-1.5 pb-[calc(0.45rem+env(safe-area-inset-bottom))] lg:hidden"
         >
           {(
             [

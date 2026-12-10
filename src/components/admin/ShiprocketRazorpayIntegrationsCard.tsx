@@ -91,7 +91,6 @@ export function ShiprocketRazorpayIntegrationsCard() {
     setTesting(true);
     setTestResult(null);
     try {
-      await new Promise((r) => setTimeout(r, 350));
       const keyOk = razorpayKeyId.trim().startsWith("rzp_");
       const secretOk = razorpayKeySecret.trim().length >= 6;
       const pickupOk = !shiprocketEnabled || shiprocketPickupLocation.trim().length > 2;

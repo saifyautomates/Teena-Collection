@@ -81,6 +81,16 @@ export function AdminOrderItemsList({
     [items],
   );
 
+  const { productById, productBySku } = useMemo(() => {
+    const byId = new Map<string, Product>();
+    const bySku = new Map<string, Product>();
+    for (const p of products) {
+      byId.set(p.id, p);
+      if (p.sku) bySku.set(p.sku.toLowerCase(), p);
+    }
+    return { productById: byId, productBySku: bySku };
+  }, [products]);
+
   const subtotal = Number(
     order?.subtotal ??
       posSale?.subtotal ??
@@ -145,7 +155,7 @@ export function AdminOrderItemsList({
               {!isExpanded && (
                 <div className="flex items-center gap-1.5 mt-2 overflow-x-auto py-0.5">
                   {items.slice(0, 5).map((it, idx) => {
-                    const catalogProduct = products.find((p) => p.id === it.productId);
+                    const catalogProduct = productById.get(it.productId);
                     const thumb = it.image || catalogProduct?.image;
                     return (
                       <div
@@ -198,11 +208,9 @@ export function AdminOrderItemsList({
               </thead>
               <tbody className="divide-y divide-border/60">
                 {items.map((item, idx) => {
-                  const catalogProduct = products.find(
-                    (p) =>
-                      p.id === item.productId ||
-                      (item.sku && p.sku.toLowerCase() === item.sku.toLowerCase()),
-                  );
+                  const catalogProduct =
+                    productById.get(item.productId) ||
+                    (item.sku ? productBySku.get(item.sku.toLowerCase()) : undefined);
                   const catalogVariant = catalogProduct?.variants?.find(
                     (v) =>
                       (item.variantId && v.id === item.variantId) ||

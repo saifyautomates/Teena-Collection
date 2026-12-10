@@ -1,5 +1,19 @@
-import { createClient } from "@supabase/supabase-js";
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { NextResponse } from "next/server";
+
+let cachedAuthClient: { url: string; key: string; client: SupabaseClient } | null = null;
+function getAuthSupabaseClient(url: string, key: string): SupabaseClient {
+  if (!cachedAuthClient || cachedAuthClient.url !== url || cachedAuthClient.key !== key) {
+    cachedAuthClient = {
+      url,
+      key,
+      client: createClient(url, key, {
+        auth: { persistSession: false, autoRefreshToken: false },
+      }),
+    };
+  }
+  return cachedAuthClient.client;
+}
 import {
   ADMIN_LOGGED_OUT_COOKIE,
   ADMIN_SESSION_COOKIE,
@@ -42,9 +56,7 @@ export async function POST(req: Request) {
       return jsonError("Supabase authentication is not configured.", 500);
     }
 
-    const supabase = createClient(supabaseUrl, supabaseKey, {
-      auth: { persistSession: false, autoRefreshToken: false },
-    });
+    const supabase = getAuthSupabaseClient(supabaseUrl, supabaseKey);
     const { data: userRes, error: userErr } = await supabase.auth.getUser(accessToken);
     if (userErr || !userRes?.user?.email) {
       return jsonError("Invalid or expired Google session. Please sign in again.", 401);

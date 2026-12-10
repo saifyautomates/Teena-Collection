@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
+import dynamic from "next/dynamic";
 import {
   Building2,
   ChevronLeft,
@@ -27,8 +28,15 @@ import { useToast } from "@/components/admin/ui/Toast";
 import { ConfirmDialog, Modal } from "@/components/admin/ui/Overlays";
 import { SmartSelectionSummary, type SummaryMetric } from "@/components/admin/SmartSelectionSummary";
 import { AdminOrderItemsList } from "@/components/admin/AdminOrderItemsList";
-import { CustomerHistoryPanel } from "@/components/admin/CustomerHistoryPanel";
-import { UserSessionsManager } from "@/components/admin/UserSessionsManager";
+
+const CustomerHistoryPanel = dynamic(
+  () => import("@/components/admin/CustomerHistoryPanel").then((m) => m.CustomerHistoryPanel),
+  { ssr: false },
+);
+const UserSessionsManager = dynamic(
+  () => import("@/components/admin/UserSessionsManager").then((m) => m.UserSessionsManager),
+  { ssr: false },
+);
 
 function normalizeWaPhone(raw: string): string {
   const digits = String(raw || "").replace(/\D/g, "");
@@ -178,6 +186,15 @@ export function CustomersTab({ initialCustomerId, deepLinkToken }: CustomersTabP
       }
     }
 
+    const onlineRefundByOrderId = new Map<string, number>();
+    for (const r of db?.onlineReturns || []) {
+      if (r.status !== "refunded") continue;
+      onlineRefundByOrderId.set(
+        r.orderId,
+        round2((onlineRefundByOrderId.get(r.orderId) || 0) + Math.max(0, Number(r.refundAmount || 0))),
+      );
+    }
+
     const map = new Map<
       string,
       { orderCount: number; totalSpend: number; orders: Order[]; posSales: POSSale[] }
@@ -228,11 +245,11 @@ export function CustomersTab({ initialCustomerId, deepLinkToken }: CustomersTabP
       );
       const activePos = matchedPos.filter((s) => s.status !== "voided");
 
-      const onlineReturns = db?.onlineReturns || [];
-      const activeOrderIds = new Set(activeOrders.map((o) => o.id));
-      const onlinePartialRefunds = onlineReturns
-        .filter((r) => r.status === "refunded" && activeOrderIds.has(r.orderId))
-        .reduce((sum, r) => sum + Math.max(0, Number(r.refundAmount || 0)), 0);
+      let onlinePartialRefunds = 0;
+      for (const o of activeOrders) {
+        onlinePartialRefunds += onlineRefundByOrderId.get(o.id) || 0;
+      }
+      onlinePartialRefunds = round2(onlinePartialRefunds);
 
       const seenReturnIds = new Set<string>();
       let posRefunds = 0;

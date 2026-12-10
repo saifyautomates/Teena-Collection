@@ -320,7 +320,7 @@ function AdminGlobalSearchModal({
       role="dialog"
       aria-modal="true"
       aria-label="Global Admin Search"
-      className="fixed inset-0 z-[150] flex items-start justify-center bg-black/65 p-4 pt-14 sm:pt-24 backdrop-blur-sm"
+      className="fixed inset-0 z-[150] flex items-start justify-center bg-black/70 p-4 pt-14 sm:pt-24"
       onClick={onClose}
     >
       <div

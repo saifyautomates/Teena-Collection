@@ -70,7 +70,6 @@ export function DualLineChartSVG({
   const uid = useId().replace(/:/g, "");
   const area1Id = `dualArea1-${uid}`;
   const area2Id = `dualArea2-${uid}`;
-  const tooltipShadowId = `dualTooltipShadow-${uid}`;
 
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
   const fmt = formatValue || (isCurrency ? (v: number) => formatINR(v) : (v: number) => String(Math.round(v)));
@@ -196,9 +195,6 @@ export function DualLineChartSVG({
               <stop offset="0%" stopColor={series2Color} stopOpacity="0.14" />
               <stop offset="100%" stopColor={series2Color} stopOpacity="0.01" />
             </linearGradient>
-            <filter id={tooltipShadowId} x="-20%" y="-20%" width="140%" height="150%">
-              <feDropShadow dx="0" dy="6" stdDeviation="6" floodColor="#18121E" floodOpacity="0.16" />
-            </filter>
           </defs>
 
           {/* Y-axis Gridlines & Ticks */}
@@ -351,7 +347,6 @@ export function DualLineChartSVG({
                 fill="var(--popover)"
                 stroke="var(--border-strong)"
                 strokeWidth="1"
-                filter={`url(#${tooltipShadowId})`}
               />
               <text
                 x="10"
@@ -426,7 +421,6 @@ export function BarChartSVG({
 }: BarChartSVGProps) {
   const uid = useId().replace(/:/g, "");
   const barGradId = `barGrad-${uid}`;
-  const barShadowId = `barTooltipShadow-${uid}`;
 
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
   const fmt = formatValue || (isCurrency ? (v: number) => formatINR(v) : (v: number) => String(Math.round(v)));
@@ -488,9 +482,6 @@ export function BarChartSVG({
             <stop offset="0%" stopColor={barColor} stopOpacity="1" />
             <stop offset="100%" stopColor={barColor} stopOpacity="0.74" />
           </linearGradient>
-          <filter id={barShadowId} x="-20%" y="-20%" width="140%" height="150%">
-            <feDropShadow dx="0" dy="6" stdDeviation="6" floodColor="#18121E" floodOpacity="0.16" />
-          </filter>
         </defs>
 
         {ticks.map((t, i) => {
@@ -579,7 +570,6 @@ export function BarChartSVG({
               rx="9"
               fill="var(--popover)"
               stroke="var(--border-strong)"
-              filter={`url(#${barShadowId})`}
             />
             <circle cx="13.5" cy="13" r="3.5" fill={barColor} />
             <text

@@ -230,6 +230,31 @@ export function verifyPassword(
   }
 }
 
+export async function verifyPasswordAsync(
+  password: string,
+  storedHash?: string | null,
+): Promise<boolean> {
+  if (!password || !storedHash) return false;
+  const parts = storedHash.split(":");
+  if (parts.length !== 3 || parts[0] !== "scrypt") return false;
+  const [, salt, expectedHex] = parts;
+  if (!salt || !expectedHex) return false;
+
+  try {
+    const expectedBuf = Buffer.from(expectedHex, "hex");
+    const derivedBuf = await new Promise<Buffer>((resolve, reject) => {
+      crypto.scrypt(password, salt, 64, (err, key) => {
+        if (err) reject(err);
+        else resolve(key);
+      });
+    });
+    if (expectedBuf.length !== derivedBuf.length) return false;
+    return crypto.timingSafeEqual(expectedBuf, derivedBuf);
+  } catch {
+    return false;
+  }
+}
+
 export function isHttpsRequest(req: Request): boolean {
   const envOverride = process.env.COOKIE_SECURE?.trim().toLowerCase();
   if (envOverride === "true") return true;

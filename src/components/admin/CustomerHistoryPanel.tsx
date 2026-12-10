@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useDeferredValue, useMemo, useState } from "react";
 import {
   ArrowLeft,
   CheckCircle2,
@@ -18,7 +18,7 @@ import {
   Users,
   Search,
 } from "lucide-react";
-import type { POSSale, ReturnVoucher, ReturnVoucherLedgerEntry } from "@/lib/types";
+import type { POSReturn, POSSale, ReturnVoucher, ReturnVoucherLedgerEntry } from "@/lib/types";
 import { useAdminStore } from "@/lib/admin-store";
 import { useToast } from "@/components/admin/ui/Toast";
 import { AdminOrderItemsList } from "@/components/admin/AdminOrderItemsList";
@@ -61,6 +61,7 @@ export function CustomerHistoryPanel() {
   const products = useMemo(() => db?.products || [], [db?.products]);
 
   const [search, setSearch] = useState("");
+  const deferredSearch = useDeferredValue(search);
   const [filter, setFilter] = useState<"all" | "repeat" | "vip">("all");
   const [selectedCustomerKey, setSelectedCustomerKey] = useState<string | null>(null);
   const [copiedToken, setCopiedToken] = useState<string | null>(null);
@@ -70,16 +71,60 @@ export function CustomerHistoryPanel() {
 
   const aggregatedCustomers = useMemo<AggregatedPOSCustomer[]>(() => {
     const map = new Map<string, AggregatedPOSCustomer>();
+    const custEmailById = new Map<string, string>();
+    const custEmailByPhone = new Map<string, string>();
+    for (const cu of customers) {
+      if (!cu.email) continue;
+      if (cu.id) custEmailById.set(cu.id, cu.email);
+      const pd = phoneDigits(cu.phone);
+      if (pd.length >= 8) custEmailByPhone.set(pd, cu.email);
+    }
 
     const findCustomerEmail = (custId?: string, phone?: string): string => {
+      if (custId && custEmailById.has(custId)) return custEmailById.get(custId)!;
       const digits = phoneDigits(phone);
-      const c = customers.find(
-        (cu) =>
-          (custId && cu.id === custId) ||
-          (digits.length >= 8 && phoneDigits(cu.phone) === digits),
-      );
-      return c?.email || "";
+      if (digits.length >= 8 && custEmailByPhone.has(digits)) return custEmailByPhone.get(digits)!;
+      return "";
     };
+
+    const returnsBySaleId = new Map<string, POSReturn[]>();
+    const returnsByCustId = new Map<string, POSReturn[]>();
+    const returnsByPhone = new Map<string, POSReturn[]>();
+    for (const r of posReturns) {
+      if ((r as { isDeleted?: boolean }).isDeleted) continue;
+      if (r.posSaleId) {
+        const list = returnsBySaleId.get(r.posSaleId);
+        if (list) list.push(r);
+        else returnsBySaleId.set(r.posSaleId, [r]);
+      }
+      if (r.customerId) {
+        const list = returnsByCustId.get(r.customerId);
+        if (list) list.push(r);
+        else returnsByCustId.set(r.customerId, [r]);
+      }
+      const d = phoneDigits(r.customerPhone);
+      if (d.length >= 8) {
+        const list = returnsByPhone.get(d);
+        if (list) list.push(r);
+        else returnsByPhone.set(d, [r]);
+      }
+    }
+
+    const vouchersByCustId = new Map<string, ReturnVoucher[]>();
+    const vouchersByPhone = new Map<string, ReturnVoucher[]>();
+    for (const v of vouchers) {
+      if (v.customerId) {
+        const list = vouchersByCustId.get(v.customerId);
+        if (list) list.push(v);
+        else vouchersByCustId.set(v.customerId, [v]);
+      }
+      const d = phoneDigits(v.customerPhone);
+      if (d.length >= 8) {
+        const list = vouchersByPhone.get(d);
+        if (list) list.push(v);
+        else vouchersByPhone.set(d, [v]);
+      }
+    }
 
     for (const sale of posSales) {
       const digits = phoneDigits(sale.customerPhone);
@@ -129,28 +174,48 @@ export function CustomerHistoryPanel() {
       }
     }
 
-    // Attach vouchers & deduct non-deleted POS returns
+    // Attach vouchers & deduct non-deleted POS returns (O(1) map lookups)
     for (const entry of map.values()) {
       const digits = phoneDigits(entry.phone);
-      const saleIds = new Set(entry.sales.map((s) => s.id));
-      const entryRefunds = posReturns
-        .filter(
-          (r) =>
-            !(r as { isDeleted?: boolean }).isDeleted &&
-            (saleIds.has(r.posSaleId) ||
-              (entry.customerId && r.customerId === entry.customerId) ||
-              (digits.length >= 8 && phoneDigits(r.customerPhone) === digits)),
-        )
-        .reduce((sum, r) => sum + Number(r.totalRefund || 0), 0);
+      const seenRetIds = new Set<string>();
+      let entryRefunds = 0;
+      const accumRet = (r: POSReturn) => {
+        if (seenRetIds.has(r.id)) return;
+        seenRetIds.add(r.id);
+        entryRefunds += Number(r.totalRefund || 0);
+      };
+      for (const s of entry.sales) {
+        for (const r of returnsBySaleId.get(s.id) || []) accumRet(r);
+      }
+      if (entry.customerId) {
+        for (const r of returnsByCustId.get(entry.customerId) || []) accumRet(r);
+      }
+      if (digits.length >= 8) {
+        for (const r of returnsByPhone.get(digits) || []) accumRet(r);
+      }
       entry.totalSpent = Math.max(0, round2(entry.totalSpent - entryRefunds));
 
-      entry.vouchers = vouchers.filter(
-        (v) =>
-          (entry.customerId && v.customerId === entry.customerId) ||
-          (digits.length >= 8 && phoneDigits(v.customerPhone) === digits),
-      );
+      const seenVouchIds = new Set<string>();
+      const matchedVouchers: ReturnVoucher[] = [];
+      if (entry.customerId) {
+        for (const v of vouchersByCustId.get(entry.customerId) || []) {
+          if (!seenVouchIds.has(v.id)) {
+            seenVouchIds.add(v.id);
+            matchedVouchers.push(v);
+          }
+        }
+      }
+      if (digits.length >= 8) {
+        for (const v of vouchersByPhone.get(digits) || []) {
+          if (!seenVouchIds.has(v.id)) {
+            seenVouchIds.add(v.id);
+            matchedVouchers.push(v);
+          }
+        }
+      }
+      entry.vouchers = matchedVouchers;
       entry.activeCreditBalance = round2(
-        entry.vouchers
+        matchedVouchers
           .filter((v) => v.status === "active")
           .reduce((sum, v) => sum + v.remainingBalance, 0),
       );
@@ -177,7 +242,7 @@ export function CustomerHistoryPanel() {
   }, [aggregatedCustomers, vouchers]);
 
   const filteredCustomers = useMemo(() => {
-    const q = search.trim().toLowerCase();
+    const q = deferredSearch.trim().toLowerCase();
     return aggregatedCustomers.filter((c) => {
       if (filter === "repeat" && c.totalOrders <= 1) return false;
       if (filter === "vip" && c.totalSpent < 5000) return false;
@@ -190,7 +255,7 @@ export function CustomerHistoryPanel() {
         c.vouchers.some((v) => v.code.toLowerCase().includes(q))
       );
     });
-  }, [aggregatedCustomers, filter, search]);
+  }, [aggregatedCustomers, filter, deferredSearch]);
 
   const selectedCustomer = useMemo(
     () => aggregatedCustomers.find((c) => c.key === selectedCustomerKey) || null,
@@ -352,7 +417,7 @@ export function CustomerHistoryPanel() {
                     </td>
                   </tr>
                 ) : (
-                  filteredCustomers.map((c) => (
+                  filteredCustomers.slice(0, 80).map((c) => (
                     <tr
                       key={c.key}
                       onClick={() => setSelectedCustomerKey(c.key)}

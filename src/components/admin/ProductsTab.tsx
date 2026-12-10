@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
+import dynamic from "next/dynamic";
 import {
   Archive,
   Camera,
@@ -30,12 +31,28 @@ import {
   SmartSelectionSummary,
   type SummaryMetric,
 } from "@/components/admin/SmartSelectionSummary";
-import { ProductForm } from "@/components/admin/ProductForm";
-import { QuickVariantStockModal } from "@/components/admin/QuickVariantStockModal";
-import { BulkImportTab } from "@/components/admin/BulkImportTab";
-import { PrintLabelsModal } from "@/components/admin/PrintLabelsModal";
-import { ProductPhotosModal } from "@/components/admin/ProductPhotosModal";
 import { calculateProfitAndMargin, formatINR } from "@/lib/pricing";
+
+const ProductForm = dynamic(
+  () => import("@/components/admin/ProductForm").then((m) => m.ProductForm),
+  { ssr: false },
+);
+const QuickVariantStockModal = dynamic(
+  () => import("@/components/admin/QuickVariantStockModal").then((m) => m.QuickVariantStockModal),
+  { ssr: false },
+);
+const BulkImportTab = dynamic(
+  () => import("@/components/admin/BulkImportTab").then((m) => m.BulkImportTab),
+  { ssr: false },
+);
+const PrintLabelsModal = dynamic(
+  () => import("@/components/admin/PrintLabelsModal").then((m) => m.PrintLabelsModal),
+  { ssr: false },
+);
+const ProductPhotosModal = dynamic(
+  () => import("@/components/admin/ProductPhotosModal").then((m) => m.ProductPhotosModal),
+  { ssr: false },
+);
 
 export interface ProductsTabProps {
   initialFilter?: string;
@@ -234,27 +251,24 @@ export function ProductsTab({
     };
   }, [initialProductId, deepLinkToken, products]);
 
-  // Derived KPI stats
-  const activeProducts = useMemo(
-    () => products.filter((p) => p.isActive && (p.stock || 0) > 0),
-    [products],
-  );
-  const archivedProducts = useMemo(
-    () => products.filter((p) => !p.isActive || (p.stock || 0) <= 0),
-    [products],
-  );
-
-  const kpis = useMemo(() => {
+  // Derived KPI stats + pre-indexed search blobs (single pass)
+  const { kpis, searchBlobById } = useMemo(() => {
+    let activeCount = 0;
+    let archivedCount = 0;
     let totalUnits = 0;
     let retailValue = 0;
     let costValue = 0;
     let lowStockCount = 0;
     let outOfStockCount = 0;
     let inStockCount = 0;
+    let onlineAndOfflineCount = 0;
+    let offlineOnlyCount = 0;
+    const blobs = new Map<string, string>();
 
     for (const p of products) {
       const qty = Math.max(0, Number(p.stock || 0));
-      if (qty > 0 && p.isActive) {
+      if (p.isActive && qty > 0) {
+        activeCount++;
         totalUnits += qty;
         retailValue += qty * Number(p.price || 0);
         costValue += qty * Number(p.costPrice || 0);
@@ -262,42 +276,49 @@ export function ProductsTab({
         if (qty <= (p.lowStockAt || 5)) {
           lowStockCount++;
         }
+        if (p.salesChannel === "OFFLINE_ONLY") {
+          offlineOnlyCount++;
+        } else {
+          onlineAndOfflineCount++;
+        }
+      } else {
+        archivedCount++;
+        if (p.isActive && qty <= 0) {
+          outOfStockCount++;
+        }
       }
-      if (p.isActive && qty <= 0) {
-        outOfStockCount++;
-      }
+
+      blobs.set(
+        p.id,
+        [p.name, p.brand, p.category, p.sku, p.barcode, p.slug]
+          .filter(Boolean)
+          .join(" ")
+          .toLowerCase(),
+      );
     }
 
-    const onlineAndOfflineCount = activeProducts.filter(
-      (p) => p.salesChannel !== "OFFLINE_ONLY",
-    ).length;
-    const offlineOnlyCount = activeProducts.filter(
-      (p) => p.salesChannel === "OFFLINE_ONLY",
-    ).length;
-
     return {
-      activeCount: activeProducts.length,
-      archivedCount: archivedProducts.length,
-      totalUnits,
-      retailValue,
-      costValue,
-      inStockCount,
-      lowStockCount,
-      outOfStockCount,
-      onlineAndOfflineCount,
-      offlineOnlyCount,
+      kpis: {
+        activeCount,
+        archivedCount,
+        totalUnits,
+        retailValue,
+        costValue,
+        inStockCount,
+        lowStockCount,
+        outOfStockCount,
+        onlineAndOfflineCount,
+        offlineOnlyCount,
+      },
+      searchBlobById: blobs,
     };
-  }, [products, activeProducts, archivedProducts]);
+  }, [products]);
 
   // Filtered table rows
   const filteredProducts = useMemo(() => {
     const q = deferredSearch.trim().toLowerCase();
     return products.filter((p) => {
-      const searchBlob = [p.name, p.brand, p.category, p.sku, p.barcode, p.slug]
-        .filter(Boolean)
-        .join(" ")
-        .toLowerCase();
-      if (q && !searchBlob.includes(q)) return false;
+      if (q && !(searchBlobById.get(p.id) || "").includes(q)) return false;
 
       if (
         categoryFilter !== "all" &&
@@ -343,9 +364,12 @@ export function ProductsTab({
 
   const isAllSelected =
     filteredProducts.length > 0 &&
+    selectedIds.size >= filteredProducts.length &&
     filteredProducts.every((p) => selectedIds.has(p.id));
   const isSomeSelected =
-    filteredProducts.some((p) => selectedIds.has(p.id)) && !isAllSelected;
+    selectedIds.size > 0 &&
+    !isAllSelected &&
+    filteredProducts.some((p) => selectedIds.has(p.id));
 
   useEffect(() => {
     if (headerCheckboxRef.current) {

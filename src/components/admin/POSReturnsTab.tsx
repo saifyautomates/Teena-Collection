@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
+import dynamic from "next/dynamic";
 import {
   ArrowLeftRight,
   ArrowRight,
@@ -35,11 +36,18 @@ import { ConfirmDialog, Modal } from "@/components/admin/ui/Overlays";
 import { SmartSelectionSummary } from "@/components/admin/SmartSelectionSummary";
 import { formatISTDateTime, getISTDateKey } from "@/lib/date-utils";
 import { formatINR, round2 } from "@/lib/pricing";
-import { POSReturnReceipt } from "@/components/admin/POSReturnReceipt";
-import { OneStepExchangeModal } from "@/components/admin/POSTab";
 import { getBarcodeCandidates, sanitizeBarcode } from "@/lib/barcode-scanner";
 import { playScanError, playScanSuccess } from "@/lib/audio";
 import { enqueueOfflineReturn, isLikelyNetworkError } from "@/lib/pos-offline-queue";
+
+const POSReturnReceipt = dynamic(
+  () => import("@/components/admin/POSReturnReceipt").then((m) => m.POSReturnReceipt),
+  { ssr: false },
+);
+const OneStepExchangeModal = dynamic(
+  () => import("@/components/admin/POSTab").then((m) => m.OneStepExchangeModal),
+  { ssr: false },
+);
 
 const RETURNS_PER_PAGE = 25;
 
@@ -206,7 +214,12 @@ export function POSReturnsTab({ onUseCreditInPOS }: POSReturnsTabProps) {
     return { soldQty, alreadyReturnedQty, maxReturnableQty, unitPaidPrice };
   };
 
-  // Mode 1: Grouped by Customer
+  const voucherByCode = useMemo(
+    () => new Map(vouchers.map((v) => [v.code.toUpperCase(), v])),
+    [vouchers],
+  );
+
+  // Mode 1: Grouped by Customer (O(S + V) pre-indexed)
   const customerGroups = useMemo(() => {
     const map = new Map<
       string,
@@ -246,19 +259,26 @@ export function POSReturnsTab({ onUseCreditInPOS }: POSReturnsTabProps) {
     const list = Array.from(map.values());
     if (!q) return list;
 
+    const matchedVoucherInvoices = new Set<string>();
+    const matchedVoucherPhones = new Set<string>();
+    const matchedVoucherNames = new Set<string>();
+    for (const v of vouchers) {
+      if (v.code.toLowerCase().includes(q)) {
+        if (v.sourceInvoiceNumber) matchedVoucherInvoices.add(v.sourceInvoiceNumber);
+        if (v.customerPhone) matchedVoucherPhones.add(v.customerPhone);
+        if (v.customerName) matchedVoucherNames.add(v.customerName.toLowerCase());
+      }
+    }
+
     return list.filter(
       (g) =>
         g.customerName.toLowerCase().includes(q) ||
         g.customerPhone.toLowerCase().includes(q) ||
-        vouchers.some(
-          (v) =>
-            v.code.toLowerCase().includes(q) &&
-            ((g.customerPhone && v.customerPhone === g.customerPhone) ||
-              g.sales.some((s) => s.invoiceNumber === v.sourceInvoiceNumber) ||
-              (v.customerName || "").toLowerCase() === g.customerName.toLowerCase()),
-        ) ||
+        (g.customerPhone && matchedVoucherPhones.has(g.customerPhone)) ||
+        matchedVoucherNames.has(g.customerName.toLowerCase()) ||
         g.sales.some(
           (s) =>
+            matchedVoucherInvoices.has(s.invoiceNumber) ||
             s.invoiceNumber.toLowerCase().includes(q) ||
             (s.creditVoucherCode || "").toLowerCase().includes(q) ||
             s.items.some(
@@ -785,7 +805,7 @@ export function POSReturnsTab({ onUseCreditInPOS }: POSReturnsTabProps) {
                       No matching customer purchases found.
                     </div>
                   ) : (
-                    customerGroups.map((group) => {
+                    customerGroups.slice(0, 60).map((group) => {
                       const expanded = expandedCustomerKey === group.key;
                       return (
                         <div
@@ -1387,7 +1407,7 @@ export function POSReturnsTab({ onUseCreditInPOS }: POSReturnsTabProps) {
                     paginatedHistory.map((ret) => {
                       const checked = selectedHistoryIds.has(ret.id);
                       const voucher = ret.voucherCode
-                        ? vouchers.find((v) => v.code === ret.voucherCode)
+                        ? voucherByCode.get(ret.voucherCode.toUpperCase())
                         : undefined;
                       const canUseVoucher =
                         Boolean(voucher && voucher.status === "active" && voucher.remainingBalance > 0);

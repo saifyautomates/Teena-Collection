@@ -81,18 +81,35 @@ import {
   type QueuedPosSale,
   type QueuedPosSalePayload,
 } from "@/lib/pos-offline-queue";
-import { POSCameraScanner } from "@/components/admin/POSCameraScanner";
-import { ThermalReceipt } from "@/components/admin/ThermalReceipt";
-import { A4Invoice } from "@/components/admin/A4Invoice";
-import { POSReturnReceipt } from "@/components/admin/POSReturnReceipt";
-import { PrintLabelsModal } from "@/components/admin/PrintLabelsModal";
+import dynamic from "next/dynamic";
+import { getBarcodeCandidates } from "@/lib/barcode-scanner";
+import { playScanError, playScanSuccess } from "@/lib/audio";
+
+const POSCameraScanner = dynamic(
+  () => import("@/components/admin/POSCameraScanner").then((m) => m.POSCameraScanner),
+  { ssr: false },
+);
+const ThermalReceipt = dynamic(
+  () => import("@/components/admin/ThermalReceipt").then((m) => m.ThermalReceipt),
+  { ssr: false },
+);
+const A4Invoice = dynamic(
+  () => import("@/components/admin/A4Invoice").then((m) => m.A4Invoice),
+  { ssr: false },
+);
+const POSReturnReceipt = dynamic(
+  () => import("@/components/admin/POSReturnReceipt").then((m) => m.POSReturnReceipt),
+  { ssr: false },
+);
+const PrintLabelsModal = dynamic(
+  () => import("@/components/admin/PrintLabelsModal").then((m) => m.PrintLabelsModal),
+  { ssr: false },
+);
 import {
   buildA4InvoiceHtml,
   buildThermalReceiptHtml,
   printHtmlDocument,
 } from "@/lib/print-utils";
-import { getBarcodeCandidates } from "@/lib/barcode-scanner";
-import { playScanError, playScanSuccess } from "@/lib/audio";
 
 type CheckoutStep = "cart" | "checkout" | "success";
 
@@ -392,7 +409,8 @@ export function POSTab({
     if (typeof window === "undefined") return;
     const persistNow = () => {
       try {
-        window.localStorage.setItem(POS_TABS_STORAGE_KEY, JSON.stringify(tabs));
+        const slimTabs = tabs.map((t) => (t.completedSale ? { ...t, completedSale: null } : t));
+        window.localStorage.setItem(POS_TABS_STORAGE_KEY, JSON.stringify(slimTabs));
       } catch {
         // ignore storage quota/access errors
       }
@@ -481,8 +499,6 @@ export function POSTab({
   // Catalog search & display state
   const [searchQuery, setSearchQuery] = useState("");
   const deferredSearchQuery = useDeferredValue(searchQuery);
-  const [categoryFilter, setCategoryFilter] = useState("ALL");
-  const [viewMode, setViewMode] = useState<"grid" | "list">("grid");
   const [selectedVariantByProduct, setSelectedVariantByProduct] = useState<Record<string, string>>({});
 
   // Online/Offline & IndexedDB Checkout Queue state
@@ -529,7 +545,6 @@ export function POSTab({
   const [newCustCity, setNewCustCity] = useState("Kota");
   const [creatingCustomer, setCreatingCustomer] = useState(false);
   const [customerFormError, setCustomerFormError] = useState<string | null>(null);
-  const [showAllProducts, setShowAllProducts] = useState(false);
 
   // Custom item modal form
   const [customName, setCustomName] = useState("");
@@ -620,51 +635,75 @@ export function POSTab({
     return Math.max(0, round2(tendered - pricing.moneyCollected));
   }, [activeTab.paymentMethod, activeTab.cashTendered, pricing.moneyCollected]);
 
-  // Product filtering with pre-indexed search string for <= 50ms search
-  const indexedProducts = useMemo(
-    () =>
-      products.map((p) => ({
+  const { productById, barcodeIndex, indexedProducts } = useMemo(() => {
+    const byId = new Map<string, Product>();
+    const byBarcode = new Map<string, { product: Product; variant?: ProductVariant }>();
+    const indexed: Array<{ product: Product; searchBlob: string }> = [];
+
+    for (const p of products) {
+      byId.set(p.id, p);
+      if (p.barcode) {
+        const key = p.barcode.toLowerCase();
+        if (!byBarcode.has(key)) byBarcode.set(key, { product: p });
+      }
+      if (p.sku) {
+        const key = p.sku.toLowerCase();
+        if (!byBarcode.has(key)) byBarcode.set(key, { product: p });
+      }
+      const varTokens: string[] = [];
+      for (const v of p.variants) {
+        if (v.barcode) {
+          const key = v.barcode.toLowerCase();
+          if (!byBarcode.has(key)) byBarcode.set(key, { product: p, variant: v });
+        }
+        if (v.sku) {
+          const key = v.sku.toLowerCase();
+          if (!byBarcode.has(key)) byBarcode.set(key, { product: p, variant: v });
+        }
+        varTokens.push(v.sku, v.barcode, v.size, v.color);
+      }
+      indexed.push({
         product: p,
-        searchBlob: [
-          p.name,
-          p.sku,
-          p.barcode,
-          p.brand,
-          p.category,
-          ...p.variants.flatMap((v) => [v.sku, v.barcode, v.size, v.color]),
-        ]
+        searchBlob: [p.name, p.sku, p.barcode, p.brand, p.category, ...varTokens]
           .join(" ")
           .toLowerCase(),
-      })),
-    [products],
-  );
+      });
+    }
+    return { productById: byId, barcodeIndex: byBarcode, indexedProducts: indexed };
+  }, [products]);
+
+  const tabTotalsById = useMemo(() => {
+    const totalsMap = new Map<string, number>();
+    for (const t of tabs) {
+      if (t.items.length === 0) continue;
+      const tot = calculatePosTotals({
+        items: t.items,
+        discountType: t.discountType,
+        discountValue: t.discountValue,
+        coupon: t.appliedCoupon,
+        creditApplied: 0,
+        finalPaidOverride:
+          t.finalPaidOverride.trim() !== "" && Number.isFinite(Number(t.finalPaidOverride))
+            ? Number(t.finalPaidOverride)
+            : undefined,
+        autoRoundOff: t.autoRoundOff,
+      });
+      totalsMap.set(t.id, tot.total);
+    }
+    return totalsMap;
+  }, [tabs]);
 
   const filteredProducts = useMemo(() => {
     const q = deferredSearchQuery.trim().toLowerCase();
+    if (!q) return indexedProducts.map((e) => e.product);
     const matched: Product[] = [];
     for (const entry of indexedProducts) {
-      const p = entry.product;
-      if (
-        categoryFilter !== "ALL" &&
-        p.categoryId !== categoryFilter &&
-        p.category !== categoryFilter
-      ) {
-        continue;
+      if (entry.searchBlob.includes(q)) {
+        matched.push(entry.product);
       }
-      if (q && !entry.searchBlob.includes(q)) {
-        continue;
-      }
-      matched.push(p);
     }
     return matched;
-  }, [indexedProducts, categoryFilter, deferredSearchQuery]);
-
-  const visibleCatalogProducts = useMemo(() => {
-    if (deferredSearchQuery.trim() || showAllProducts || filteredProducts.length <= 80) {
-      return filteredProducts;
-    }
-    return filteredProducts.slice(0, 80);
-  }, [filteredProducts, deferredSearchQuery, showAllProducts]);
+  }, [indexedProducts, deferredSearchQuery]);
 
   const addCatalogItemToCart = useCallback(
     (product: Product, variant?: ProductVariant) => {
@@ -759,27 +798,17 @@ export function POSTab({
       if (candidates.length === 0) return;
 
       for (const code of candidates) {
-        for (const p of products) {
-          const matchedVar = p.variants.find(
-            (v) =>
-              v.barcode.toLowerCase() === code || v.sku.toLowerCase() === code,
-          );
-          if (matchedVar) {
-            playScanSuccess();
-            addCatalogItemToCart(p, matchedVar);
-            return;
-          }
-          if (p.barcode.toLowerCase() === code || p.sku.toLowerCase() === code) {
-            playScanSuccess();
-            addCatalogItemToCart(p);
-            return;
-          }
+        const hit = barcodeIndex.get(code);
+        if (hit) {
+          playScanSuccess();
+          addCatalogItemToCart(hit.product, hit.variant);
+          return;
         }
       }
       playScanError();
       toast.error(`No active product found for barcode/SKU "${rawCode}".`);
     },
-    [products, addCatalogItemToCart, toast],
+    [barcodeIndex, addCatalogItemToCart, toast],
   );
 
   // Consume any barcode scanned from another admin tab via AdminShell redirect
@@ -822,7 +851,7 @@ export function POSTab({
     }
 
     if (!item.isCustom) {
-      const prod = products.find((p) => p.id === item.productId);
+      const prod = productById.get(item.productId);
       const variant = item.variantId
         ? prod?.variants.find((v) => v.id === item.variantId)
         : undefined;
@@ -1738,32 +1767,17 @@ export function POSTab({
                   </span>
                 )}
 
-                {count > 0 && (() => {
-                  const tabTotals = calculatePosTotals({
-                    items: tab.items,
-                    discountType: tab.discountType,
-                    discountValue: tab.discountValue,
-                    coupon: tab.appliedCoupon,
-                    creditApplied: 0,
-                    finalPaidOverride:
-                      tab.finalPaidOverride.trim() !== "" &&
-                      Number.isFinite(Number(tab.finalPaidOverride))
-                        ? Number(tab.finalPaidOverride)
-                        : undefined,
-                    autoRoundOff: tab.autoRoundOff,
-                  });
-                  return (
-                    <span
-                      className={`rounded-full px-1.5 py-0.5 text-[10px] font-black tabular-nums ${
-                        isActive
-                          ? "bg-white/20 text-white"
-                          : "bg-primary/12 text-primary"
-                      }`}
-                    >
-                      {count} · {formatINR(tabTotals.total)}
-                    </span>
-                  );
-                })()}
+                {count > 0 && (
+                  <span
+                    className={`rounded-full px-1.5 py-0.5 text-[10px] font-black tabular-nums ${
+                      isActive
+                        ? "bg-white/20 text-white"
+                        : "bg-primary/12 text-primary"
+                    }`}
+                  >
+                    {count} · {formatINR(tabTotalsById.get(tab.id) ?? 0)}
+                  </span>
+                )}
 
                 {tabs.length > 1 && (
                   <button
@@ -2170,7 +2184,7 @@ export function POSTab({
                   {/* Mobile Cart Cards (< 640px) */}
                   <div className="sm:hidden space-y-2.5">
                     {activeTab.items.map((item, idx) => {
-                      const prod = products.find((p) => p.id === item.productId);
+                      const prod = productById.get(item.productId);
                       const matchedVar = item.variantId
                         ? prod?.variants.find((v) => v.id === item.variantId)
                         : prod?.variants[0];
@@ -2289,7 +2303,7 @@ export function POSTab({
                       </thead>
                       <tbody className="divide-y divide-border/70">
                         {activeTab.items.map((item, idx) => {
-                          const prod = products.find((p) => p.id === item.productId);
+                          const prod = productById.get(item.productId);
                           const matchedVar = item.variantId
                             ? prod?.variants.find((v) => v.id === item.variantId)
                             : prod?.variants[0];
