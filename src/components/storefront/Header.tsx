@@ -1,12 +1,54 @@
 "use client";
 
-import React from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
-import { MapPin } from "lucide-react";
+import { LogOut, MapPin } from "lucide-react";
 import { useStorefront } from "@/components/storefront/StorefrontContext";
+import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 
 export function Header() {
   const { data } = useStorefront();
+  const [googleEmail, setGoogleEmail] = useState<string | null>(null);
+  const [authBusy, setAuthBusy] = useState(false);
+
+  useEffect(() => {
+    const supabase = getSupabaseBrowserClient();
+    if (!supabase) return;
+    let mounted = true;
+    void supabase.auth.getUser().then(({ data: userRes }) => {
+      if (mounted) setGoogleEmail(userRes.user?.email ?? null);
+    });
+    const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (mounted) setGoogleEmail(session?.user?.email ?? null);
+    });
+    return () => {
+      mounted = false;
+      sub.subscription.unsubscribe();
+    };
+  }, []);
+
+  const handleGoogleSignIn = async () => {
+    const supabase = getSupabaseBrowserClient();
+    if (!supabase) return;
+    setAuthBusy(true);
+    try {
+      await supabase.auth.signInWithOAuth({
+        provider: "google",
+        options: {
+          redirectTo: `${window.location.origin}/auth/callback?next=/`,
+        },
+      });
+    } finally {
+      setAuthBusy(false);
+    }
+  };
+
+  const handleGoogleSignOut = async () => {
+    const supabase = getSupabaseBrowserClient();
+    if (!supabase) return;
+    await supabase.auth.signOut();
+    setGoogleEmail(null);
+  };
   const brandName = data?.settings.brandName || "Teena Collection";
   const waRaw =
     data?.marketing.whatsappNumber ||
@@ -52,6 +94,27 @@ export function Header() {
           >
             <span>Admin Panel</span>
           </Link>
+
+          {googleEmail ? (
+            <button
+              type="button"
+              onClick={() => void handleGoogleSignOut()}
+              title={`Signed in as ${googleEmail}`}
+              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full border border-[#EAE4DC] bg-white px-3.5 py-2 text-xs sm:text-sm font-medium text-[#2C1E24] hover:bg-[#EFEAE3] transition-colors cursor-pointer"
+            >
+              <span className="max-w-[110px] truncate">{googleEmail.split("@")[0]}</span>
+              <LogOut className="size-3.5 text-[#8B2020]" />
+            </button>
+          ) : (
+            <button
+              type="button"
+              disabled={authBusy}
+              onClick={() => void handleGoogleSignIn()}
+              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full border border-[#EAE4DC] bg-white px-3.5 py-2 text-xs sm:text-sm font-medium text-[#2C1E24] hover:bg-[#EFEAE3] transition-colors cursor-pointer disabled:opacity-60"
+            >
+              <span>{authBusy ? "Connecting…" : "Login with Google"}</span>
+            </button>
+          )}
 
           <a
             href={waUrl}
