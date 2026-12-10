@@ -45,6 +45,18 @@ export function Header() {
       const email = session?.user?.email ?? null;
       setGoogleEmail(email);
       void verifyAdminEmail(email);
+      if (
+        typeof window !== "undefined" &&
+        (window.location.hash === "#" ||
+          window.location.hash.includes("access_token=") ||
+          window.location.hash.includes("error="))
+      ) {
+        window.history.replaceState(
+          null,
+          "",
+          `${window.location.pathname}${window.location.search}`,
+        );
+      }
     });
     return () => {
       mounted = false;
@@ -60,7 +72,7 @@ export function Header() {
       await supabase.auth.signInWithOAuth({
         provider: "google",
         options: {
-          redirectTo: `${window.location.origin}/auth/callback?next=/`,
+          redirectTo: `${window.location.origin}/`,
         },
       });
     } finally {
