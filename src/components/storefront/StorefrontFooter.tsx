@@ -32,9 +32,6 @@ export function StorefrontFooter() {
   const instagramUrl = marketing?.instagramUrl
     ? sanitizeSafeHref(marketing.instagramUrl, "")
     : "";
-  const facebookUrl = marketing?.facebookUrl
-    ? sanitizeSafeHref(marketing.facebookUrl, "")
-    : "";
   const mapsUrl = settings?.mapsUrl
     ? sanitizeSafeHref(settings.mapsUrl, "")
     : "";
@@ -140,17 +137,6 @@ export function StorefrontFooter() {
                   className="inline-flex min-h-[36px] sm:min-h-0 items-center gap-1.5 py-0.5 hover:text-[#8B2020] rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8B2020] focus-visible:ring-offset-2"
                 >
                   <span>Instagram</span>
-                  <ExternalLink className="size-3" />
-                </a>
-              )}
-              {facebookUrl && (
-                <a
-                  href={facebookUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex min-h-[36px] sm:min-h-0 items-center gap-1.5 py-0.5 hover:text-[#8B2020] rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8B2020] focus-visible:ring-offset-2"
-                >
-                  <span>Facebook</span>
                   <ExternalLink className="size-3" />
                 </a>
               )}
