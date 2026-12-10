@@ -1367,9 +1367,13 @@ export function AdminDataProvider({ children }: { children: React.ReactNode }) {
         if (mountedRef.current) {
           setDb((prev) => {
             if (!prev) return prev;
-            const next = optimisticPatch
+            let next = optimisticPatch
               ? optimisticPatch(prev)
               : applyMutationPatch(prev, url, method, parsed.data, rest.body);
+            const rawNotifs = (parsed.data as Record<string, unknown>)?.notifications;
+            if (Array.isArray(rawNotifs)) {
+              next = { ...next, notifications: rawNotifs as StoreDatabase["notifications"] };
+            }
             dbRef.current = next;
             return next;
           });

@@ -568,14 +568,25 @@ export async function POST(req: Request) {
         createdAt: ts,
       });
 
-      return { duplicate: false, sale, voucher, status: 201 as const };
+      return {
+        duplicate: false,
+        sale,
+        voucher,
+        notifications: db.notifications.slice(0, 30),
+        status: 201 as const,
+      };
     });
 
     if ("error" in result && result.error) {
       return jsonError(result.error, result.status);
     }
     return jsonOk(
-      { sale: result.sale, voucher: result.voucher, duplicate: result.duplicate },
+      {
+        sale: result.sale,
+        voucher: result.voucher,
+        duplicate: result.duplicate,
+        notifications: result.notifications,
+      },
       result.status,
     );
   } catch (err) {

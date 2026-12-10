@@ -555,7 +555,7 @@ export function DashboardTab({
           <img
             src="/hero-boutique-rack.png"
             alt="Teena Collections boutique rack"
-            className="h-full w-full object-cover object-right dark:opacity-25"
+            className="hidden sm:block h-full w-full object-cover object-right dark:opacity-25"
           />
           <div className="absolute inset-0 bg-gradient-to-r from-[#EFE8DE] from-24% via-[#EFE8DE]/80 via-40% to-transparent to-56% dark:from-card dark:via-card/85 dark:to-transparent" />
 
@@ -625,7 +625,7 @@ export function DashboardTab({
             </button>
 
             {isDateDropdownOpen && (
-              <div className="absolute right-0 top-11 z-50 w-64 rounded-2xl border border-[var(--border-strong)] bg-popover p-1.5 shadow-[var(--shadow-popover)]">
+              <div className="absolute left-0 sm:left-auto sm:right-0 top-11 z-50 w-64 max-w-[calc(100vw-2rem)] rounded-2xl border border-[var(--border-strong)] bg-popover p-1.5 shadow-[var(--shadow-popover)]">
                 <div className="px-2.5 py-1.5 text-[10px] font-bold uppercase tracking-wider text-muted-foreground border-b border-border mb-1">
                   Select Reporting Period (IST)
                 </div>
@@ -1128,7 +1128,7 @@ export function DashboardTab({
               {metrics.totalTransactionsCount === 1 ? "Sale" : "Sales"}
             </h4>
             <p className="text-[10px] text-muted-foreground truncate tabular-nums">
-              {metrics.onlineOrdersCount} Online · {metrics.posSalesCount} POS
+              {metrics.posSalesCount} POS Bills
             </p>
           </div>
         </button>
@@ -1146,7 +1146,7 @@ export function DashboardTab({
               <div>
                 <h3 className="text-sm font-bold text-foreground">Sales Overview</h3>
                 <p className="text-[11px] text-muted-foreground">
-                  POS &amp; Online Revenue (Last {salesOverviewWindow} Days)
+                  POS Revenue (Last {salesOverviewWindow} Days)
                 </p>
               </div>
             </div>
@@ -1719,7 +1719,7 @@ export function DashboardTab({
         open={isRecentActivityModalOpen}
         onClose={() => setIsRecentActivityModalOpen(false)}
         title="Full Recent Activity"
-        subtitle="Real-time audit log across Online Orders, POS Sales, Returns & Inventory"
+        subtitle="Real-time audit log across POS Sales, Returns & Inventory"
         maxWidthClass="max-w-3xl"
       >
         <div className="space-y-4">

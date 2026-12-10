@@ -14,6 +14,11 @@ import type {
 import { createSeedDatabase } from "./seed-data";
 import { nowISO } from "./date-utils";
 import {
+  isSupabaseConfigured,
+  loadSupabaseDb,
+  saveSupabaseDb,
+} from "./supabase-db";
+import {
   type AdminPermission,
   createSignedSessionCookieValue,
   ensureBootstrapAdmins,
@@ -429,47 +434,6 @@ async function loadGoogleDb(options: { forceRefresh?: boolean } = {}): Promise<S
   return state.inflightLoad;
 }
 
-let bgSyncTimer: ReturnType<typeof setTimeout> | null = null;
-let bgSyncPendingSnapshot: StoreDatabase | null = null;
-let bgSyncInFlight = false;
-
-function scheduleBackgroundSheetsSync(snapshot: StoreDatabase): void {
-  if (!hasGoogleCredentials()) return;
-  bgSyncPendingSnapshot = structuredClone(snapshot);
-  if (bgSyncTimer) clearTimeout(bgSyncTimer);
-  bgSyncTimer = setTimeout(() => {
-    bgSyncTimer = null;
-    if (bgSyncInFlight || !bgSyncPendingSnapshot) return;
-    const nextSnapshot = bgSyncPendingSnapshot;
-    bgSyncPendingSnapshot = null;
-    bgSyncInFlight = true;
-    void (async () => {
-      try {
-        const resources = await ensureGoogleInitialized();
-        const googleState = getStoreState("google");
-        const before = googleState.db ?? nextSnapshot;
-        const { updatedRowCounts, serializedAfterTabs } =
-          await writeDatabaseChangesToSheets(
-            resources.spreadsheetId,
-            before,
-            nextSnapshot,
-            googleState.lastRowCounts,
-            googleState.lastSerializedTabs,
-          );
-        googleState.db = nextSnapshot;
-        googleState.lastRowCounts = updatedRowCounts;
-        googleState.lastSerializedTabs = serializedAfterTabs;
-        googleState.loadedAtMs = Date.now();
-        googleState.lastSyncedAt = nowISO();
-      } catch {
-        // Non-blocking background sync: local JSON remains primary & fast
-      } finally {
-        bgSyncInFlight = false;
-      }
-    })();
-  }, 1500);
-}
-
 export async function readDb(): Promise<StoreDatabase> {
   const driver = resolveStorageDriver();
   const state = getStoreState(driver);
@@ -477,6 +441,17 @@ export async function readDb(): Promise<StoreDatabase> {
 
   if (driver === "google") {
     return loadGoogleDb();
+  }
+  if (!process.env.TEENA_DATA_DIR?.trim() && isSupabaseConfigured()) {
+    if (state.db && Date.now() - state.loadedAtMs < getSheetsCacheTtlMs()) {
+      return state.db;
+    }
+    const db = await loadSupabaseDb(loadOrSeedJsonDb);
+    normalizeLoadedDb(db);
+    state.db = db;
+    state.loadedAtMs = Date.now();
+    state.lastSyncedAt = nowISO();
+    return db;
   }
   return loadOrSeedJsonDb();
 }
@@ -530,6 +505,25 @@ export async function withDbWrite<T>(
       return result;
     }
 
+    if (!process.env.TEENA_DATA_DIR?.trim() && isSupabaseConfigured()) {
+      const current = await loadSupabaseDb(loadOrSeedJsonDb);
+      normalizeLoadedDb(current);
+      const snapshot = structuredClone(current);
+      const result = await mutator(snapshot);
+      const isAborted =
+        result !== null &&
+        typeof result === "object" &&
+        "error" in result &&
+        Boolean((result as { error?: unknown }).error);
+      if (!isAborted) {
+        await saveSupabaseDb(snapshot);
+        state.db = snapshot;
+        state.loadedAtMs = Date.now();
+        state.lastSyncedAt = nowISO();
+      }
+      return result;
+    }
+
     const current = await loadOrSeedJsonDb();
     const snapshot = structuredClone(current);
     const result = await mutator(snapshot);
@@ -543,7 +537,6 @@ export async function withDbWrite<T>(
       state.db = snapshot;
       state.loadedAtMs = Date.now();
       state.lastSyncedAt = nowISO();
-      scheduleBackgroundSheetsSync(snapshot);
     }
     return result;
   };

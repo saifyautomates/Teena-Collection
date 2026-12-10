@@ -233,6 +233,17 @@ export async function POST(req: Request) {
       syncProductStockFromVariants(newProduct);
       db.products.unshift(newProduct);
 
+      db.notifications.unshift({
+        id: generateId("notif"),
+        channel: "system",
+        title: `Product Added: ${newProduct.name}`,
+        description: `${newProduct.sku} · ₹${newProduct.price.toLocaleString("en-IN")} · Stock ${newProduct.stock}`,
+        targetTab: "products",
+        entityId: newProduct.id,
+        isRead: false,
+        createdAt: ts,
+      });
+
       db.activities.unshift({
         id: generateId("act"),
         type: "product",
@@ -242,13 +253,20 @@ export async function POST(req: Request) {
         createdAt: ts,
       });
 
-      return { product: newProduct, status: 201 as const };
+      return {
+        product: newProduct,
+        notifications: db.notifications.slice(0, 30),
+        status: 201 as const,
+      };
     });
 
     if ("error" in result && result.error) {
       return jsonError(result.error, result.status);
     }
-    return jsonOk({ product: result.product }, result.status);
+    return jsonOk(
+      { product: result.product, notifications: result.notifications },
+      result.status,
+    );
   } catch (err) {
     return jsonError((err as Error).message || "Failed to create product", 400);
   }
