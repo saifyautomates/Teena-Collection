@@ -548,9 +548,9 @@ export function DashboardTab({
           <img
             src="/hero-boutique-rack.png"
             alt="Teena Collections boutique rack"
-            className="h-full w-full object-cover object-right opacity-35 sm:opacity-100 dark:opacity-20 sm:dark:opacity-25"
+            className="h-full w-full object-cover object-right opacity-90 sm:opacity-100 dark:opacity-30 sm:dark:opacity-25"
           />
-          <div className="absolute inset-0 bg-gradient-to-r from-[#EFE8DE] from-35% via-[#EFE8DE]/88 via-65% to-[#EFE8DE]/40 sm:from-24% sm:via-[#EFE8DE]/80 sm:via-40% sm:to-transparent sm:to-56% dark:from-card dark:via-card/85 dark:to-transparent" />
+          <div className="absolute inset-0 bg-gradient-to-r from-[#EFE8DE] from-30% via-[#EFE8DE]/78 via-50% to-transparent to-72% sm:from-24% sm:via-[#EFE8DE]/80 sm:via-40% sm:to-transparent sm:to-56% dark:from-card dark:via-card/85 dark:to-transparent" />
 
           {/* Bottom-right soft sage drape accent */}
           <svg
@@ -571,12 +571,12 @@ export function DashboardTab({
           </svg>
 
           {/* Script accent + curved pointer */}
-          <div className="hidden md:flex items-end gap-2 absolute right-7 bottom-3.5 z-10 select-none">
+          <div className="flex items-end gap-1.5 sm:gap-2 absolute right-3.5 bottom-2.5 sm:right-7 sm:bottom-3.5 z-10 select-none">
             <svg
               viewBox="0 0 72 28"
               fill="none"
               aria-hidden="true"
-              className="w-14 h-6 text-[#4A463F] dark:text-muted-foreground mb-1"
+              className="hidden sm:block w-14 h-6 text-[#4A463F] dark:text-muted-foreground mb-1"
             >
               <path
                 d="M2 24C22 15 44 9 68 6"
@@ -586,7 +586,7 @@ export function DashboardTab({
               />
             </svg>
             <div
-              className="-rotate-2 text-center text-[22px] leading-[1.0] text-[#2F342F] dark:text-foreground/90"
+              className="-rotate-2 text-center text-[15px] sm:text-[22px] leading-[1.0] text-[#2F342F] dark:text-foreground/90"
               style={{ fontFamily: "var(--font-script), 'Caveat', 'Segoe Script', cursive" }}
             >
               <div>Style</div>
@@ -733,9 +733,18 @@ export function DashboardTab({
 
         {/* Left Editorial Brand Block */}
         <div className="relative z-10 px-4 sm:px-8 py-4 sm:py-5 max-w-md">
-          <h2 className="font-serif text-2xl sm:text-[36px] font-semibold tracking-tight text-[#1E241F] dark:text-foreground leading-none">
-            Teena Collections
-          </h2>
+          <div className="flex items-center gap-2.5">
+            <span className="sm:hidden size-9 shrink-0 overflow-hidden rounded-full border border-[#D4B475]/70 bg-[#FAF6F0] shadow-xs">
+              <img
+                src="/logo.jpg"
+                alt="Teena Collection"
+                className="size-full object-cover"
+              />
+            </span>
+            <h2 className="font-serif text-2xl sm:text-[36px] font-semibold tracking-tight text-[#1E241F] dark:text-foreground leading-none">
+              Teena Collections
+            </h2>
+          </div>
           <p className="mt-1.5 sm:mt-2 text-[10px] sm:text-[11px] font-medium uppercase tracking-[0.2em] sm:tracking-[0.26em] text-[#4A463F] dark:text-muted-foreground">
             FASHION · ELEGANCE · YOU ♡
           </p>
