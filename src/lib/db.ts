@@ -17,6 +17,7 @@ import {
   isSupabaseConfigured,
   loadSupabaseDb,
   saveSupabaseDb,
+  SupabaseConcurrencyError,
 } from "./supabase-db";
 import {
   type AdminPermission,
@@ -517,10 +518,11 @@ async function flushPendingSupabaseSync(state: GlobalStoreState): Promise<void> 
   return state.inflightSupabaseFlush;
 }
 
-export async function readDb(): Promise<StoreDatabase> {
+export async function readDb(options?: { maxAgeMs?: number }): Promise<StoreDatabase> {
   const driver = resolveStorageDriver();
   const state = getStoreState(driver);
   await state.writeQueue.catch(() => undefined);
+  const cacheTtlMs = options?.maxAgeMs ?? getSheetsCacheTtlMs();
 
   if (driver === "google") {
     return loadGoogleDb();
@@ -534,7 +536,7 @@ export async function readDb(): Promise<StoreDatabase> {
       void flushPendingSupabaseSync(state);
       return localDb;
     }
-    if (state.db && Date.now() - state.loadedAtMs < getSheetsCacheTtlMs()) {
+    if (state.db && Date.now() - state.loadedAtMs < cacheTtlMs) {
       return state.db;
     }
     try {
@@ -550,7 +552,7 @@ export async function readDb(): Promise<StoreDatabase> {
     }
   }
   if (!process.env.TEENA_DATA_DIR?.trim() && isSupabaseConfigured()) {
-    if (state.db && Date.now() - state.loadedAtMs < getSheetsCacheTtlMs()) {
+    if (state.db && Date.now() - state.loadedAtMs < cacheTtlMs) {
       return state.db;
     }
     const db = await loadSupabaseDb(loadOrSeedJsonDb);
@@ -649,22 +651,34 @@ export async function withDbWrite<T>(
     }
 
     if (!process.env.TEENA_DATA_DIR?.trim() && isSupabaseConfigured()) {
-      const current = await loadSupabaseDb(loadOrSeedJsonDb);
-      normalizeLoadedDb(current);
-      const snapshot = structuredClone(current);
-      const result = await mutator(snapshot);
-      const isAborted =
-        result !== null &&
-        typeof result === "object" &&
-        "error" in result &&
-        Boolean((result as { error?: unknown }).error);
-      if (!isAborted) {
-        await saveSupabaseDb(snapshot);
-        state.db = snapshot;
-        state.loadedAtMs = Date.now();
-        state.lastSyncedAt = nowISO();
+      const maxAttempts = 4;
+      for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+        const current = await loadSupabaseDb(loadOrSeedJsonDb);
+        normalizeLoadedDb(current);
+        const snapshot = structuredClone(current);
+        const result = await mutator(snapshot);
+        const isAborted =
+          result !== null &&
+          typeof result === "object" &&
+          "error" in result &&
+          Boolean((result as { error?: unknown }).error);
+        if (isAborted) {
+          return result;
+        }
+        try {
+          await saveSupabaseDb(snapshot);
+          state.db = snapshot;
+          state.loadedAtMs = Date.now();
+          state.lastSyncedAt = nowISO();
+          return result;
+        } catch (err) {
+          if (err instanceof SupabaseConcurrencyError && attempt < maxAttempts) {
+            await new Promise((r) => setTimeout(r, 25 * attempt));
+            continue;
+          }
+          throw err;
+        }
       }
-      return result;
     }
 
     const current = await loadOrSeedJsonDb();
@@ -902,9 +916,12 @@ export function assertSameOrigin(req: Request): NextResponse | null {
     }
   }
 
-  const hostHeader =
-    req.headers.get("x-forwarded-host")?.split(",")[0]?.trim() ||
-    req.headers.get("host")?.trim();
+  const trustProxyHost =
+    process.env.VERCEL === "1" || process.env.TRUST_PROXY_HOST === "true";
+  const hostHeader = trustProxyHost
+    ? req.headers.get("x-forwarded-host")?.split(",")[0]?.trim() ||
+      req.headers.get("host")?.trim()
+    : req.headers.get("host")?.trim();
 
   const originHeader = req.headers.get("origin");
   if (originHeader) {
@@ -1113,7 +1130,7 @@ export async function requireAdminAuth(req: Request): Promise<AdminAuthResult> {
       };
     }
 
-    const db = await readDb();
+    const db = await readDb({ maxAgeMs: 3000 });
     const session = db.sessions.find(
       (s) => s.id === verified.sessionId && s.role === "admin",
     );
@@ -1483,11 +1500,23 @@ export async function establishDemoSession(
 // ---------------------------------------------------------------------------
 
 export function jsonOk<T>(data: T, status = 200): NextResponse {
-  return NextResponse.json({ ok: true, data }, { status });
+  return NextResponse.json(
+    { ok: true, data },
+    {
+      status,
+      headers: { "Cache-Control": "no-store, private" },
+    },
+  );
 }
 
 export function jsonError(error: string, status = 400): NextResponse {
-  return NextResponse.json({ ok: false, error }, { status });
+  return NextResponse.json(
+    { ok: false, error },
+    {
+      status,
+      headers: { "Cache-Control": "no-store, private" },
+    },
+  );
 }
 
 export function generateId(prefix: string): string {

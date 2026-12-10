@@ -201,16 +201,23 @@ export function DashboardDrillDown({
 
       if (activeItems.length === 0) continue;
 
-      const activeSubtotal = Math.max(
+      const fullBillSubtotal = s.items.reduce(
+        (sum, it) => sum + it.unitPrice * Math.max(0, Number(it.quantity || 0)),
+        0,
+      );
+      const totalBillUnits = Math.max(
         1,
-        activeItems.reduce((sum, x) => sum + x.it.unitPrice * x.netQty, 0),
+        s.items.reduce((sum, it) => sum + Math.max(0, Number(it.quantity || 0)), 0),
       );
       const netSaleTotal = Math.max(0, round2(s.total));
       let remainingCredit = Math.min(netSaleTotal, Math.max(0, Number(s.creditApplied || 0)));
 
       activeItems.forEach(({ it, idx, netQty }) => {
         const rawLine = it.unitPrice * netQty;
-        const lineTotal = round2((rawLine / activeSubtotal) * netSaleTotal);
+        const lineTotal =
+          fullBillSubtotal > 0
+            ? round2((rawLine / fullBillSubtotal) * netSaleTotal)
+            : round2((netQty / totalBillUnits) * netSaleTotal);
         const creditForLine = Math.min(lineTotal, remainingCredit);
         remainingCredit = Math.max(0, round2(remainingCredit - creditForLine));
         const cashForLine = Math.max(0, round2(lineTotal - creditForLine));

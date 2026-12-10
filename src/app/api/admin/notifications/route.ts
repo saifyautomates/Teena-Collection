@@ -1,6 +1,10 @@
 import { withDbWrite, requireAdminAuth, jsonOk, jsonError } from "@/lib/db";
+import { hasPermission } from "@/lib/auth-utils";
 
 const RETENTION_MS = 15 * 24 * 60 * 60 * 1000;
+const PIN_MAX_ATTEMPTS = 5;
+const PIN_LOCKOUT_MS = 15 * 60 * 1000;
+const pinFailureBuckets = new Map<string, { count: number; lockUntilMs: number }>();
 
 export async function POST(req: Request) {
   const auth = await requireAdminAuth(req);
@@ -12,6 +16,29 @@ export async function POST(req: Request) {
     const id = body?.id ? String(body.id) : undefined;
     const pin = body?.pin !== undefined ? String(body.pin).trim() : "";
 
+    if (action === "delete" || action === "clear_all") {
+      const canDeleteNotifs =
+        auth.admin.role === "super_admin" ||
+        auth.admin.role === "admin" ||
+        hasPermission(auth.admin.role, "settings:write");
+      if (!canDeleteNotifs) {
+        return jsonError(
+          "Forbidden: Only Admin or Super Admin can delete notifications.",
+          403,
+        );
+      }
+
+      const bucketKey = auth.admin.id;
+      const now = Date.now();
+      const bucket = pinFailureBuckets.get(bucketKey);
+      if (bucket && bucket.lockUntilMs > now) {
+        return jsonError(
+          "Too many failed PIN attempts. Please wait 15 minutes.",
+          429,
+        );
+      }
+    }
+
     const notifications = await withDbWrite((db) => {
       const cutoff = Date.now() - RETENTION_MS;
       db.notifications = db.notifications.filter((n) => {
@@ -21,12 +48,19 @@ export async function POST(req: Request) {
 
       if (action === "delete" || action === "clear_all") {
         const expectedPin = String(
-          (db.settings as unknown as Record<string, unknown>)?.admin_notification_delete_pin ||
-            "1789",
+          (db.settings as unknown as Record<string, unknown>)
+            ?.admin_notification_delete_pin || "1789",
         ).trim();
         if (!pin || pin !== expectedPin) {
+          const prev = pinFailureBuckets.get(auth.admin.id);
+          const nextCount = (prev && prev.lockUntilMs > Date.now() ? prev.count : (prev?.count ?? 0)) + 1;
+          pinFailureBuckets.set(auth.admin.id, {
+            count: nextCount,
+            lockUntilMs: nextCount >= PIN_MAX_ATTEMPTS ? Date.now() + PIN_LOCKOUT_MS : 0,
+          });
           throw new Error("PIN_REQUIRED: Invalid or missing notification delete PIN.");
         }
+        pinFailureBuckets.delete(auth.admin.id);
       }
 
       if (action === "mark_read" && id) {

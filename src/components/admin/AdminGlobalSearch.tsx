@@ -134,7 +134,7 @@ function AdminGlobalSearchModal({
   onClose,
   onNavigate,
 }: Omit<AdminGlobalSearchProps, "isOpen">) {
-  const { db, ensureFullBootstrap, hasFullData } = useAdminStore();
+  const { db, currentAdmin, ensureFullBootstrap, hasFullData } = useAdminStore();
   const [query, setQuery] = useState("");
   const debouncedQuery = useDebounce(query, 120);
   const [selectedIndex, setSelectedIndex] = useState(0);
@@ -151,9 +151,31 @@ function AdminGlobalSearchModal({
     return () => clearTimeout(t);
   }, []);
 
+  const allowedQuickNavActions = useMemo(() => {
+    const role = currentAdmin?.role;
+    const email = (currentAdmin?.email || "").trim().toLowerCase();
+    return QUICK_NAV_ACTIONS.filter((nav) => {
+      if (nav.tab === "admins" && email !== "jackxparrowww@gmail.com") return false;
+      if (nav.tab === "settings" && role !== "super_admin") return false;
+      if (
+        role === "cashier" &&
+        !["billing", "sales", "products", "customers"].includes(nav.tab)
+      ) {
+        return false;
+      }
+      if (
+        role === "manager" &&
+        !["dashboard", "billing", "sales", "products", "categories", "customers"].includes(nav.tab)
+      ) {
+        return false;
+      }
+      return true;
+    });
+  }, [currentAdmin?.email, currentAdmin?.role]);
+
   const results = useMemo<SearchResultItem[]>(() => {
     const q = debouncedQuery.trim().toLowerCase();
-    if (!q) return QUICK_NAV_ACTIONS;
+    if (!q) return allowedQuickNavActions;
 
     const matched: SearchResultItem[] = [];
 
@@ -226,8 +248,8 @@ function AdminGlobalSearchModal({
       }
     }
 
-    // 4. Quick Nav Actions
-    for (const nav of QUICK_NAV_ACTIONS) {
+    // 4. Quick Nav Actions (role-filtered)
+    for (const nav of allowedQuickNavActions) {
       if (
         nav.title.toLowerCase().includes(q) ||
         nav.subtitle.toLowerCase().includes(q) ||
@@ -238,7 +260,7 @@ function AdminGlobalSearchModal({
     }
 
     return matched.slice(0, 32);
-  }, [debouncedQuery, db]);
+  }, [allowedQuickNavActions, debouncedQuery, db]);
 
   const safeSelectedIndex = results.length > 0 ? Math.min(selectedIndex, results.length - 1) : 0;
 

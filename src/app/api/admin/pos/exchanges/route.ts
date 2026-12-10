@@ -421,24 +421,15 @@ export async function POST(req: Request) {
           }
         }
 
-        let unitCost = prod.costPrice;
-        if (
-          raw?.unitCost !== undefined &&
-          raw?.unitCost !== null &&
-          String(raw.unitCost).trim() !== ""
-        ) {
-          const parsedUnitCost = Number(raw.unitCost);
-          if (!Number.isFinite(parsedUnitCost) || parsedUnitCost < 0) {
-            return {
-              error: `Invalid unitCost for "${prod.name}".`,
-              status: 400 as const,
-            };
-          }
-          unitCost = round2(parsedUnitCost);
-        }
+        const unitCost = prod.costPrice;
 
         let gstRate = prod.gstRate;
+        const canOverrideGst =
+          auth.admin.role === "super_admin" ||
+          auth.admin.role === "admin" ||
+          auth.admin.role === "manager";
         if (
+          canOverrideGst &&
           raw?.gstRate !== undefined &&
           raw?.gstRate !== null &&
           String(raw.gstRate).trim() !== ""

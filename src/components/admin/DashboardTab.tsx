@@ -303,19 +303,32 @@ export function DashboardTab({
     const total = round2(posRev + onlineRev);
     const pct = (val: number) => (total > 0 ? round2((val / total) * 100) : 0);
 
+    const segments = [
+      {
+        label: "Store POS",
+        value: posRev,
+        count: posCount,
+        percentage: pct(posRev),
+        color: "#2D362E",
+      },
+      ...(onlineRev > 0 || onlineCount > 0
+        ? [
+            {
+              label: "Online / WhatsApp",
+              value: onlineRev,
+              count: onlineCount,
+              percentage: pct(onlineRev),
+              color: "#8B6F4E",
+            },
+          ]
+        : []),
+    ];
+
     return {
       posCount,
-      onlineCount: 0,
-      total: posRev,
-      segments: [
-        {
-          label: "Store POS",
-          value: posRev,
-          count: posCount,
-          percentage: posRev > 0 ? 100 : 0,
-          color: "#2D362E",
-        },
-      ],
+      onlineCount,
+      total,
+      segments,
     };
   }, [orders, posSales, reportingBounds]);
 

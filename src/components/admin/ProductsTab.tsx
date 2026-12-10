@@ -99,8 +99,12 @@ export function ProductsTab({
   initialShowBulkImport,
   deepLinkToken,
 }: ProductsTabProps) {
-  const { db, apiFetch } = useAdminStore();
+  const { db, apiFetch, currentAdmin } = useAdminStore();
   const { toast } = useToast();
+  const canWriteCatalog =
+    currentAdmin?.role === "super_admin" ||
+    currentAdmin?.role === "admin" ||
+    currentAdmin?.role === "manager";
 
   const initialStates = applyInitialFilter(initialFilter);
 
@@ -346,6 +350,11 @@ export function ProductsTab({
     }
   }, [isSomeSelected]);
 
+  useEffect(() => {
+    setSelectedIds(new Set());
+    setLastSelectedId(null);
+  }, [channelTab, statusFilter, categoryFilter, deferredSearch]);
+
   const selectedProducts = useMemo(
     () => filteredProducts.filter((p) => selectedIds.has(p.id)),
     [filteredProducts, selectedIds],
@@ -501,7 +510,7 @@ export function ProductsTab({
   ) => {
     setBusyAction(true);
     try {
-      const ids = Array.from(selectedIds);
+      const ids = selectedProducts.map((p) => p.id);
       const idSet = new Set(ids);
       await apiFetch("/api/admin/products/bulk", {
         method: "POST",
@@ -792,15 +801,17 @@ export function ProductsTab({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setDeleteAllOpen(true)}
-            disabled={products.length === 0}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs font-bold text-rose-700 hover:bg-rose-500/20 dark:text-rose-300 transition cursor-pointer disabled:opacity-40"
-          >
-            <Trash2 className="size-3.5" />
-            Delete All
-          </button>
+          {canWriteCatalog && (
+            <button
+              type="button"
+              onClick={() => setDeleteAllOpen(true)}
+              disabled={products.length === 0}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs font-bold text-rose-700 hover:bg-rose-500/20 dark:text-rose-300 transition cursor-pointer disabled:opacity-40"
+            >
+              <Trash2 className="size-3.5" />
+              Delete All
+            </button>
+          )}
 
           {/* Split Print Labels */}
           <div className="inline-flex rounded-xl border border-border bg-card shadow-2xs overflow-hidden">
@@ -833,25 +844,29 @@ export function ProductsTab({
             </button>
           </div>
 
-          <button
-            type="button"
-            onClick={() => setShowBulkImport(true)}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-primary/30 bg-primary/10 px-3.5 py-2 text-xs font-bold text-primary hover:bg-primary/15 transition cursor-pointer"
-          >
-            <Upload className="size-3.5" />
-            Bulk Import
-          </button>
+          {canWriteCatalog && (
+            <>
+              <button
+                type="button"
+                onClick={() => setShowBulkImport(true)}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-primary/30 bg-primary/10 px-3.5 py-2 text-xs font-bold text-primary hover:bg-primary/15 transition cursor-pointer"
+              >
+                <Upload className="size-3.5" />
+                Bulk Import
+              </button>
 
-          <button
-            type="button"
-            onClick={() =>
-              setFormState({ open: true, product: null, mode: "create" })
-            }
-            className="inline-flex items-center gap-1.5 rounded-xl bg-primary px-4 py-2 text-xs font-extrabold text-primary-foreground shadow-xs hover:bg-[var(--primary-hover)] transition cursor-pointer"
-          >
-            <Plus className="size-4" />
-            Add Product
-          </button>
+              <button
+                type="button"
+                onClick={() =>
+                  setFormState({ open: true, product: null, mode: "create" })
+                }
+                className="inline-flex items-center gap-1.5 rounded-xl bg-primary px-4 py-2 text-xs font-extrabold text-primary-foreground shadow-xs hover:bg-[var(--primary-hover)] transition cursor-pointer"
+              >
+                <Plus className="size-4" />
+                Add Product
+              </button>
+            </>
+          )}
         </div>
       </div>
 
@@ -871,44 +886,48 @@ export function ProductsTab({
               <Printer className="size-3.5 text-primary" />
               Print Labels
             </button>
-            <button
-              type="button"
-              disabled={busyAction}
-              onClick={() => void handleBulkAction("set_stock", 10)}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-500/30 bg-emerald-500/12 px-2.5 py-1.5 text-xs font-bold text-emerald-800 hover:bg-emerald-500/20 dark:text-emerald-300 transition cursor-pointer"
-            >
-              <Check className="size-3.5" />
-              Set Stock 10
-            </button>
-            {channelTab === "archived" ? (
-              <button
-                type="button"
-                disabled={busyAction}
-                onClick={() => void handleBulkAction("restore")}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-500/30 bg-indigo-500/12 px-2.5 py-1.5 text-xs font-bold text-indigo-800 hover:bg-indigo-500/20 dark:text-indigo-300 transition cursor-pointer"
-              >
-                <RotateCcw className="size-3.5" />
-                Restore
-              </button>
-            ) : (
-              <button
-                type="button"
-                disabled={busyAction}
-                onClick={() => void handleBulkAction("archive")}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-amber-500/30 bg-amber-500/12 px-2.5 py-1.5 text-xs font-bold text-amber-800 hover:bg-amber-500/20 dark:text-amber-300 transition cursor-pointer"
-              >
-                <Archive className="size-3.5" />
-                Archive
-              </button>
+            {canWriteCatalog && (
+              <>
+                <button
+                  type="button"
+                  disabled={busyAction}
+                  onClick={() => void handleBulkAction("set_stock", 10)}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-500/30 bg-emerald-500/12 px-2.5 py-1.5 text-xs font-bold text-emerald-800 hover:bg-emerald-500/20 dark:text-emerald-300 transition cursor-pointer"
+                >
+                  <Check className="size-3.5" />
+                  Set Stock 10
+                </button>
+                {channelTab === "archived" ? (
+                  <button
+                    type="button"
+                    disabled={busyAction}
+                    onClick={() => void handleBulkAction("restore")}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-500/30 bg-indigo-500/12 px-2.5 py-1.5 text-xs font-bold text-indigo-800 hover:bg-indigo-500/20 dark:text-indigo-300 transition cursor-pointer"
+                  >
+                    <RotateCcw className="size-3.5" />
+                    Restore
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={busyAction}
+                    onClick={() => void handleBulkAction("archive")}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-amber-500/30 bg-amber-500/12 px-2.5 py-1.5 text-xs font-bold text-amber-800 hover:bg-amber-500/20 dark:text-amber-300 transition cursor-pointer"
+                  >
+                    <Archive className="size-3.5" />
+                    Archive
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setDeleteSelectedOpen(true)}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-destructive px-2.5 py-1.5 text-xs font-bold text-destructive-foreground hover:opacity-90 transition cursor-pointer"
+                >
+                  <Trash2 className="size-3.5" />
+                  Delete
+                </button>
+              </>
             )}
-            <button
-              type="button"
-              onClick={() => setDeleteSelectedOpen(true)}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-destructive px-2.5 py-1.5 text-xs font-bold text-destructive-foreground hover:opacity-90 transition cursor-pointer"
-            >
-              <Trash2 className="size-3.5" />
-              Delete
-            </button>
           </div>
         }
       />
@@ -1123,7 +1142,7 @@ export function ProductsTab({
                             <X className="size-3" />
                           </button>
                         </div>
-                      ) : (
+                      ) : canWriteCatalog ? (
                         <div className="flex items-center gap-1">
                           <button
                             type="button"
@@ -1162,6 +1181,18 @@ export function ProductsTab({
                             <Plus className="size-3" />
                           </button>
                         </div>
+                      ) : (
+                        <span
+                          className={`inline-flex min-w-8 items-center justify-center rounded-lg border px-2 py-0.5 text-xs font-bold tabular-nums ${
+                            p.stock === 0
+                              ? "border-rose-500/30 bg-rose-500/12 text-rose-800 dark:text-rose-300"
+                              : p.stock <= (p.lowStockAt || 5)
+                                ? "border-amber-500/30 bg-amber-500/12 text-amber-800 dark:text-amber-300"
+                                : "border-teal-500/30 bg-teal-500/12 text-teal-800 dark:text-teal-300"
+                          }`}
+                        >
+                          {p.stock}
+                        </span>
                       )}
                       <p className="mt-1 text-[10px] text-muted-foreground tabular-nums">
                         Val: {formatINR((p.price || 0) * (p.stock || 0))} · ≤{p.lowStockAt || 5}
@@ -1198,63 +1229,67 @@ export function ProductsTab({
                         >
                           <Printer className="size-3.5" />
                         </button>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setFormState({ open: true, product: p, mode: "edit" })
-                          }
-                          title="Edit Product"
-                          aria-label={`Edit ${p.name}`}
-                          className="flex size-8 items-center justify-center rounded-lg border border-border bg-background text-foreground hover:bg-muted transition cursor-pointer"
-                        >
-                          <Pencil className="size-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setFormState({
-                              open: true,
-                              product: p,
-                              mode: "duplicate",
-                            })
-                          }
-                          title="Duplicate Product"
-                          aria-label={`Duplicate ${p.name}`}
-                          className="flex size-8 items-center justify-center rounded-lg border border-indigo-500/30 bg-indigo-500/12 text-indigo-700 hover:bg-indigo-500/20 dark:text-indigo-300 transition cursor-pointer"
-                        >
-                          <Copy className="size-3.5" />
-                        </button>
-                        {!p.isActive || (p.stock || 0) <= 0 ? (
-                          <button
-                            type="button"
-                            onClick={() => void handleRestoreProduct(p)}
-                            title="Restore Product"
-                            aria-label={`Restore ${p.name}`}
-                            className="inline-flex items-center gap-1 rounded-lg border border-emerald-500/30 bg-emerald-500/12 px-2 py-1.5 text-[11px] font-bold text-emerald-800 hover:bg-emerald-500/20 dark:text-emerald-300 transition cursor-pointer"
-                          >
-                            <RotateCcw className="size-3" />
-                            Restore
-                          </button>
-                        ) : (
-                          <button
-                            type="button"
-                            onClick={() => setArchiveConfirmProduct(p)}
-                            title="Archive Product"
-                            aria-label={`Archive ${p.name}`}
-                            className="flex size-8 items-center justify-center rounded-lg border border-amber-500/30 bg-amber-500/12 text-amber-800 hover:bg-amber-500/20 dark:text-amber-300 transition cursor-pointer"
-                          >
-                            <Archive className="size-3.5" />
-                          </button>
+                        {canWriteCatalog && (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setFormState({ open: true, product: p, mode: "edit" })
+                              }
+                              title="Edit Product"
+                              aria-label={`Edit ${p.name}`}
+                              className="flex size-8 items-center justify-center rounded-lg border border-border bg-background text-foreground hover:bg-muted transition cursor-pointer"
+                            >
+                              <Pencil className="size-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setFormState({
+                                  open: true,
+                                  product: p,
+                                  mode: "duplicate",
+                                })
+                              }
+                              title="Duplicate Product"
+                              aria-label={`Duplicate ${p.name}`}
+                              className="flex size-8 items-center justify-center rounded-lg border border-indigo-500/30 bg-indigo-500/12 text-indigo-700 hover:bg-indigo-500/20 dark:text-indigo-300 transition cursor-pointer"
+                            >
+                              <Copy className="size-3.5" />
+                            </button>
+                            {!p.isActive || (p.stock || 0) <= 0 ? (
+                              <button
+                                type="button"
+                                onClick={() => void handleRestoreProduct(p)}
+                                title="Restore Product"
+                                aria-label={`Restore ${p.name}`}
+                                className="inline-flex items-center gap-1 rounded-lg border border-emerald-500/30 bg-emerald-500/12 px-2 py-1.5 text-[11px] font-bold text-emerald-800 hover:bg-emerald-500/20 dark:text-emerald-300 transition cursor-pointer"
+                              >
+                                <RotateCcw className="size-3" />
+                                Restore
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => setArchiveConfirmProduct(p)}
+                                title="Archive Product"
+                                aria-label={`Archive ${p.name}`}
+                                className="flex size-8 items-center justify-center rounded-lg border border-amber-500/30 bg-amber-500/12 text-amber-800 hover:bg-amber-500/20 dark:text-amber-300 transition cursor-pointer"
+                              >
+                                <Archive className="size-3.5" />
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => setDeleteConfirmProduct(p)}
+                              title="Delete Product"
+                              aria-label={`Delete ${p.name}`}
+                              className="flex size-8 items-center justify-center rounded-lg border border-rose-500/30 bg-rose-500/12 text-rose-700 hover:bg-rose-500/20 dark:text-rose-300 transition cursor-pointer"
+                            >
+                              <Trash2 className="size-3.5" />
+                            </button>
+                          </>
                         )}
-                        <button
-                          type="button"
-                          onClick={() => setDeleteConfirmProduct(p)}
-                          title="Delete Product"
-                          aria-label={`Delete ${p.name}`}
-                          className="flex size-8 items-center justify-center rounded-lg border border-rose-500/30 bg-rose-500/12 text-rose-700 hover:bg-rose-500/20 dark:text-rose-300 transition cursor-pointer"
-                        >
-                          <Trash2 className="size-3.5" />
-                        </button>
                       </div>
                     </td>
                   </tr>

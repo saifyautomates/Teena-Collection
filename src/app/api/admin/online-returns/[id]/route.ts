@@ -73,6 +73,12 @@ export async function PATCH(
       } else if (action === "mark_received") {
         ret.status = "received";
       } else if (action === "submit_qc") {
+        if (ret.status === "refunded") {
+          return {
+            error: `Cannot re-run QC on an already refunded return (${ret.returnNumber}).`,
+            status: 409 as const,
+          };
+        }
         const incomingItems = Array.isArray(body.items) ? body.items : [];
         let passedCount = 0;
         let passedValue = 0;
@@ -287,6 +293,12 @@ export async function PATCH(
           linkedOrder.updatedAt = ts;
         }
       } else if (body.status !== undefined) {
+        if (ret.status === "refunded") {
+          return {
+            error: `Cannot change status of an already refunded return (${ret.returnNumber}).`,
+            status: 409 as const,
+          };
+        }
         const nextStatus = String(body.status) as ReturnStatus;
         if (!ALLOWED_RETURN_STATUSES.has(nextStatus)) {
           return {
@@ -294,7 +306,7 @@ export async function PATCH(
             status: 400 as const,
           };
         }
-        if (nextStatus === "refunded" && ret.status !== "refunded") {
+        if (nextStatus === "refunded") {
           return {
             error: 'Use action "execute_refund" to mark an online return as refunded.',
             status: 400 as const,

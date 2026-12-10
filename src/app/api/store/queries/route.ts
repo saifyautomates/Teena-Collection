@@ -1,11 +1,38 @@
-import { withDbWrite, jsonOk, jsonError, generateId, normalizePhone } from "@/lib/db";
+import {
+  withDbWrite,
+  jsonOk,
+  jsonError,
+  generateId,
+  normalizePhone,
+  assertSameOrigin,
+  detectDeviceMetadata,
+} from "@/lib/db";
 import { nowISO } from "@/lib/date-utils";
 import type { CustomerQuery } from "@/lib/types";
 
 const CONTROL_CHAR_REGEX = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/;
+const QUERY_RATE_LIMITS = new Map<string, { count: number; resetAt: number }>();
+
+function isQueryRateLimited(ip: string): boolean {
+  const now = Date.now();
+  const entry = QUERY_RATE_LIMITS.get(ip);
+  if (!entry || entry.resetAt <= now) {
+    if (QUERY_RATE_LIMITS.size > 1000) QUERY_RATE_LIMITS.clear();
+    QUERY_RATE_LIMITS.set(ip, { count: 1, resetAt: now + 60_000 });
+    return false;
+  }
+  entry.count += 1;
+  return entry.count > 10;
+}
 
 export async function POST(req: Request) {
   try {
+    const originErr = assertSameOrigin(req);
+    if (originErr) return originErr;
+    const { ip } = detectDeviceMetadata(req);
+    if (isQueryRateLimited(ip)) {
+      return jsonError("Too many requests. Please wait a minute.", 429);
+    }
     const body = await req.json();
     const name = String(body?.name || "").trim();
     const phone = String(body?.phone || "").trim();
@@ -69,6 +96,9 @@ export async function POST(req: Request) {
       };
 
       db.queries.unshift(item);
+      if (db.queries.length > 500) {
+        db.queries = db.queries.slice(0, 500);
+      }
       db.notifications.unshift({
         id: generateId("notif"),
         channel: "online",
@@ -79,6 +109,9 @@ export async function POST(req: Request) {
         isRead: false,
         createdAt: ts,
       });
+      if (db.notifications.length > 500) {
+        db.notifications = db.notifications.slice(0, 500);
+      }
 
       return item;
     });

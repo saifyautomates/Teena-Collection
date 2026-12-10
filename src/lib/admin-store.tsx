@@ -975,7 +975,17 @@ export function AdminDataProvider({ children }: { children: React.ReactNode }) {
         setDemoBootstrapEnabled(false);
       }
     } catch {
-      if (mountedRef.current) {
+      if (typeof window !== "undefined") {
+      try {
+        window.localStorage.removeItem("teena_pos_tabs_v1");
+        window.localStorage.removeItem("teena_pos_active_tab_v1");
+        window.localStorage.removeItem("teena_pos_offline_sync_lock_v1");
+        window.sessionStorage.removeItem("teena_pending_pos_scan");
+      } catch {
+        // ignore storage errors
+      }
+    }
+    if (mountedRef.current) {
         setDemoBootstrapEnabled(false);
       }
     }
@@ -1114,7 +1124,17 @@ export function AdminDataProvider({ children }: { children: React.ReactNode }) {
           return true;
         } catch (err) {
           const msg = (err as Error).message || "Failed to load admin data.";
-          if (mountedRef.current) {
+          if (typeof window !== "undefined") {
+      try {
+        window.localStorage.removeItem("teena_pos_tabs_v1");
+        window.localStorage.removeItem("teena_pos_active_tab_v1");
+        window.localStorage.removeItem("teena_pos_offline_sync_lock_v1");
+        window.sessionStorage.removeItem("teena_pending_pos_scan");
+      } catch {
+        // ignore storage errors
+      }
+    }
+    if (mountedRef.current) {
             setError(msg);
             if (!silent) {
               toast.error(msg);
@@ -1125,7 +1145,17 @@ export function AdminDataProvider({ children }: { children: React.ReactNode }) {
           if (promise && targetRef.current?.promise === promise) {
             targetRef.current = null;
           }
-          if (mountedRef.current) {
+          if (typeof window !== "undefined") {
+      try {
+        window.localStorage.removeItem("teena_pos_tabs_v1");
+        window.localStorage.removeItem("teena_pos_active_tab_v1");
+        window.localStorage.removeItem("teena_pos_offline_sync_lock_v1");
+        window.sessionStorage.removeItem("teena_pending_pos_scan");
+      } catch {
+        // ignore storage errors
+      }
+    }
+    if (mountedRef.current) {
             setLoading(false);
             setRefreshing(false);
           }
@@ -1322,6 +1352,16 @@ export function AdminDataProvider({ children }: { children: React.ReactNode }) {
     } catch {
       // ignore Supabase signOut errors
     }
+    if (typeof window !== "undefined") {
+      try {
+        window.localStorage.removeItem("teena_pos_tabs_v1");
+        window.localStorage.removeItem("teena_pos_active_tab_v1");
+        window.localStorage.removeItem("teena_pos_offline_sync_lock_v1");
+        window.sessionStorage.removeItem("teena_pending_pos_scan");
+      } catch {
+        // ignore storage errors
+      }
+    }
     if (mountedRef.current) {
       fullLoadedRef.current = false;
       fullPromiseRef.current = null;
@@ -1363,7 +1403,17 @@ export function AdminDataProvider({ children }: { children: React.ReactNode }) {
       });
 
       if (res.status === 401) {
-        if (mountedRef.current) {
+        if (typeof window !== "undefined") {
+      try {
+        window.localStorage.removeItem("teena_pos_tabs_v1");
+        window.localStorage.removeItem("teena_pos_active_tab_v1");
+        window.localStorage.removeItem("teena_pos_offline_sync_lock_v1");
+        window.sessionStorage.removeItem("teena_pending_pos_scan");
+      } catch {
+        // ignore storage errors
+      }
+    }
+    if (mountedRef.current) {
           fullLoadedRef.current = false;
           setHasFullData(false);
           updateAuthState("unauthenticated");
@@ -1421,7 +1471,17 @@ export function AdminDataProvider({ children }: { children: React.ReactNode }) {
             parsed.data,
             rest.body,
           );
-        if (mountedRef.current) {
+        if (typeof window !== "undefined") {
+      try {
+        window.localStorage.removeItem("teena_pos_tabs_v1");
+        window.localStorage.removeItem("teena_pos_active_tab_v1");
+        window.localStorage.removeItem("teena_pos_offline_sync_lock_v1");
+        window.sessionStorage.removeItem("teena_pending_pos_scan");
+      } catch {
+        // ignore storage errors
+      }
+    }
+    if (mountedRef.current) {
           setDb((prev) => {
             if (!prev) return prev;
             let next = optimisticPatch

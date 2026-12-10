@@ -1,9 +1,29 @@
-import { withDbWrite, jsonOk, jsonError, generateId } from "@/lib/db";
+import {
+  withDbWrite,
+  jsonOk,
+  jsonError,
+  generateId,
+  assertSameOrigin,
+  detectDeviceMetadata,
+} from "@/lib/db";
 import { nowISO } from "@/lib/date-utils";
 import type { VisitorLog } from "@/lib/types";
 
 const CONTROL_CHAR_REGEX = /[\u0000-\u001F\u007F]/;
 const HOSTNAME_REGEX = /^[a-zA-Z0-9.-]{1,253}$/;
+const VISITOR_RATE_LIMITS = new Map<string, { count: number; resetAt: number }>();
+
+function isVisitorRateLimited(ip: string): boolean {
+  const now = Date.now();
+  const entry = VISITOR_RATE_LIMITS.get(ip);
+  if (!entry || entry.resetAt <= now) {
+    if (VISITOR_RATE_LIMITS.size > 2000) VISITOR_RATE_LIMITS.clear();
+    VISITOR_RATE_LIMITS.set(ip, { count: 1, resetAt: now + 60_000 });
+    return false;
+  }
+  entry.count += 1;
+  return entry.count > 60;
+}
 
 function isValidVisitorPath(path: string): boolean {
   if (!path || path.length > 500 || CONTROL_CHAR_REGEX.test(path)) return false;
@@ -24,6 +44,12 @@ function isValidReferrer(referrer: string): boolean {
 
 export async function POST(req: Request) {
   try {
+    const originErr = assertSameOrigin(req);
+    if (originErr) return originErr;
+    const { ip } = detectDeviceMetadata(req);
+    if (isVisitorRateLimited(ip)) {
+      return jsonError("Too many requests.", 429);
+    }
     const body = await req.json();
     const path = String(body?.path || "/").trim() || "/";
     const device: "Mobile" | "Desktop" = body?.device === "Mobile" ? "Mobile" : "Desktop";

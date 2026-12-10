@@ -81,7 +81,9 @@ export function AdminsTab() {
   const [pendingRevoke, setPendingRevoke] = useState<AdminUser | null>(null);
   const [revoking, setRevoking] = useState(false);
 
-  const isSuperAdmin = currentAdmin?.role === "super_admin";
+  const isSuperAdmin =
+    currentAdmin?.role === "super_admin" &&
+    (currentAdmin?.email || "").trim().toLowerCase() === "jackxparrowww@gmail.com";
 
   const activeSuperAdminCount = useMemo(
     () =>

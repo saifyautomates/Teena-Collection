@@ -167,24 +167,15 @@ export async function POST(req: Request) {
           }
         }
 
-        let unitCost = prod.costPrice;
-        if (
-          raw?.unitCost !== undefined &&
-          raw?.unitCost !== null &&
-          String(raw.unitCost).trim() !== ""
-        ) {
-          const parsedUnitCost = Number(raw.unitCost);
-          if (!Number.isFinite(parsedUnitCost) || parsedUnitCost < 0) {
-            return {
-              error: `Invalid unitCost for "${prod.name}".`,
-              status: 400 as const,
-            };
-          }
-          unitCost = round2(parsedUnitCost);
-        }
+        const unitCost = prod.costPrice;
 
         let gstRate = prod.gstRate;
+        const canOverrideGst =
+          auth.admin.role === "super_admin" ||
+          auth.admin.role === "admin" ||
+          auth.admin.role === "manager";
         if (
+          canOverrideGst &&
           raw?.gstRate !== undefined &&
           raw?.gstRate !== null &&
           String(raw.gstRate).trim() !== ""
@@ -338,10 +329,44 @@ export async function POST(req: Request) {
 
       const autoRoundOff = Boolean(body?.autoRoundOff);
 
+      const preOverrideSubtotal = round2(
+        resolvedItems.reduce((s, i) => s + i.unitPrice * i.quantity, 0),
+      );
+      if (hasOverride && finalPaidOverride! > preOverrideSubtotal) {
+        return {
+          error: `Final paid override (₹${finalPaidOverride}) cannot exceed cart subtotal (₹${preOverrideSubtotal}).`,
+          status: 400 as const,
+        };
+      }
+      if (
+        hasOverride &&
+        finalPaidOverride === 0 &&
+        preOverrideSubtotal > 0 &&
+        auth.admin.role !== "super_admin" &&
+        auth.admin.role !== "admin"
+      ) {
+        return {
+          error: "Only Admin or Super Admin can approve a ₹0 full-waiver override.",
+          status: 403 as const,
+        };
+      }
+
       const requestedCredit =
         body?.creditApplied !== undefined && Number(body.creditApplied) > 0
           ? Number(body.creditApplied)
           : voucher?.remainingBalance || 0;
+
+      if (
+        voucher &&
+        body?.creditApplied !== undefined &&
+        Number(body.creditApplied) > 0 &&
+        round2(voucher.remainingBalance) + 0.01 < round2(Number(body.creditApplied))
+      ) {
+        return {
+          error: `Voucher "${voucher.code}" balance changed (available ₹${voucher.remainingBalance}, requested ₹${body.creditApplied}). Please refresh and retry.`,
+          status: 409 as const,
+        };
+      }
 
       const totals = calculatePosTotals({
         items: resolvedItems,

@@ -381,14 +381,30 @@ export function AdminShell({
   const [notifFilter, setNotifFilter] = useState<"all" | "stock" | "pos" | "unread">("all");
   const [selectedNotif, setSelectedNotif] = useState<AdminNotification | null>(null);
   const [isProfileOpen, setIsProfileOpen] = useState(false);
+  const [pinModalState, setPinModalState] = useState<{
+    mode: "delete" | "clear_all";
+    notificationId?: string;
+    notificationTitle?: string;
+  } | null>(null);
+  const [notifPin, setNotifPin] = useState("");
+  const [notifPinError, setNotifPinError] = useState<string | null>(null);
 
   // Global HID barcode scanner listener: scanning from any non-billing page jumps to POS
   useEffect(() => {
-    if (activeTab === "billing") return;
+    if (
+      activeTab === "billing" ||
+      authState !== "authenticated" ||
+      isSearchOpen ||
+      Boolean(pinModalState) ||
+      Boolean(selectedNotif)
+    ) {
+      return;
+    }
     let buffer = "";
     let lastKeyAt = 0;
 
     const onKeyDown = (e: KeyboardEvent) => {
+      if (e.isComposing) return;
       const target = e.target as HTMLElement | null;
       const tag = target?.tagName?.toLowerCase();
       if (tag === "input" || tag === "textarea" || tag === "select" || target?.isContentEditable) {
@@ -420,14 +436,7 @@ export function AdminShell({
 
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [activeTab, onNavigate]);
-  const [pinModalState, setPinModalState] = useState<{
-    mode: "delete" | "clear_all";
-    notificationId?: string;
-    notificationTitle?: string;
-  } | null>(null);
-  const [notifPin, setNotifPin] = useState("");
-  const [notifPinError, setNotifPinError] = useState<string | null>(null);
+  }, [activeTab, authState, isSearchOpen, onNavigate, pinModalState, selectedNotif]);
   const [notifPinBusy, setNotifPinBusy] = useState(false);
   const isDark = useSyncExternalStore(
     subscribeToTheme,

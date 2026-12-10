@@ -183,9 +183,14 @@ export async function POST(req: Request) {
           requestedQtyByIndex.set(idx, prevRequested + takeQty);
           remainingToAllocate -= takeQty;
 
-          const netUnitPaid = round2(
-            saleItem.unitPrice * (sale.total / Math.max(sale.subtotal, 1)),
+          const totalSaleUnits = Math.max(
+            1,
+            sale.items.reduce((s, si) => s + Math.max(0, si.quantity), 0),
           );
+          const netUnitPaid =
+            sale.subtotal > 0
+              ? round2(saleItem.unitPrice * (sale.total / sale.subtotal))
+              : round2(sale.total / totalSaleUnits);
           const lineRefund = round2(netUnitPaid * takeQty);
 
           let resolvedVariantId = saleItem.variantId;

@@ -388,15 +388,31 @@ export function POSTab({
 
   useEffect(() => {
     if (typeof window === "undefined") return;
-    const timer = window.setTimeout(() => {
+    const persistNow = () => {
       try {
         window.localStorage.setItem(POS_TABS_STORAGE_KEY, JSON.stringify(tabs));
       } catch {
         // ignore storage quota/access errors
       }
-    }, 250);
-    return () => window.clearTimeout(timer);
+    };
+    const timer = window.setTimeout(persistNow, 250);
+    window.addEventListener("pagehide", persistNow);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener("pagehide", persistNow);
+    };
   }, [tabs]);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === POS_TABS_STORAGE_KEY && e.newValue) {
+        setTabs(loadStoredPosTabs());
+      }
+    };
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
+  }, []);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -527,6 +543,7 @@ export function POSTab({
 
   // Checkout submit lock
   const [submittingSale, setSubmittingSale] = useState(false);
+  const submittingSaleRef = useRef(false);
   const [holdingCart, setHoldingCart] = useState(false);
 
   const updateActiveTab = useCallback(
@@ -667,31 +684,27 @@ export function POSTab({
         return;
       }
 
-      const baseItems = activeTab.step === "success" ? [] : activeTab.items;
-      const existingQty = baseItems
-        .filter(
-          (i) =>
-            !i.isCustom &&
-            i.productId === product.id &&
-            (i.variantId || "") === (targetVariant?.id || ""),
-        )
-        .reduce((s, i) => s + i.quantity, 0);
-
-      if (existingQty + 1 > availableStock) {
-        toast.warning(`Only ${availableStock} unit(s) available for ${product.name}.`);
-        return;
-      }
-
       const unitPrice = targetVariant?.priceOverride ?? product.price;
       const sku = targetVariant?.sku || product.sku;
       const barcode = targetVariant?.barcode || product.barcode;
 
-      if (activeTab.step === "success") {
-        setEditingLineIdx(null);
-      }
-
+      let stockExceeded = false;
       updateActiveTab((tab) => {
         const baseTab = tab.step === "success" ? resetTabForNewSale(tab) : tab;
+        const existingQty = baseTab.items
+          .filter(
+            (i) =>
+              !i.isCustom &&
+              i.productId === product.id &&
+              (i.variantId || "") === (targetVariant?.id || ""),
+          )
+          .reduce((s, i) => s + i.quantity, 0);
+
+        if (existingQty + 1 > availableStock) {
+          stockExceeded = true;
+          return tab;
+        }
+
         const idx = baseTab.items.findIndex(
           (i) =>
             !i.isCustom &&
@@ -730,11 +743,20 @@ export function POSTab({
         };
       });
 
+      if (stockExceeded) {
+        toast.warning(`Only ${availableStock} unit(s) available for ${product.name}.`);
+        return;
+      }
+
+      if (activeTab.step === "success") {
+        setEditingLineIdx(null);
+      }
+
       toast.success(
         `Added ${product.name}${targetVariant ? ` (${targetVariant.size}/${targetVariant.color})` : ""}`,
       );
     },
-    [activeTab.items, activeTab.step, selectedVariantByProduct, toast, updateActiveTab],
+    [activeTab.step, selectedVariantByProduct, toast, updateActiveTab],
   );
 
   const handleBarcodeLookup = useCallback(
@@ -760,6 +782,20 @@ export function POSTab({
     },
     [products, addCatalogItemToCart, toast],
   );
+
+  // Consume any barcode scanned from another admin tab via AdminShell redirect
+  useEffect(() => {
+    if (typeof window === "undefined" || products.length === 0) return;
+    try {
+      const pending = window.sessionStorage.getItem("teena_pending_pos_scan");
+      if (pending && pending.trim()) {
+        window.sessionStorage.removeItem("teena_pending_pos_scan");
+        handleBarcodeLookup(pending.trim());
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }, [handleBarcodeLookup, products.length]);
 
   const handleCloseCamera = useCallback(() => {
     setCameraOpen(false);
@@ -935,11 +971,30 @@ export function POSTab({
         return;
       }
 
+      const LOCK_KEY = "teena_pos_offline_sync_lock_v1";
+      const lockOwner = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+      try {
+        const rawLock = window.localStorage.getItem(LOCK_KEY);
+        if (rawLock) {
+          const parsed = JSON.parse(rawLock) as { expiresAt?: number };
+          if (parsed?.expiresAt && parsed.expiresAt > Date.now()) {
+            return;
+          }
+        }
+        window.localStorage.setItem(
+          LOCK_KEY,
+          JSON.stringify({ owner: lockOwner, expiresAt: Date.now() + 30_000 }),
+        );
+      } catch {
+        // ignore storage lock errors
+      }
+
       syncingRef.current = true;
       setSyncingOffline(true);
       let syncedCount = 0;
       let failedCount = 0;
       let stoppedByNetwork = false;
+      let stoppedByAuth = false;
 
       try {
         const queued = await listOfflineSales();
@@ -968,6 +1023,16 @@ export function POSTab({
               await removeOfflineSale(item.idempotencyKey);
               syncedCount++;
               continue;
+            }
+
+            if (res.status === 401) {
+              await updateOfflineSaleStatus(item.idempotencyKey, {
+                status: "pending",
+                retryCount: item.retryCount,
+                lastError: "Session expired — sign in to resume sync",
+              });
+              stoppedByAuth = true;
+              break;
             }
 
             const errBody = await res.json().catch(() => null);
@@ -1017,6 +1082,8 @@ export function POSTab({
           toast.success(
             `Synced ${syncedCount} offline sale${syncedCount === 1 ? "" : "s"} to server`,
           );
+        } else if (stoppedByAuth) {
+          toast.warning("Admin session expired — sign in again to sync queued offline sales");
         } else if (failedCount > 0) {
           toast.warning(
             `${failedCount} queued sale${failedCount === 1 ? "" : "s"} failed validation — inspect Pending Sync queue`,
@@ -1027,6 +1094,14 @@ export function POSTab({
       } finally {
         syncingRef.current = false;
         setSyncingOffline(false);
+        try {
+          const rawLock = window.localStorage.getItem(LOCK_KEY);
+          if (rawLock && JSON.parse(rawLock)?.owner === lockOwner) {
+            window.localStorage.removeItem(LOCK_KEY);
+          }
+        } catch {
+          // ignore
+        }
         await refreshOfflineQueue();
       }
     },
@@ -1336,6 +1411,7 @@ export function POSTab({
   );
 
   const handleCompleteSale = async () => {
+    if (submittingSaleRef.current) return;
     if (activeTab.items.length === 0) {
       toast.error("POS cart is empty.");
       return;
@@ -1476,6 +1552,7 @@ export function POSTab({
       autoPrintSaleNow(completedSale);
     };
 
+    submittingSaleRef.current = true;
     setSubmittingSale(true);
     try {
       if (typeof navigator !== "undefined" && navigator.onLine === false) {
@@ -1510,6 +1587,7 @@ export function POSTab({
         toast.error((err as Error).message || "POS checkout failed.");
       }
     } finally {
+      submittingSaleRef.current = false;
       setSubmittingSale(false);
     }
   };

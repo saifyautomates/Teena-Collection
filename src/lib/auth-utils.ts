@@ -109,13 +109,24 @@ export function getSessionSigningSecret(): string {
   if (configured.length >= 16) {
     return configured;
   }
-  const seed =
-    process.env.SUPABASE_SERVICE_ROLE_KEY ||
-    process.env.JACK_ADMIN_PASSWORD ||
-    `${process.env.VERCEL_PROJECT_ID || "local"}:${process.env.VERCEL_GIT_COMMIT_SHA || "teena-collection-server-secret"}`;
+  const strongSeed =
+    process.env.SUPABASE_SERVICE_ROLE_KEY?.trim() ||
+    process.env.JACK_ADMIN_PASSWORD?.trim();
+  if (strongSeed) {
+    return crypto
+      .createHash("sha256")
+      .update(`teena-collection-session-secret:${strongSeed}`)
+      .digest("hex");
+  }
+  if (isStrictProductionAuth()) {
+    throw new Error(
+      "Server auth configuration error: SESSION_SECRET (min 16 chars) is required in production.",
+    );
+  }
+  const devSeed = `${process.env.VERCEL_PROJECT_ID || "local"}:${process.env.VERCEL_GIT_COMMIT_SHA || "teena-collection-server-secret"}`;
   return crypto
     .createHash("sha256")
-    .update(`teena-collection-session-secret:${seed}`)
+    .update(`teena-collection-session-secret:${devSeed}`)
     .digest("hex");
 }
 
@@ -260,13 +271,16 @@ export function ensureBootstrapAdmins(db: StoreDatabase): void {
     db.admins = [];
   }
 
-  const strict = isStrictProductionAuth();
+  const strict = isStrictProductionAuth() || process.env.NODE_ENV === "production";
+  const allowDevDefaults = process.env.ALLOW_DEV_DEFAULT_PASSWORDS === "true";
   const envJackPassword = process.env.JACK_ADMIN_PASSWORD?.trim();
   const envBootstrapPassword = process.env.ADMIN_BOOTSTRAP_PASSWORD?.trim();
 
-  const jackPassword = envJackPassword || (strict ? undefined : "312027");
+  const jackPassword =
+    envJackPassword || (!strict || allowDevDefaults ? "312027" : undefined);
   const bootstrapPassword =
-    envBootstrapPassword || (strict ? undefined : "TeenaAdmin@2026");
+    envBootstrapPassword ||
+    (!strict || allowDevDefaults ? "TeenaAdmin@2026" : undefined);
 
   const hasJack = db.admins.some(
     (a) =>

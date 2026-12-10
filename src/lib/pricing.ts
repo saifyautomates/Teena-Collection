@@ -423,6 +423,7 @@ export function calculatePosTotals({
       : round2(subtotal - couponDiscount - manualDiscount),
   );
 
+  const effectiveCouponDiscount = hasOverride ? 0 : couponDiscount;
   const discountAmount = hasOverride
     ? Math.max(0, round2(subtotal - netGoodsTotal))
     : round2(couponDiscount + manualDiscount);
@@ -443,7 +444,7 @@ export function calculatePosTotals({
     subtotal,
     mrpTotal,
     productSavings: Math.max(0, round2(mrpTotal - subtotal)),
-    couponDiscount,
+    couponDiscount: effectiveCouponDiscount,
     manualDiscount,
     discountAmount,
     taxableSubtotal,

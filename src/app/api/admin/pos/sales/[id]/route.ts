@@ -9,6 +9,7 @@ import {
 } from "@/lib/db";
 import { nowISO } from "@/lib/date-utils";
 import { calculateCouponDiscount, round2 } from "@/lib/pricing";
+import { generateUniqueVoucherCode } from "../../returns/_helpers";
 
 export async function DELETE(
   req: Request,
@@ -67,15 +68,20 @@ export async function DELETE(
           (v) => v.code.toUpperCase() === sale.creditVoucherCode!.toUpperCase(),
         );
         if (voucher) {
-          voucher.remainingBalance = round2(voucher.remainingBalance + sale.creditApplied);
-          voucher.status = voucher.remainingBalance > 0 ? "active" : "consumed";
+          if (voucher.status !== "settled") {
+            voucher.remainingBalance = round2(voucher.remainingBalance + sale.creditApplied);
+            voucher.status = voucher.remainingBalance > 0 ? "active" : "consumed";
+          }
           voucher.updatedAt = ts;
           voucher.ledger.push({
             id: generateId("vled"),
             type: "BALANCE_ADJUSTED",
             amount: sale.creditApplied,
             reference: sale.invoiceNumber,
-            note: "Restored on POS bill deletion",
+            note:
+              voucher.status === "settled"
+                ? "Deletion recorded (voucher remains settled)"
+                : "Restored on POS bill deletion",
             createdAt: ts,
           });
         }
@@ -114,6 +120,39 @@ export async function DELETE(
           (r) => r.id === sale.exchangeReturnId || r.exchangeSaleId === sale.id,
         );
         if (linkedReturn) {
+          const creditToPreserve = round2(
+            sale.exchangeCreditApplied || linkedReturn.exchangeCreditApplied || 0,
+          );
+          if (creditToPreserve > 0 && !sale.creditVoucherCode && !linkedReturn.voucherCode) {
+            const code = generateUniqueVoucherCode(db);
+            if (code) {
+              const newVoucherId = generateId("vch");
+              db.returnVouchers.unshift({
+                id: newVoucherId,
+                code,
+                customerId: linkedReturn.customerId,
+                customerName: linkedReturn.customerName,
+                customerPhone: linkedReturn.customerPhone || "",
+                sourceInvoiceNumber: linkedReturn.invoiceNumber,
+                originalAmount: creditToPreserve,
+                remainingBalance: creditToPreserve,
+                status: "active",
+                ledger: [
+                  {
+                    id: generateId("vled"),
+                    type: "CREDIT_ISSUED",
+                    amount: creditToPreserve,
+                    reference: sale.invoiceNumber,
+                    note: `Issued on deletion of 1-step exchange bill ${sale.invoiceNumber}`,
+                    createdAt: ts,
+                  },
+                ],
+                createdAt: ts,
+                updatedAt: ts,
+              });
+              linkedReturn.voucherCode = code;
+            }
+          }
           linkedReturn.exchangeSaleId = undefined;
           linkedReturn.exchangeCreditApplied = 0;
         }

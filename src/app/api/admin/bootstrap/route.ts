@@ -82,9 +82,14 @@ export async function GET(req: Request) {
         policies: [],
         marketing: safeDb.marketing,
         settings: safeDb.settings,
-        admins: canAdmins || canSessions ? safeDb.admins : [sanitizeAdminForClient(auth.admin)],
+        admins: canAdmins ? safeDb.admins : [sanitizeAdminForClient(auth.admin)],
         sessions: canSessions ? safeDb.sessions : [],
-        notifications: safeDb.notifications,
+        notifications: safeDb.notifications.filter(
+          (n) =>
+            n.channel === "offline_pos" ||
+            n.targetTab === "products" ||
+            n.targetTab === "billing",
+        ),
         visitors: [],
         activities: canAnalytics ? visibleActivities.slice(0, 15) : [],
         heldPosCarts: safeDb.heldPosCarts,
@@ -95,7 +100,7 @@ export async function GET(req: Request) {
 
     return jsonOk({
       ...safeDb,
-      admins: canAdmins || canSessions ? safeDb.admins : [sanitizeAdminForClient(auth.admin)],
+      admins: canAdmins ? safeDb.admins : [sanitizeAdminForClient(auth.admin)],
       sessions: canSessions ? safeDb.sessions : [],
       orders: canOrders ? safeDb.orders : [],
       onlineReturns: canOrders ? safeDb.onlineReturns : [],

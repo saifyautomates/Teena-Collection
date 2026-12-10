@@ -477,6 +477,43 @@ export function calculateFinancialMetrics({
     }
   }
 
+  // Reverse COGS & units for refunded online returns in this period
+  for (const ret of onlineReturns || []) {
+    if (ret.status !== "refunded" || !inPeriod(ret.updatedAt || ret.createdAt)) continue;
+    const linked = orderById.get(ret.orderId);
+    if (!linked || !isValidOnlineOrder(linked)) continue;
+    for (const retItem of ret.items || []) {
+      if (retItem.qcStatus === "rejected") continue;
+      const retQty = Math.max(
+        0,
+        Number(
+          retItem.qcInspectedQty !== undefined
+            ? retItem.qcInspectedQty
+            : retItem.quantity || 0,
+        ),
+      );
+      if (retQty <= 0) continue;
+      unitsSold -= retQty;
+      const matchedOrderItem =
+        (retItem.variantId
+          ? linked.items.find(
+              (oi) =>
+                oi.variantId === retItem.variantId &&
+                (!retItem.productId || oi.productId === retItem.productId),
+            )
+          : undefined) ||
+        (retItem.sku
+          ? linked.items.find((oi) => oi.sku === retItem.sku)
+          : undefined) ||
+        linked.items.find((oi) => oi.productId === retItem.productId);
+      const unitCost =
+        Number(matchedOrderItem?.unitCost || 0) > 0
+          ? Number(matchedOrderItem!.unitCost)
+          : productById.get(retItem.productId)?.costPrice || 0;
+      onlineCogs = round2(onlineCogs - unitCost * retQty);
+    }
+  }
+
   const totalCogs = round2(onlineCogs + posCogs);
   const netProfit = round2(netSales - totalCogs);
   const profitMarginPct = netSales > 0 ? round2((netProfit / netSales) * 100) : 0;

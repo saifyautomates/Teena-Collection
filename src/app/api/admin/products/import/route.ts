@@ -248,22 +248,31 @@ export async function POST(req: Request) {
         }
 
         const variants: ProductVariant[] = Array.isArray(row.variants)
-          ? row.variants.map((v, vIdx) => ({
-              id: generateId("var"),
-              size: String(v.size || "Free Size"),
-              color: String(v.color || "Classic"),
-              colorHex: v.colorHex,
-              sku: String(v.sku || `${sku}-V${vIdx + 1}`).toUpperCase(),
-              barcode: String(v.barcode || generateBarcode13()),
-              stock: Math.max(0, Math.floor(Number(v.stock ?? 0))),
-              priceOverride:
-                v.priceOverride !== undefined &&
-                v.priceOverride !== null &&
-                String(v.priceOverride).trim() !== "" &&
-                Number(v.priceOverride) > 0
-                  ? Number(v.priceOverride)
-                  : undefined,
-            }))
+          ? row.variants.map((v, vIdx) => {
+              const nextSku = String(v.sku || `${sku}-V${vIdx + 1}`).toUpperCase();
+              const nextBarcode = v.barcode ? String(v.barcode) : "";
+              const matchedExistingVar = existing?.variants.find(
+                (ev) =>
+                  ev.sku.toUpperCase() === nextSku ||
+                  (nextBarcode && ev.barcode === nextBarcode),
+              );
+              return {
+                id: matchedExistingVar?.id || generateId("var"),
+                size: String(v.size || "Free Size"),
+                color: String(v.color || "Classic"),
+                colorHex: v.colorHex,
+                sku: nextSku,
+                barcode: nextBarcode || matchedExistingVar?.barcode || generateBarcode13(),
+                stock: Math.max(0, Math.floor(Number(v.stock ?? 0))),
+                priceOverride:
+                  v.priceOverride !== undefined &&
+                  v.priceOverride !== null &&
+                  String(v.priceOverride).trim() !== "" &&
+                  Number(v.priceOverride) > 0
+                    ? Number(v.priceOverride)
+                    : undefined,
+              };
+            })
           : [];
 
         if (existing) {
