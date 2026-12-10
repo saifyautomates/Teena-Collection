@@ -869,7 +869,7 @@ export function AdminShell({
 
       {/* Desktop Collapsible Sidebar */}
       <aside
-        className={`hidden lg:flex flex-col border-r border-border bg-card shadow-[var(--shadow-card)] transition-all duration-200 shrink-0 ${
+        className={`hidden lg:flex flex-col border-r border-[#3C473D] bg-[#2D362E] text-[#F5EFE6] shadow-[var(--shadow-card)] transition-all duration-200 shrink-0 ${
           sidebarCollapsed ? "w-[74px]" : "w-64"
         }`}
       >
