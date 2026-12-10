@@ -1,30 +1,12 @@
 "use client";
 
-import React, { useRef } from "react";
+import React from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { MapPin } from "lucide-react";
 import { useStorefront } from "@/components/storefront/StorefrontContext";
 
 export function Header() {
-  const { data, isAdmin } = useStorefront();
-  const router = useRouter();
-  const tapCountRef = useRef(0);
-  const tapTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  const handleLogoTap = (e: React.MouseEvent) => {
-    tapCountRef.current += 1;
-    if (tapTimerRef.current) clearTimeout(tapTimerRef.current);
-    if (tapCountRef.current >= 3) {
-      e.preventDefault();
-      tapCountRef.current = 0;
-      router.push("/admin");
-      return;
-    }
-    tapTimerRef.current = setTimeout(() => {
-      tapCountRef.current = 0;
-    }, 1200);
-  };
+  const { data } = useStorefront();
   const brandName = data?.settings.brandName || "Teena Collection";
   const waRaw =
     data?.marketing.whatsappNumber ||
@@ -42,10 +24,7 @@ export function Header() {
           href="/"
           className="flex items-center gap-2.5 group shrink-0 rounded-full py-1 pr-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8B2020] focus-visible:ring-offset-2"
         >
-          <span
-            onClick={handleLogoTap}
-            className="w-9 h-9 rounded-full overflow-hidden border border-[#D4B475]/60 bg-[#FAF6F0] flex items-center justify-center shrink-0 cursor-pointer select-none"
-          >
+          <span className="w-9 h-9 rounded-full overflow-hidden border border-[#D4B475]/60 bg-[#FAF6F0] flex items-center justify-center shrink-0">
             <img
               src="/logo.jpg"
               alt={brandName}
@@ -66,15 +45,13 @@ export function Header() {
             <span>In-Store Only</span>
           </Link>
 
-          {isAdmin && (
-            <Link
-              href="/admin"
-              prefetch={false}
-              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full border border-[#EAE4DC] bg-white px-3.5 py-2 text-xs sm:text-sm font-medium text-[#2C1E24] hover:bg-[#EFEAE3] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8B2020] focus-visible:ring-offset-2"
-            >
-              <span>Admin Panel</span>
-            </Link>
-          )}
+          <Link
+            href="/admin"
+            prefetch={false}
+            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full border border-[#EAE4DC] bg-white px-3.5 py-2 text-xs sm:text-sm font-medium text-[#2C1E24] hover:bg-[#EFEAE3] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8B2020] focus-visible:ring-offset-2"
+          >
+            <span>Admin Panel</span>
+          </Link>
 
           <a
             href={waUrl}

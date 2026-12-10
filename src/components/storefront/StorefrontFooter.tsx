@@ -178,13 +178,6 @@ export function StorefrontFooter() {
             >
               Visit Boutique
             </Link>
-            <Link
-              href="/admin"
-              prefetch={false}
-              className="inline-flex min-h-[44px] sm:min-h-0 items-center px-1 hover:text-[#8B2020] font-semibold rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8B2020] focus-visible:ring-offset-2"
-            >
-              Admin Portal
-            </Link>
           </div>
         </div>
       </div>

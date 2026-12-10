@@ -22,7 +22,7 @@ export async function POST(req: Request) {
       if (action === "delete" || action === "clear_all") {
         const expectedPin = String(
           (db.settings as unknown as Record<string, unknown>)?.admin_notification_delete_pin ||
-            "312027",
+            "1789",
         ).trim();
         if (!pin || pin !== expectedPin) {
           throw new Error("PIN_REQUIRED: Invalid or missing notification delete PIN.");

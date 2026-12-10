@@ -507,7 +507,7 @@
     "featureSwatches": true,
     "featureStickyCart": true,
     "urgencyDispatchCutoffHour": 16,
-    "admin_notification_delete_pin": "312027"
+    "admin_notification_delete_pin": "1789"
   },
   "admins": [
     {
