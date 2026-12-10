@@ -9,17 +9,42 @@ import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 export function Header() {
   const { data } = useStorefront();
   const [googleEmail, setGoogleEmail] = useState<string | null>(null);
+  const [isGoogleAdmin, setIsGoogleAdmin] = useState(false);
   const [authBusy, setAuthBusy] = useState(false);
+
+  const verifyAdminEmail = async (email: string | null) => {
+    if (!email) {
+      setIsGoogleAdmin(false);
+      return;
+    }
+    try {
+      const res = await fetch("/api/store/admin-check", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email }),
+      });
+      const json = await res.json();
+      setIsGoogleAdmin(Boolean(json?.isAdmin));
+    } catch {
+      setIsGoogleAdmin(false);
+    }
+  };
 
   useEffect(() => {
     const supabase = getSupabaseBrowserClient();
     if (!supabase) return;
     let mounted = true;
     void supabase.auth.getUser().then(({ data: userRes }) => {
-      if (mounted) setGoogleEmail(userRes.user?.email ?? null);
+      if (!mounted) return;
+      const email = userRes.user?.email ?? null;
+      setGoogleEmail(email);
+      void verifyAdminEmail(email);
     });
     const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
-      if (mounted) setGoogleEmail(session?.user?.email ?? null);
+      if (!mounted) return;
+      const email = session?.user?.email ?? null;
+      setGoogleEmail(email);
+      void verifyAdminEmail(email);
     });
     return () => {
       mounted = false;
@@ -48,6 +73,7 @@ export function Header() {
     if (!supabase) return;
     await supabase.auth.signOut();
     setGoogleEmail(null);
+    setIsGoogleAdmin(false);
   };
   const brandName = data?.settings.brandName || "Teena Collection";
   const waRaw =
@@ -87,13 +113,15 @@ export function Header() {
             <span>In-Store Only</span>
           </Link>
 
-          <Link
-            href="/admin"
-            prefetch={false}
-            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full border border-[#EAE4DC] bg-white px-3.5 py-2 text-xs sm:text-sm font-medium text-[#2C1E24] hover:bg-[#EFEAE3] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8B2020] focus-visible:ring-offset-2"
-          >
-            <span>Admin Panel</span>
-          </Link>
+          {isGoogleAdmin && (
+            <Link
+              href="/admin"
+              prefetch={false}
+              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full border border-[#EAE4DC] bg-white px-3.5 py-2 text-xs sm:text-sm font-medium text-[#2C1E24] hover:bg-[#EFEAE3] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8B2020] focus-visible:ring-offset-2"
+            >
+              <span>Admin Panel</span>
+            </Link>
+          )}
 
           {googleEmail ? (
             <button
