@@ -80,7 +80,7 @@ export const ADMIN_NAV_ITEMS: NavItemConfig[] = [
   },
   {
     key: "billing",
-    label: "POS & Billing",
+    label: "Billing",
     description: "Boutique point of sale, returns, labels & offline analytics",
     group: "Operations",
     icon: ShoppingCart,
