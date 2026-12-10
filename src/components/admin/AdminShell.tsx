@@ -107,13 +107,6 @@ export const ADMIN_NAV_ITEMS: NavItemConfig[] = [
     icon: LayoutGrid,
   },
   {
-    key: "coupons",
-    label: "Coupons",
-    description: "POS promo codes, discount caps & validity",
-    group: "Operations",
-    icon: Tag,
-  },
-  {
     key: "customers",
     label: "Customers",
     description: "Boutique customer profiles, credits & POS purchase history",
