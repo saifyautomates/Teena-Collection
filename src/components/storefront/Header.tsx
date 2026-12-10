@@ -99,24 +99,24 @@ export function Header() {
 
   return (
     <header className="sticky top-0 z-50 bg-[#FAF8F5]/95 backdrop-blur-md border-b border-[#EAE4DC]">
-      <div className="max-w-6xl mx-auto px-4 sm:px-8 h-16 flex items-center justify-between gap-3">
+      <div className="max-w-6xl mx-auto px-3 sm:px-8 h-14 sm:h-16 flex items-center justify-between gap-2 sm:gap-3">
         <Link
           href="/"
-          className="flex items-center gap-2.5 group shrink-0 rounded-full py-1 pr-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8B2020] focus-visible:ring-offset-2"
+          className="flex items-center gap-2 sm:gap-2.5 group min-w-0 shrink rounded-full py-1 pr-1 sm:pr-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8B2020] focus-visible:ring-offset-2"
         >
-          <span className="w-9 h-9 rounded-full overflow-hidden border border-[#D4B475]/60 bg-[#FAF6F0] flex items-center justify-center shrink-0">
+          <span className="w-8 h-8 sm:w-9 sm:h-9 rounded-full overflow-hidden border border-[#D4B475]/60 bg-[#FAF6F0] flex items-center justify-center shrink-0">
             <img
               src="/logo.jpg"
               alt={brandName}
               className="size-full object-cover"
             />
           </span>
-          <span className="font-serif text-xl sm:text-2xl font-semibold tracking-tight text-[#9D4E4E]">
+          <span className="font-serif text-base sm:text-2xl font-semibold tracking-tight text-[#9D4E4E] truncate">
             {brandName}
           </span>
         </Link>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
           <Link
             href="/#visit"
             className="hidden sm:inline-flex min-h-[44px] items-center gap-1.5 rounded-full border border-[#EAE4DC] bg-white px-3.5 py-2 text-xs sm:text-sm font-semibold text-[#2C1E24] hover:bg-[#EFEAE3] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8B2020] focus-visible:ring-offset-2"
@@ -129,9 +129,10 @@ export function Header() {
             <Link
               href="/admin"
               prefetch={false}
-              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full border border-[#EAE4DC] bg-white px-3.5 py-2 text-xs sm:text-sm font-medium text-[#2C1E24] hover:bg-[#EFEAE3] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8B2020] focus-visible:ring-offset-2"
+              className="inline-flex min-h-[38px] sm:min-h-[44px] items-center gap-1 sm:gap-1.5 rounded-full border border-[#EAE4DC] bg-white px-2.5 sm:px-3.5 py-1.5 sm:py-2 text-[11px] sm:text-sm font-medium text-[#2C1E24] hover:bg-[#EFEAE3] transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8B2020] focus-visible:ring-offset-2"
             >
-              <span>Admin Panel</span>
+              <span className="sm:hidden">Admin</span>
+              <span className="hidden sm:inline">Admin Panel</span>
             </Link>
           )}
 
@@ -140,19 +141,20 @@ export function Header() {
               type="button"
               onClick={() => void handleGoogleSignOut()}
               title={`Signed in as ${googleEmail}`}
-              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full border border-[#EAE4DC] bg-white px-3.5 py-2 text-xs sm:text-sm font-medium text-[#2C1E24] hover:bg-[#EFEAE3] transition-colors cursor-pointer"
+              className="inline-flex min-h-[38px] sm:min-h-[44px] items-center gap-1 sm:gap-1.5 rounded-full border border-[#EAE4DC] bg-white px-2.5 sm:px-3.5 py-1.5 sm:py-2 text-[11px] sm:text-sm font-medium text-[#2C1E24] hover:bg-[#EFEAE3] transition-colors cursor-pointer whitespace-nowrap"
             >
-              <span className="max-w-[110px] truncate">{googleEmail.split("@")[0]}</span>
-              <LogOut className="size-3.5 text-[#8B2020]" />
+              <span className="max-w-[72px] sm:max-w-[110px] truncate">{googleEmail.split("@")[0]}</span>
+              <LogOut className="size-3.5 text-[#8B2020] shrink-0" />
             </button>
           ) : (
             <button
               type="button"
               disabled={authBusy}
               onClick={() => void handleGoogleSignIn()}
-              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full border border-[#EAE4DC] bg-white px-3.5 py-2 text-xs sm:text-sm font-medium text-[#2C1E24] hover:bg-[#EFEAE3] transition-colors cursor-pointer disabled:opacity-60"
+              className="inline-flex min-h-[38px] sm:min-h-[44px] items-center gap-1 sm:gap-1.5 rounded-full border border-[#EAE4DC] bg-white px-2.5 sm:px-3.5 py-1.5 sm:py-2 text-[11px] sm:text-sm font-medium text-[#2C1E24] hover:bg-[#EFEAE3] transition-colors cursor-pointer disabled:opacity-60 whitespace-nowrap"
             >
-              <span>{authBusy ? "Connecting…" : "Login with Google"}</span>
+              <span>{authBusy ? "Connecting…" : "Login"}</span>
+              {!authBusy && <span className="hidden sm:inline">with Google</span>}
             </button>
           )}
 

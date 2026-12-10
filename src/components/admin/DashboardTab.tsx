@@ -549,7 +549,7 @@ export function DashboardTab({
       )}
 
       {/* Band 1: Editorial Hero Banner (outer container unclipped so Date Range dropdown never clips) */}
-      <section className="relative rounded-3xl border border-[#E4DDD2] dark:border-border bg-[#EFE8DE] dark:bg-card min-h-[168px] shadow-[var(--shadow-card)]">
+      <section className="relative rounded-3xl border border-[#E4DDD2] dark:border-border bg-[#EFE8DE] dark:bg-card min-h-[140px] sm:min-h-[168px] shadow-[var(--shadow-card)]">
         {/* Inner clipped background & photography wrapper */}
         <div className="pointer-events-none absolute inset-0 overflow-hidden rounded-3xl">
           <img
@@ -603,7 +603,7 @@ export function DashboardTab({
         </div>
 
         {/* Top-Right Floating Controls (Date Range, Download CSV, Refresh) */}
-        <div className="relative sm:absolute sm:top-3.5 sm:right-3.5 z-30 flex flex-wrap items-center gap-2 px-6 pt-4 sm:p-0">
+        <div className="relative sm:absolute sm:top-3.5 sm:right-3.5 z-30 flex flex-wrap items-center gap-1.5 sm:gap-2 px-4 pt-3.5 sm:p-0">
           {/* IST Date Range Selector */}
           <div className="relative" ref={dateDropdownRef}>
             <button
@@ -611,7 +611,7 @@ export function DashboardTab({
               onClick={() => setIsDateDropdownOpen((prev) => !prev)}
               aria-expanded={isDateDropdownOpen}
               aria-label={`Date range: ${activeDateLabel} (${reportingBounds.dateRangeText})`}
-              className="flex items-center gap-2 rounded-full border border-[#DDD5C8] dark:border-border bg-[#FAF7F2]/95 dark:bg-popover px-3.5 py-1.5 text-xs font-medium text-foreground shadow-xs hover:bg-card transition cursor-pointer"
+              className="flex items-center gap-1.5 sm:gap-2 rounded-full border border-[#DDD5C8] dark:border-border bg-[#FAF7F2]/95 dark:bg-popover px-2.5 sm:px-3.5 py-1.5 text-[11px] sm:text-xs font-medium text-foreground shadow-xs hover:bg-card transition cursor-pointer"
             >
               <Calendar className="size-3.5 text-[#4A463F] dark:text-muted-foreground shrink-0" />
               <span className="truncate max-w-[200px] sm:max-w-none">
@@ -714,10 +714,11 @@ export function DashboardTab({
             type="button"
             onClick={handleDownloadCsv}
             title="Download reconciled CSV report"
-            className="flex items-center gap-1.5 rounded-full border border-[#DDD5C8] dark:border-border bg-[#FAF7F2]/95 dark:bg-popover px-3.5 py-1.5 text-xs font-medium text-foreground shadow-xs hover:bg-card transition cursor-pointer"
+            className="flex items-center gap-1.5 rounded-full border border-[#DDD5C8] dark:border-border bg-[#FAF7F2]/95 dark:bg-popover px-2.5 sm:px-3.5 py-1.5 text-[11px] sm:text-xs font-medium text-foreground shadow-xs hover:bg-card transition cursor-pointer"
           >
             <Download className="size-3.5 text-[#4A463F] dark:text-muted-foreground" />
-            <span>Download CSV</span>
+            <span className="sm:hidden">CSV</span>
+            <span className="hidden sm:inline">Download CSV</span>
           </button>
 
           {/* Refresh */}
@@ -726,7 +727,7 @@ export function DashboardTab({
             onClick={() => void refresh(false)}
             disabled={refreshing}
             title="Refresh dashboard metrics"
-            className="flex items-center gap-1.5 rounded-full border border-[#DDD5C8] dark:border-border bg-[#FAF7F2]/95 dark:bg-popover px-3.5 py-1.5 text-xs font-medium text-foreground shadow-xs hover:bg-card transition cursor-pointer disabled:opacity-60"
+            className="flex items-center gap-1.5 rounded-full border border-[#DDD5C8] dark:border-border bg-[#FAF7F2]/95 dark:bg-popover px-2.5 sm:px-3.5 py-1.5 text-[11px] sm:text-xs font-medium text-foreground shadow-xs hover:bg-card transition cursor-pointer disabled:opacity-60"
           >
             <RefreshCw
               className={`size-3.5 ${
@@ -738,16 +739,16 @@ export function DashboardTab({
         </div>
 
         {/* Left Editorial Brand Block */}
-        <div className="relative z-10 px-6 sm:px-8 py-5 max-w-md">
-          <h2 className="font-serif text-3xl sm:text-[36px] font-semibold tracking-tight text-[#1E241F] dark:text-foreground leading-none">
+        <div className="relative z-10 px-4 sm:px-8 py-4 sm:py-5 max-w-md">
+          <h2 className="font-serif text-2xl sm:text-[36px] font-semibold tracking-tight text-[#1E241F] dark:text-foreground leading-none">
             Teena Collections
           </h2>
-          <p className="mt-2 text-[11px] font-medium uppercase tracking-[0.26em] text-[#4A463F] dark:text-muted-foreground">
+          <p className="mt-1.5 sm:mt-2 text-[10px] sm:text-[11px] font-medium uppercase tracking-[0.2em] sm:tracking-[0.26em] text-[#4A463F] dark:text-muted-foreground">
             FASHION · ELEGANCE · YOU ♡
           </p>
           <Link
             href="/"
-            className="mt-3.5 inline-flex items-center gap-2 rounded-full bg-[#2D362E] hover:bg-[#222923] dark:bg-primary dark:hover:bg-[var(--primary-hover)] px-5 py-2 text-xs font-medium text-[#FAF7F2] shadow-xs transition"
+            className="mt-3 sm:mt-3.5 inline-flex items-center gap-2 rounded-full bg-[#2D362E] hover:bg-[#222923] dark:bg-primary dark:hover:bg-[var(--primary-hover)] px-4 sm:px-5 py-1.5 sm:py-2 text-xs font-medium text-[#FAF7F2] shadow-xs transition"
           >
             <span>View Store</span>
             <ArrowRight className="size-3.5" />
@@ -756,7 +757,7 @@ export function DashboardTab({
       </section>
 
       {/* Band 2: 5 Soft-Ivory KPI Cards */}
-      <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-5">
+      <div className="grid grid-cols-2 gap-2.5 sm:gap-3.5 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-5">
         {/* 1. Total Sales */}
         <div
           role="button"
@@ -973,7 +974,7 @@ export function DashboardTab({
             }
           }}
           aria-label={`Cash Outstanding ${formatINR(metrics.cashOutstanding)}. View pending COD orders.`}
-          className="group relative overflow-hidden rounded-2xl border border-[#E6DFD3] dark:border-border bg-[#FAF7F2] dark:bg-card px-4 py-3.5 shadow-[var(--shadow-card)] hover:shadow-[var(--shadow-card-hover)] hover:border-[#D3CBC0] hover:-translate-y-0.5 transition-all duration-200 cursor-pointer flex flex-col justify-between min-h-[122px]"
+          className="col-span-2 sm:col-span-1 group relative overflow-hidden rounded-2xl border border-[#E6DFD3] dark:border-border bg-[#FAF7F2] dark:bg-card px-4 py-3.5 shadow-[var(--shadow-card)] hover:shadow-[var(--shadow-card-hover)] hover:border-[#D3CBC0] hover:-translate-y-0.5 transition-all duration-200 cursor-pointer flex flex-col justify-between min-h-[122px]"
         >
           <svg
             viewBox="0 0 240 120"

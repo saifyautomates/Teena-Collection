@@ -1045,8 +1045,8 @@ export function AdminShell({
       {/* Main Content Shell */}
       <div className="flex flex-1 flex-col min-w-0 overflow-hidden">
         {/* Sticky Top Navbar */}
-        <header className="sticky top-0 z-30 flex h-[68px] shrink-0 items-center justify-between border-b border-border bg-background/90 px-4 sm:px-6 backdrop-blur-md">
-          <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1 mr-2">
+        <header className="sticky top-0 z-30 flex h-[60px] sm:h-[68px] shrink-0 items-center justify-between border-b border-border bg-background/90 px-3 sm:px-6 backdrop-blur-md">
+          <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1 mr-2">
             <button
               type="button"
               onClick={() => setIsMobileMenuOpen(true)}
@@ -1059,7 +1059,7 @@ export function AdminShell({
 
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-2">
-                <h1 className="truncate font-serif text-[26px] sm:text-[28px] font-semibold tracking-tight text-foreground leading-none">
+                <h1 className="truncate font-serif text-[20px] sm:text-[28px] font-semibold tracking-tight text-foreground leading-none">
                   {activeTab === "dashboard" ? "Dashboard" : activeNavMeta.label}
                 </h1>
                 {activeTab === "billing" && activeSubtab && (
@@ -1402,7 +1402,7 @@ export function AdminShell({
         </header>
 
         {/* Main Workspace Scroll Area */}
-        <main className="flex-1 overflow-y-auto admin-scrollbar p-4 lg:px-6 lg:py-4">
+        <main className="flex-1 overflow-y-auto admin-scrollbar p-3 pb-24 sm:p-4 sm:pb-24 lg:px-6 lg:py-4 lg:pb-4">
           {error && db && (
             <div className="mb-4 flex items-center justify-between gap-3 rounded-2xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-xs text-rose-700 dark:text-rose-300">
               <div className="flex items-center gap-2">
@@ -1420,6 +1420,50 @@ export function AdminShell({
           )}
           {children}
         </main>
+
+        {/* Native-Style Mobile & Tablet Bottom Navigation Bar */}
+        <nav
+          aria-label="Mobile quick navigation"
+          className="fixed inset-x-0 bottom-0 z-30 flex items-center justify-around border-t border-border bg-background/95 px-2 pt-1.5 pb-[calc(0.45rem+env(safe-area-inset-bottom))] backdrop-blur-md lg:hidden"
+        >
+          {(
+            [
+              { id: "dashboard", label: "Home", icon: Home },
+              { id: "billing", label: "POS", icon: ShoppingCart },
+              { id: "sales", label: "Sales", icon: FileText },
+              { id: "products", label: "Stock", icon: Package },
+            ] as const
+          )
+            .filter((item) => canRoleAccessTab(currentAdmin?.role, item.id))
+            .map((item) => {
+              const Icon = item.icon;
+              const isActive = activeTab === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => onNavigate(item.id)}
+                  onMouseEnter={() => preloadAdminTab(item.id)}
+                  className={`flex min-w-[60px] flex-col items-center justify-center gap-0.5 rounded-2xl px-2.5 py-1.5 text-[10.5px] font-semibold transition cursor-pointer ${
+                    isActive
+                      ? "bg-primary/12 text-primary dark:bg-primary/20 dark:text-rose-300"
+                      : "text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  <Icon className="size-4" />
+                  <span>{item.label}</span>
+                </button>
+              );
+            })}
+          <button
+            type="button"
+            onClick={() => setIsMobileMenuOpen(true)}
+            className="flex min-w-[60px] flex-col items-center justify-center gap-0.5 rounded-2xl px-2.5 py-1.5 text-[10.5px] font-semibold text-muted-foreground hover:text-foreground transition cursor-pointer"
+          >
+            <Menu className="size-4" />
+            <span>More</span>
+          </button>
+        </nav>
       </div>
 
       {/* Notification Delete / Clear-All PIN Confirmation Modal */}
