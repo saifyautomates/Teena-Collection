@@ -62,7 +62,7 @@ export function CustomersTab({ initialCustomerId, deepLinkToken }: CustomersTabP
   const { toast } = useToast();
 
   const [activeSection, setActiveSection] = useState<"directory" | "offline" | "sessions">(
-    "directory",
+    "offline",
   );
   const [channelFilter, setChannelFilter] = useState<"all" | "POS" | "Online">("all");
   const [search, setSearch] = useState("");
