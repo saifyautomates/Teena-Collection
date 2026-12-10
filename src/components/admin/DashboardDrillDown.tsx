@@ -196,7 +196,10 @@ export function DashboardDrillDown({
           lineCost,
           lineProfit: round2(lineTotal - lineCost),
           creditAllocated: 0,
-          cashAllocated: o.paymentStatus === "paid" ? lineTotal : 0,
+          cashAllocated:
+            o.paymentStatus === "paid" || o.paymentStatus === "partially_refunded"
+              ? lineTotal
+              : 0,
         });
       });
     }
@@ -220,7 +223,7 @@ export function DashboardDrillDown({
         s.items.reduce((sum, it) => sum + Math.max(0, Number(it.quantity || 0)), 0),
       );
       const netSaleTotal = Math.max(0, round2(s.total));
-      let remainingCredit = Math.min(netSaleTotal, Math.max(0, Number(s.creditApplied || 0)));
+      const totalCredit = Math.min(netSaleTotal, Math.max(0, Number(s.creditApplied || 0)));
 
       activeItems.forEach(({ it, idx, netQty }) => {
         const rawLine = it.unitPrice * netQty;
@@ -228,9 +231,12 @@ export function DashboardDrillDown({
           fullBillSubtotal > 0
             ? round2((rawLine / fullBillSubtotal) * netSaleTotal)
             : round2((netQty / totalBillUnits) * netSaleTotal);
-        const creditForLine = Math.min(lineTotal, remainingCredit);
-        remainingCredit = Math.max(0, round2(remainingCredit - creditForLine));
-        const cashForLine = Math.max(0, round2(lineTotal - creditForLine));
+        const creditForLine =
+          netSaleTotal > 0 ? round2((lineTotal / netSaleTotal) * totalCredit) : 0;
+        const cashForLine =
+          s.paymentMethod === "Due"
+            ? 0
+            : Math.max(0, round2(lineTotal - creditForLine));
         const unitCost =
           Number(it.unitCost || 0) > 0
             ? Number(it.unitCost)
@@ -1015,6 +1021,7 @@ export function DashboardDrillDown({
 
     const filtered = list
       .filter((o) => {
+        if (!bounds.inCurrentPeriod(o.createdAt)) return false;
         if (!q) return true;
         return (
           o.orderNumber.toLowerCase().includes(q) ||

@@ -347,9 +347,9 @@ export function calculateFinancialMetrics({
   let onlineReturnsCount = 0;
   for (const ret of onlineReturns || []) {
     if (ret.status !== "refunded" || !inPeriod(ret.updatedAt || ret.createdAt)) continue;
-    onlineReturnsCount++;
     const linked = orderById.get(ret.orderId);
     if (linked && isValidOnlineOrder(linked)) {
+      onlineReturnsCount++;
       const amt = Math.min(
         Math.max(0, Number(linked.total || 0)),
         Math.max(0, Number(ret.refundAmount || 0)),
@@ -375,11 +375,25 @@ export function calculateFinancialMetrics({
 
   let posGrossCollected = 0;
   let creditUsed = 0;
+  let posCashOutstanding = 0;
+  let posDueCount = 0;
   for (const sale of validPos) {
     const saleTotal = Math.max(0, Number(sale.total || 0));
     const saleCredit = Math.min(saleTotal, Math.max(0, Number(sale.creditApplied || 0)));
+    const expectedAfterCredit = Math.max(0, round2(saleTotal - saleCredit));
+    const saleCollected =
+      sale.paymentMethod === "Due"
+        ? 0
+        : sale.moneyCollected !== undefined && Number.isFinite(Number(sale.moneyCollected))
+          ? Math.min(expectedAfterCredit, Math.max(0, round2(Number(sale.moneyCollected))))
+          : expectedAfterCredit;
+    const saleDue = Math.max(0, round2(expectedAfterCredit - saleCollected));
     creditUsed = round2(creditUsed + saleCredit);
-    posGrossCollected = round2(posGrossCollected + Math.max(0, round2(saleTotal - saleCredit)));
+    posGrossCollected = round2(posGrossCollected + saleCollected);
+    if (saleDue > 0) {
+      posCashOutstanding = round2(posCashOutstanding + saleDue);
+      posDueCount++;
+    }
   }
   const posMoneyCollected = round2(posGrossCollected - posCashUpiRefunds);
 
@@ -520,7 +534,8 @@ export function calculateFinancialMetrics({
 
   const unpaidOrders = validOrders.filter((o) => o.paymentStatus === "unpaid");
   const cashOutstanding = round2(
-    unpaidOrders.reduce((sum, o) => sum + Math.max(0, Number(o.total || 0)), 0),
+    unpaidOrders.reduce((sum, o) => sum + Math.max(0, Number(o.total || 0)), 0) +
+      posCashOutstanding,
   );
 
   const creditIssued = round2(
@@ -555,7 +570,7 @@ export function calculateFinancialMetrics({
     netProfit,
     profitMarginPct,
     cashOutstanding,
-    pendingCodCount: unpaidOrders.length,
+    pendingCodCount: unpaidOrders.length + posDueCount,
     onlineOrdersCount: validOrders.length,
     posSalesCount: validPos.length,
     totalTransactionsCount,

@@ -537,9 +537,7 @@ export function ProductsTab({
             return {
               ...prev,
               products: prev.products.map((p) =>
-                idSet.has(p.id)
-                  ? { ...p, isActive: true, stock: p.stock <= 0 ? 1 : p.stock }
-                  : p,
+                idSet.has(p.id) ? { ...p, isActive: true } : p,
               ),
             };
           }
@@ -549,8 +547,16 @@ export function ProductsTab({
               ...prev,
               products: prev.products.map((p) => {
                 if (!idSet.has(p.id)) return p;
-                if (p.variants.length > 0) return p;
-                return { ...p, stock: nextStock, isActive: nextStock > 0 ? true : p.isActive };
+                if (p.variants.length > 0) {
+                  const perVar = Math.floor(nextStock / p.variants.length);
+                  const rem = nextStock % p.variants.length;
+                  const variants = p.variants.map((v, idx) => ({
+                    ...v,
+                    stock: perVar + (idx < rem ? 1 : 0),
+                  }));
+                  return { ...p, variants, stock: nextStock };
+                }
+                return { ...p, stock: nextStock };
               }),
             };
           }
@@ -1064,9 +1070,7 @@ export function ProductsTab({
                             {formatINR(Math.abs(profitInfo.profit))}
                           </p>
                           <p className="text-[10px] font-semibold text-muted-foreground">
-                            {p.costPrice > 0
-                              ? `${((profitInfo.profit / p.costPrice) * 100).toFixed(1)}%`
-                              : `${profitInfo.marginPct.toFixed(1)}%`}
+                            {profitInfo.marginPct.toFixed(1)}% margin
                           </p>
                         </div>
                       </div>

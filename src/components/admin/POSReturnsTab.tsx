@@ -173,9 +173,14 @@ export function POSReturnsTab({ onUseCreditInPOS }: POSReturnsTabProps) {
     const soldQty = Math.max(0, Number(item.quantity || 0));
     const alreadyReturnedQty = Math.min(soldQty, Math.max(0, Number(item.returnedQty || 0)));
     const maxReturnableQty = Math.max(0, soldQty - alreadyReturnedQty);
-    const unitPaidPrice = round2(
-      item.unitPrice * (sale.total / Math.max(sale.subtotal, 1)),
+    const totalSaleUnits = Math.max(
+      1,
+      sale.items.reduce((s, si) => s + Math.max(0, Number(si.quantity || 0)), 0),
     );
+    const unitPaidPrice =
+      sale.subtotal > 0
+        ? round2(item.unitPrice * (sale.total / sale.subtotal))
+        : round2(sale.total / totalSaleUnits);
     return { soldQty, alreadyReturnedQty, maxReturnableQty, unitPaidPrice };
   };
 
@@ -452,8 +457,24 @@ export function POSReturnsTab({ onUseCreditInPOS }: POSReturnsTabProps) {
 
   const cappedRefundTotal = useMemo(() => {
     if (!selectedSale) return rawRefundTotal;
-    return round2(Math.min(rawRefundTotal, maxRemainingRefund));
-  }, [rawRefundTotal, selectedSale, maxRemainingRefund]);
+    let total = round2(Math.min(rawRefundTotal, maxRemainingRefund));
+    const allLinesFullyReturned = selectedSale.items.every((si, idx) => {
+      const prevRet = Math.max(0, Number(si.returnedQty || 0));
+      const nowRet = cart
+        .filter((c) => c.saleItemIndex === idx)
+        .reduce((s, c) => s + c.quantity, 0);
+      return prevRet + nowRet >= Math.max(0, Math.floor(si.quantity || 0));
+    });
+    const totalCartUnits = cart.reduce((s, c) => s + c.quantity, 0);
+    if (
+      allLinesFullyReturned &&
+      maxRemainingRefund > total &&
+      round2(maxRemainingRefund - total) <= 0.05 * Math.max(1, totalCartUnits)
+    ) {
+      total = maxRemainingRefund;
+    }
+    return total;
+  }, [cart, maxRemainingRefund, rawRefundTotal, selectedSale]);
 
   const exceedsCashCap = useMemo(
     () =>

@@ -1529,7 +1529,15 @@ export function POSTab({
         gstTotal: pricing.gstTotal,
         roundOff: pricing.roundOff,
         total: pricing.total,
-        moneyCollected: pricing.moneyCollected,
+        moneyCollected:
+          activeTab.paymentMethod === "Due"
+            ? 0
+            : activeTab.paymentMethod === "Cash" &&
+                cashTenderedNum !== undefined &&
+                cashTenderedNum >= 0 &&
+                cashTenderedNum < pricing.moneyCollected
+              ? round2(cashTenderedNum)
+              : pricing.moneyCollected,
         paymentMethod: activeTab.paymentMethod,
         splitBreakdown,
         cashTendered: cashTenderedNum,
@@ -1707,17 +1715,32 @@ export function POSTab({
                   </span>
                 )}
 
-                {count > 0 && (
-                  <span
-                    className={`rounded-full px-1.5 py-0.5 text-[10px] font-black tabular-nums ${
-                      isActive
-                        ? "bg-white/20 text-white"
-                        : "bg-primary/12 text-primary"
-                    }`}
-                  >
-                    {count} · {formatINR(round2(tab.items.reduce((s, i) => s + i.unitPrice * i.quantity, 0)))}
-                  </span>
-                )}
+                {count > 0 && (() => {
+                  const tabTotals = calculatePosTotals({
+                    items: tab.items,
+                    discountType: tab.discountType,
+                    discountValue: tab.discountValue,
+                    coupon: tab.appliedCoupon,
+                    creditApplied: 0,
+                    finalPaidOverride:
+                      tab.finalPaidOverride.trim() !== "" &&
+                      Number.isFinite(Number(tab.finalPaidOverride))
+                        ? Number(tab.finalPaidOverride)
+                        : undefined,
+                    autoRoundOff: tab.autoRoundOff,
+                  });
+                  return (
+                    <span
+                      className={`rounded-full px-1.5 py-0.5 text-[10px] font-black tabular-nums ${
+                        isActive
+                          ? "bg-white/20 text-white"
+                          : "bg-primary/12 text-primary"
+                      }`}
+                    >
+                      {count} · {formatINR(tabTotals.total)}
+                    </span>
+                  );
+                })()}
 
                 {tabs.length > 1 && (
                   <button
@@ -2588,14 +2611,21 @@ export function POSTab({
                   <input
                     type="number"
                     min={0}
+                    max={pricing.subtotal}
                     placeholder={String(pricing.total)}
                     value={activeTab.finalPaidOverride}
-                    onChange={(e) =>
-                      updateActiveTab((t) => ({
-                        ...t,
-                        finalPaidOverride: e.target.value,
-                      }))
-                    }
+                    onChange={(e) => {
+                      const raw = e.target.value;
+                      if (raw.trim() === "") {
+                        updateActiveTab((t) => ({ ...t, finalPaidOverride: "" }));
+                        return;
+                      }
+                      const num = Number(raw);
+                      const clamped = Number.isFinite(num)
+                        ? String(Math.max(0, Math.min(pricing.subtotal, num)))
+                        : "";
+                      updateActiveTab((t) => ({ ...t, finalPaidOverride: clamped }));
+                    }}
                     className="w-28 rounded-xl border border-[var(--input)] bg-[var(--surface-subtle)] px-2.5 py-1 text-right text-xs font-extrabold tabular-nums outline-none focus:border-primary"
                   />
                 </div>
@@ -3227,19 +3257,19 @@ export function POSTab({
                         0,
                       ),
                     );
-                    const profitExclTax = round2(pricing.taxableSubtotal - costExclTax);
+                    const profitAmount = round2(pricing.total - costExclTax);
                     return (
                       <div className="rounded-xl border border-emerald-500/25 bg-emerald-500/[0.07] px-3.5 py-2.5 text-xs space-y-1">
                         <p className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-800 dark:text-emerald-300">
                           ADMIN PROFIT
                         </p>
                         <div className="flex justify-between text-muted-foreground">
-                          <span>Cost of product (Excl. Tax)</span>
+                          <span>Cost of product</span>
                           <span className="tabular-nums font-semibold text-foreground">{formatINR(costExclTax)}</span>
                         </div>
                         <div className="flex justify-between font-extrabold text-emerald-700 dark:text-emerald-300">
-                          <span>Your profit (Excl. Tax)</span>
-                          <span className="tabular-nums">{formatINR(profitExclTax)}</span>
+                          <span>Your profit</span>
+                          <span className="tabular-nums">{formatINR(profitAmount)}</span>
                         </div>
                       </div>
                     );

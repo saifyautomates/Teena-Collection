@@ -598,10 +598,14 @@ function ProductFormInner({
       stock: 5,
     };
     setShowVariants(true);
-    setDraft((prev) => ({
-      ...prev,
-      variants: [...prev.variants, newVar],
-    }));
+    setDraft((prev) => {
+      const nextVars = [...prev.variants, newVar];
+      return {
+        ...prev,
+        variants: nextVars,
+        stock: nextVars.reduce((sum, v) => sum + Math.max(0, v.stock), 0),
+      };
+    });
   };
 
   const handleSave = useCallback(
@@ -1105,11 +1109,9 @@ function ProductFormInner({
                   </p>
                 </div>
                 <div className="text-right">
-                  <p className="text-[10px] font-semibold text-muted-foreground">Profit %</p>
+                  <p className="text-[10px] font-semibold text-muted-foreground">Margin %</p>
                   <p className="font-extrabold text-foreground tabular-nums">
-                    {draft.costPrice > 0
-                      ? `${((profitStats.profit / draft.costPrice) * 100).toFixed(1)}%`
-                      : `${profitStats.marginPct.toFixed(1)}%`}
+                    {profitStats.marginPct.toFixed(1)}%
                   </p>
                 </div>
               </div>
@@ -1449,12 +1451,16 @@ function ProductFormInner({
                           value={v.stock}
                           onChange={(e) => {
                             const val = Math.max(0, Math.floor(Number(e.target.value) || 0));
-                            setDraft((prev) => ({
-                              ...prev,
-                              variants: prev.variants.map((item, i) =>
+                            setDraft((prev) => {
+                              const nextVars = prev.variants.map((item, i) =>
                                 i === idx ? { ...item, stock: val } : item,
-                              ),
-                            }));
+                              );
+                              return {
+                                ...prev,
+                                variants: nextVars,
+                                stock: nextVars.reduce((sum, v) => sum + Math.max(0, v.stock), 0),
+                              };
+                            });
                           }}
                           aria-label="Variant stock"
                           className="sm:col-span-1 rounded-lg border border-border bg-card px-1.5 py-1 text-xs font-bold text-center text-foreground outline-none focus:border-primary tabular-nums"
@@ -1479,10 +1485,16 @@ function ProductFormInner({
                         <button
                           type="button"
                           onClick={() =>
-                            setDraft((prev) => ({
-                              ...prev,
-                              variants: prev.variants.filter((_, i) => i !== idx),
-                            }))
+                            setDraft((prev) => {
+                              const nextVars = prev.variants.filter((_, i) => i !== idx);
+                              return {
+                                ...prev,
+                                variants: nextVars,
+                                stock: nextVars.length > 0
+                                  ? nextVars.reduce((sum, v) => sum + Math.max(0, v.stock), 0)
+                                  : prev.stock,
+                              };
+                            })
                           }
                           aria-label="Delete variant row"
                           className="sm:col-span-1 flex items-center justify-center rounded-lg border border-rose-500/30 bg-rose-500/12 p-1 text-rose-700 hover:bg-rose-500/20 dark:text-rose-300 cursor-pointer transition"

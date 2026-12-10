@@ -304,40 +304,56 @@ export function DashboardTab({
     const periodPosSales = posSales.filter(
       (s) => s.status !== "voided" && reportingBounds.inCurrentPeriod(s.createdAt),
     );
-    const refundsBySale = new Map<string, number>();
-    for (const r of posReturns) {
-      refundsBySale.set(
-        r.posSaleId,
-        round2((refundsBySale.get(r.posSaleId) || 0) + Math.max(0, Number(r.totalRefund || 0))),
-      );
+    const periodPosReturns = posReturns.filter((r) =>
+      reportingBounds.inCurrentPeriod(r.createdAt),
+    );
+    const cashUpiRefundsTotal = round2(
+      periodPosReturns
+        .filter((r) => r.refundMethod === "Cash" || r.refundMethod === "UPI")
+        .reduce((sum, r) => sum + Math.max(0, Number(r.totalRefund || 0)), 0),
+    );
+    const creditRefundsBySale = new Map<string, number>();
+    for (const r of periodPosReturns) {
+      if (r.refundMethod === "StoreCredit") {
+        creditRefundsBySale.set(
+          r.posSaleId,
+          round2((creditRefundsBySale.get(r.posSaleId) || 0) + Math.max(0, Number(r.totalRefund || 0))),
+        );
+      }
     }
 
     let cashRev = 0;
     let upiRev = 0;
     let cardRev = 0;
     let creditRev = 0;
+    let otherRev = 0;
     let posCount = 0;
     let cashCount = 0;
     let upiCount = 0;
     let cardCount = 0;
 
     for (const s of periodPosSales) {
-      const refunded = refundsBySale.get(s.id) || 0;
-      const netSale = Math.max(0, round2(Number(s.total || 0) - refunded));
-      if (netSale <= 0) continue;
+      const saleTotal = Math.max(0, Number(s.total || 0));
+      const creditUsed = Math.min(saleTotal, Math.max(0, Number(s.creditApplied || 0)));
+      const collected =
+        s.paymentMethod === "Due"
+          ? 0
+          : s.moneyCollected !== undefined && Number.isFinite(Number(s.moneyCollected))
+            ? Math.max(0, Number(s.moneyCollected))
+            : Math.max(0, round2(saleTotal - creditUsed));
+      const netCredit = Math.max(0, round2(creditUsed - (creditRefundsBySale.get(s.id) || 0)));
+      if (collected <= 0 && netCredit <= 0) continue;
       posCount++;
-      const creditUsed = Math.min(netSale, Math.max(0, Number(s.creditApplied || 0)));
-      const collected = Math.max(0, round2(netSale - creditUsed));
-      creditRev = round2(creditRev + creditUsed);
+      creditRev = round2(creditRev + netCredit);
 
       if (s.paymentMethod === "Split" && s.splitBreakdown) {
-        const splitSum = Math.max(
-          1,
-          (s.splitBreakdown.cash || 0) + (s.splitBreakdown.upi || 0) + (s.splitBreakdown.card || 0),
-        );
-        cashRev = round2(cashRev + (collected * (s.splitBreakdown.cash || 0)) / splitSum);
-        upiRev = round2(upiRev + (collected * (s.splitBreakdown.upi || 0)) / splitSum);
-        cardRev = round2(cardRev + (collected * (s.splitBreakdown.card || 0)) / splitSum);
+        const rawSplitSum =
+          (s.splitBreakdown.cash || 0) + (s.splitBreakdown.upi || 0) + (s.splitBreakdown.card || 0);
+        if (rawSplitSum > 0) {
+          cashRev = round2(cashRev + (collected * (s.splitBreakdown.cash || 0)) / rawSplitSum);
+          upiRev = round2(upiRev + (collected * (s.splitBreakdown.upi || 0)) / rawSplitSum);
+          cardRev = round2(cardRev + (collected * (s.splitBreakdown.card || 0)) / rawSplitSum);
+        }
         if ((s.splitBreakdown.cash || 0) > 0) cashCount++;
         if ((s.splitBreakdown.upi || 0) > 0) upiCount++;
         if ((s.splitBreakdown.card || 0) > 0) cardCount++;
@@ -347,25 +363,35 @@ export function DashboardTab({
       } else if (s.paymentMethod === "Card") {
         cardRev = round2(cardRev + collected);
         cardCount++;
-      } else {
+      } else if (s.paymentMethod === "Other") {
+        otherRev = round2(otherRev + collected);
+      } else if (s.paymentMethod === "Cash") {
         cashRev = round2(cashRev + collected);
         cashCount++;
       }
     }
+    cashRev = Math.max(0, round2(cashRev - cashUpiRefundsTotal));
 
     const onlineValid = orders.filter(
-      (o) => o.status !== "cancelled" && reportingBounds.inCurrentPeriod(o.createdAt),
+      (o) =>
+        o.status !== "cancelled" &&
+        o.status !== "refunded" &&
+        o.paymentStatus !== "refunded" &&
+        reportingBounds.inCurrentPeriod(o.createdAt),
     );
     const onlineRev = round2(onlineValid.reduce((sum, o) => sum + Math.max(0, Number(o.total || 0)), 0));
     const onlineCount = onlineValid.length;
 
-    const total = round2(cashRev + upiRev + cardRev + creditRev + onlineRev);
+    const total = round2(cashRev + upiRev + cardRev + creditRev + otherRev + onlineRev);
     const pct = (val: number) => (total > 0 ? round2((val / total) * 100) : 0);
 
     const segments = [
       { label: "Cash", value: cashRev, count: cashCount, percentage: pct(cashRev), color: "#2D362E" },
       { label: "UPI / QR", value: upiRev, count: upiCount, percentage: pct(upiRev), color: "#0F766E" },
       { label: "Card / POS", value: cardRev, count: cardCount, percentage: pct(cardRev), color: "#8B6F4E" },
+      ...(otherRev > 0
+        ? [{ label: "Other", value: otherRev, count: posCount, percentage: pct(otherRev), color: "#475569" }]
+        : []),
       ...(creditRev > 0
         ? [{ label: "Store Credit", value: creditRev, count: posCount, percentage: pct(creditRev), color: "#6D28D9" }]
         : []),
@@ -468,7 +494,7 @@ export function DashboardTab({
     }
 
     return combined;
-  }, [orders, posSales, salesChannelFilter, deferredSalesSearchQuery]);
+  }, [orders, posReturns, posSales, reportingBounds, salesChannelFilter, deferredSalesSearchQuery]);
 
   const matchingOrder = useMemo(() => {
     if (!selectedSale || selectedSale.source !== "Online") return null;

@@ -187,11 +187,11 @@ export async function POST(req: Request) {
             1,
             sale.items.reduce((s, si) => s + Math.max(0, si.quantity), 0),
           );
-          const netUnitPaid =
+          const lineRefund =
             sale.subtotal > 0
-              ? round2(saleItem.unitPrice * (sale.total / sale.subtotal))
-              : round2(sale.total / totalSaleUnits);
-          const lineRefund = round2(netUnitPaid * takeQty);
+              ? round2((saleItem.unitPrice * takeQty) * (sale.total / sale.subtotal))
+              : round2((sale.total / totalSaleUnits) * takeQty);
+          const netUnitPaid = round2(lineRefund / Math.max(1, takeQty));
 
           let resolvedVariantId = saleItem.variantId;
           if (!saleItem.isCustom && !resolvedVariantId) {
@@ -240,10 +240,11 @@ export async function POST(req: Request) {
         const nowRet = requestedQtyByIndex.get(idx) || 0;
         return prevRet + nowRet >= Math.max(0, Math.floor(si.quantity || 0));
       });
+      const totalReturningUnits = returnItems.reduce((s, ri) => s + ri.quantity, 0);
       if (
         allLinesFullyReturned &&
         maxRemainingRefund > totalRefund &&
-        round2(maxRemainingRefund - totalRefund) <= 0.05 * Math.max(1, returnItems.length)
+        round2(maxRemainingRefund - totalRefund) <= 0.05 * Math.max(1, totalReturningUnits)
       ) {
         const pennyDiff = round2(maxRemainingRefund - totalRefund);
         if (returnItems.length > 0) {

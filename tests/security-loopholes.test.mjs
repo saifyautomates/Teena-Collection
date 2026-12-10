@@ -4,7 +4,7 @@ import {
   ensureBootstrapAdmins,
   getSessionSigningSecret,
 } from "../src/lib/auth-utils.ts";
-import { calculatePosTotals } from "../src/lib/pricing.ts";
+import { calculatePosTotals, calculateProfitAndMargin } from "../src/lib/pricing.ts";
 
 test("Loophole #13: getSessionSigningSecret throws in strict production when no strong secret is configured", () => {
   const saved = {
@@ -93,5 +93,35 @@ test("Loophole #6: calculatePosTotals zeroes couponDiscount when finalPaidOverri
 
   assert.equal(totals.total, 800);
   assert.equal(totals.couponDiscount, 0);
+  assert.equal(totals.manualDiscount, 0);
   assert.equal(totals.discountAmount, 200);
+});
+
+test("Calculation Logic: calculatePosTotals clamps finalPaidOverride <= subtotal and keeps marginPct consistent", () => {
+  const totals = calculatePosTotals({
+    items: [
+      {
+        productId: "p1",
+        isCustom: false,
+        name: "Suit",
+        sku: "S1",
+        quantity: 1,
+        unitPrice: 1000,
+        unitCost: 500,
+        gstRate: 0,
+        hsnCode: "6204",
+      },
+    ],
+    discountType: "percentage",
+    discountValue: 10,
+    finalPaidOverride: 1500,
+  });
+  assert.equal(totals.total, 1000);
+  assert.equal(totals.discountAmount, 0);
+  assert.equal(totals.manualDiscount, 0);
+
+  const margin = calculateProfitAndMargin(1000, 500);
+  assert.equal(margin.profit, 500);
+  assert.equal(margin.marginPct, 50);
+  assert.equal(margin.markupPct, 100);
 });

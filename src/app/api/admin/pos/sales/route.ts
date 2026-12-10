@@ -385,7 +385,22 @@ export async function POST(req: Request) {
       const finalTotal = totals.total;
       const finalDiscountAmount = totals.discountAmount;
       const creditApplied = voucher ? totals.creditApplied : 0;
-      const moneyCollected = totals.moneyCollected;
+      const parsedCashTendered =
+        body?.cashTendered !== undefined &&
+        body.cashTendered !== null &&
+        String(body.cashTendered).trim() !== ""
+          ? Number(body.cashTendered)
+          : undefined;
+      const moneyCollected =
+        paymentMethod === "Due"
+          ? 0
+          : paymentMethod === "Cash" &&
+              parsedCashTendered !== undefined &&
+              Number.isFinite(parsedCashTendered) &&
+              parsedCashTendered >= 0 &&
+              parsedCashTendered < totals.moneyCollected
+            ? round2(parsedCashTendered)
+            : totals.moneyCollected;
 
       let splitBreakdown: POSSale["splitBreakdown"] = undefined;
       if (paymentMethod === "Split") {
