@@ -927,22 +927,12 @@ export function POSReturnsTab({ onUseCreditInPOS }: POSReturnsTabProps) {
                       className="w-full rounded-xl border border-[var(--input)] bg-[var(--surface-subtle)] pl-9 pr-3 py-2 text-xs font-medium text-foreground placeholder:text-muted-foreground outline-none focus:bg-card focus:border-primary focus:ring-2 focus:ring-primary/15"
                     />
                   </div>
-                  <div className="relative">
-                    <Calendar className="absolute left-2.5 top-1/2 -translate-y-1/2 size-3.5 text-muted-foreground" />
-                    <input
-                      type="date"
-                      value={dateFilter}
-                      onChange={(e) => setDateFilter(e.target.value)}
-                      aria-label="Filter by sale date"
-                      className="w-full rounded-xl border border-[var(--input)] bg-[var(--surface-subtle)] pl-8 pr-2 py-1.5 text-xs text-foreground outline-none focus:bg-card focus:border-primary"
-                    />
-                  </div>
                   <input
                     type="text"
                     value={candidateCustomerFilter}
                     onChange={(e) => setCandidateCustomerFilter(e.target.value)}
                     placeholder="Filter customer name/phone…"
-                    className="rounded-xl border border-[var(--input)] bg-[var(--surface-subtle)] px-3 py-1.5 text-xs text-foreground placeholder:text-muted-foreground outline-none focus:bg-card focus:border-primary"
+                    className="sm:col-span-2 rounded-xl border border-[var(--input)] bg-[var(--surface-subtle)] px-3 py-1.5 text-xs text-foreground placeholder:text-muted-foreground outline-none focus:bg-card focus:border-primary"
                   />
                   <input
                     type="text"
