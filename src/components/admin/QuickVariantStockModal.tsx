@@ -58,9 +58,11 @@ function QuickVariantStockModalInner({
   apiFetch: ReturnType<typeof useAdminStore>["apiFetch"];
   toast: ReturnType<typeof useToast>["toast"];
 }) {
-  const [variants, setVariants] = useState<ProductVariant[]>(() =>
-    (product.variants || []).map((v) => ({ ...v })),
-  );
+  const [variants, setVariants] = useState<ProductVariant[]>(() => {
+    const raw = (product.variants || []).map((v) => ({ ...v }));
+    const hasReal = raw.some((v) => v.size && v.size.toLowerCase() !== "default");
+    return hasReal ? raw.filter((v) => v.size?.toLowerCase() !== "default") : raw;
+  });
   const [simpleStock, setSimpleStock] = useState<number>(product.stock || 0);
   const [isSaving, setIsSaving] = useState(false);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);

@@ -26,6 +26,7 @@ import {
   ShoppingCart,
   Store,
   Sun,
+  Tag,
   Trash2,
   Users,
   X,
@@ -44,6 +45,7 @@ export type AdminTabId =
   | "sales"
   | "products"
   | "categories"
+  | "coupons"
   | "customers"
   | "settings"
   | "admins";
@@ -54,6 +56,7 @@ export const VALID_ADMIN_TABS: readonly AdminTabId[] = [
   "sales",
   "products",
   "categories",
+  "coupons",
   "customers",
   "settings",
   "admins",
@@ -102,6 +105,13 @@ export const ADMIN_NAV_ITEMS: NavItemConfig[] = [
     description: "Manage boutique collections & display ordering",
     group: "Inventory",
     icon: LayoutGrid,
+  },
+  {
+    key: "coupons",
+    label: "Coupons",
+    description: "POS promo codes, discount caps & validity",
+    group: "Operations",
+    icon: Tag,
   },
   {
     key: "customers",
@@ -159,6 +169,7 @@ export function canRoleAccessTab(
         tab === "sales" ||
         tab === "products" ||
         tab === "categories" ||
+        tab === "coupons" ||
         tab === "customers"
       );
     case "cashier":

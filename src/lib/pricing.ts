@@ -163,7 +163,9 @@ export function calculateProfitAndMargin(
 export function calculateCouponDiscount(
   subtotal: number,
   coupon:
-    | Pick<Coupon, "discountType" | "discountValue" | "minimumOrderValue">
+    | (Pick<Coupon, "discountType" | "discountValue" | "minimumOrderValue"> & {
+        maximumDiscount?: number;
+      })
     | null
     | undefined,
 ): number {
@@ -176,6 +178,10 @@ export function calculateCouponDiscount(
   let discount = 0;
   if (coupon.discountType === "percentage") {
     discount = round2((subtotal * Math.min(100, val)) / 100);
+    const maxCap = Number(coupon.maximumDiscount || 0);
+    if (maxCap > 0 && discount > maxCap) {
+      discount = round2(maxCap);
+    }
   } else {
     discount = round2(Math.min(subtotal, val));
   }

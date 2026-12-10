@@ -344,6 +344,7 @@ export interface Coupon {
   discountType: CouponDiscountType;
   discountValue: number;
   minimumOrderValue: number;
+  maximumDiscount?: number;
   isPublic: boolean;
   isActive: boolean;
   channel: "all" | "online" | "pos";

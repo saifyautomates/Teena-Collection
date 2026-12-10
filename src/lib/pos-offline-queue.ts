@@ -50,7 +50,23 @@ export interface QueuedPosSale {
 
 export const POS_OFFLINE_DB_NAME = "teena_pos_offline_v1";
 export const POS_OFFLINE_STORE_NAME = "pending_sales";
-const POS_OFFLINE_DB_VERSION = 1;
+export const POS_OFFLINE_RETURNS_STORE_NAME = "pending_returns";
+const POS_OFFLINE_DB_VERSION = 2;
+
+export interface QueuedPosReturn {
+  id: string;
+  queuedAt: string;
+  retryCount: number;
+  lastAttemptAt?: string;
+  lastError?: string;
+  status: OfflineSaleSyncStatus;
+  invoiceNumber: string;
+  customerName: string;
+  refundAmount: number;
+  refundMode: "StoreCredit" | "Cash" | "UPI";
+  previewCreditCode?: string;
+  payload: Record<string, unknown>;
+}
 
 export function isIndexedDbAvailable(): boolean {
   try {
@@ -73,6 +89,9 @@ function openOfflineDb(): Promise<IDBDatabase | null> {
         const db = request.result;
         if (!db.objectStoreNames.contains(POS_OFFLINE_STORE_NAME)) {
           db.createObjectStore(POS_OFFLINE_STORE_NAME, { keyPath: "idempotencyKey" });
+        }
+        if (!db.objectStoreNames.contains(POS_OFFLINE_RETURNS_STORE_NAME)) {
+          db.createObjectStore(POS_OFFLINE_RETURNS_STORE_NAME, { keyPath: "id" });
         }
       };
 
@@ -195,6 +214,88 @@ export async function clearOfflineSales(): Promise<void> {
       tx.oncomplete = () => resolve();
       tx.onerror = () => reject(tx.error ?? new Error("Failed to clear offline POS sales."));
       tx.onabort = () => reject(tx.error ?? new Error("Offline POS clear transaction aborted."));
+    });
+  } finally {
+    db.close();
+  }
+}
+
+export async function enqueueOfflineReturn(entry: QueuedPosReturn): Promise<void> {
+  const db = await openOfflineDb().catch(() => null);
+  if (!db) return;
+
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(POS_OFFLINE_RETURNS_STORE_NAME, "readwrite");
+      tx.objectStore(POS_OFFLINE_RETURNS_STORE_NAME).put(entry);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error ?? new Error("Failed to enqueue offline POS return."));
+      tx.onabort = () => reject(tx.error ?? new Error("Offline return enqueue aborted."));
+    });
+  } finally {
+    db.close();
+  }
+}
+
+export async function listOfflineReturns(): Promise<QueuedPosReturn[]> {
+  const db = await openOfflineDb().catch(() => null);
+  if (!db) return [];
+
+  try {
+    const rows = await new Promise<QueuedPosReturn[]>((resolve, reject) => {
+      const tx = db.transaction(POS_OFFLINE_RETURNS_STORE_NAME, "readonly");
+      const req = tx.objectStore(POS_OFFLINE_RETURNS_STORE_NAME).getAll();
+      req.onsuccess = () => resolve(Array.isArray(req.result) ? (req.result as QueuedPosReturn[]) : []);
+      req.onerror = () => reject(req.error ?? new Error("Failed to list offline POS returns."));
+    });
+    return [...rows].sort((a, b) => (Date.parse(a.queuedAt || "") || 0) - (Date.parse(b.queuedAt || "") || 0));
+  } catch {
+    return [];
+  } finally {
+    db.close();
+  }
+}
+
+export async function updateOfflineReturnStatus(
+  id: string,
+  patch: Partial<Pick<QueuedPosReturn, "status" | "retryCount" | "lastAttemptAt" | "lastError">>,
+): Promise<void> {
+  if (!id) return;
+  const db = await openOfflineDb().catch(() => null);
+  if (!db) return;
+
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(POS_OFFLINE_RETURNS_STORE_NAME, "readwrite");
+      const store = tx.objectStore(POS_OFFLINE_RETURNS_STORE_NAME);
+      const getReq = store.get(id);
+      getReq.onsuccess = () => {
+        const existing = getReq.result as QueuedPosReturn | undefined;
+        if (!existing) return;
+        store.put({ ...existing, ...patch, id: existing.id });
+      };
+      getReq.onerror = () => reject(getReq.error ?? new Error("Failed to read offline return."));
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error ?? new Error("Failed to update offline return."));
+      tx.onabort = () => reject(tx.error ?? new Error("Offline return update aborted."));
+    });
+  } finally {
+    db.close();
+  }
+}
+
+export async function removeOfflineReturn(id: string): Promise<void> {
+  if (!id) return;
+  const db = await openOfflineDb().catch(() => null);
+  if (!db) return;
+
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(POS_OFFLINE_RETURNS_STORE_NAME, "readwrite");
+      tx.objectStore(POS_OFFLINE_RETURNS_STORE_NAME).delete(id);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error ?? new Error("Failed to remove offline return."));
+      tx.onabort = () => reject(tx.error ?? new Error("Offline return remove aborted."));
     });
   } finally {
     db.close();

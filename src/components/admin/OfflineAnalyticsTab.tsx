@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import {
   Ban,
   Banknote,
@@ -9,6 +9,7 @@ import {
   ChevronDown,
   ChevronRight,
   Clock,
+  CloudOff,
   CreditCard,
   Download,
   FileJson,
@@ -17,6 +18,7 @@ import {
   Package,
   Printer,
   Receipt,
+  RefreshCw,
   Scan,
   Search,
   Smartphone,
@@ -26,6 +28,16 @@ import {
   Users,
 } from "lucide-react";
 import type { DatePreset, POSSale } from "@/lib/types";
+import {
+  listOfflineReturns,
+  listOfflineSales,
+  removeOfflineReturn,
+  removeOfflineSale,
+  updateOfflineReturnStatus,
+  updateOfflineSaleStatus,
+  type QueuedPosReturn,
+  type QueuedPosSale,
+} from "@/lib/pos-offline-queue";
 import { useAdminStore } from "@/lib/admin-store";
 import { useToast } from "@/components/admin/ui/Toast";
 import { ConfirmDialog, Modal } from "@/components/admin/ui/Overlays";
@@ -80,7 +92,7 @@ export function OfflineAnalyticsTab({
   const [customEnd, setCustomEnd] = useState("");
   const [search, setSearch] = useState("");
   const deferredSearch = useDeferredValue(search);
-  const [paymentFilter, setPaymentFilter] = useState<"ALL" | "Cash" | "UPI" | "Card" | "Split">("ALL");
+  const [paymentFilter, setPaymentFilter] = useState<"ALL" | "Cash" | "UPI" | "Card" | "Split" | "Due">("ALL");
   const [includeVoided, setIncludeVoided] = useState(false);
 
   const [expandedSaleId, setExpandedSaleId] = useState<string | null>(() => {
@@ -94,6 +106,74 @@ export function OfflineAnalyticsTab({
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(15);
   const [selectedSaleIds, setSelectedSaleIds] = useState<Set<string>>(() => new Set());
+  const [queuedSales, setQueuedSales] = useState<QueuedPosSale[]>([]);
+  const [queuedReturns, setQueuedReturns] = useState<QueuedPosReturn[]>([]);
+  const [syncingQueue, setSyncingQueue] = useState(false);
+
+  const refreshPendingQueue = useCallback(async () => {
+    const [salesQ, returnsQ] = await Promise.all([listOfflineSales(), listOfflineReturns()]);
+    setQueuedSales(salesQ);
+    setQueuedReturns(returnsQ);
+  }, []);
+
+  useEffect(() => {
+    void refreshPendingQueue();
+  }, [refreshPendingQueue]);
+
+  const handleSyncOfflineQueue = useCallback(async () => {
+    if (syncingQueue) return;
+    setSyncingQueue(true);
+    let syncedCount = 0;
+    try {
+      const [salesQ, returnsQ] = await Promise.all([listOfflineSales(), listOfflineReturns()]);
+      for (const s of salesQ) {
+        try {
+          await updateOfflineSaleStatus(s.idempotencyKey, {
+            status: "syncing",
+            lastAttemptAt: new Date().toISOString(),
+          });
+          await apiFetch("/api/admin/pos/sales", {
+            method: "POST",
+            body: JSON.stringify(s.payload),
+          });
+          await removeOfflineSale(s.idempotencyKey);
+          syncedCount += 1;
+        } catch (err) {
+          await updateOfflineSaleStatus(s.idempotencyKey, {
+            status: "failed",
+            retryCount: (s.retryCount || 0) + 1,
+            lastError: (err as Error)?.message || "Sync failed",
+          });
+        }
+      }
+      for (const r of returnsQ) {
+        try {
+          await updateOfflineReturnStatus(r.id, {
+            status: "syncing",
+            lastAttemptAt: new Date().toISOString(),
+          });
+          await apiFetch("/api/admin/pos/returns", {
+            method: "POST",
+            body: JSON.stringify(r.payload),
+          });
+          await removeOfflineReturn(r.id);
+          syncedCount += 1;
+        } catch (err) {
+          await updateOfflineReturnStatus(r.id, {
+            status: "failed",
+            retryCount: (r.retryCount || 0) + 1,
+            lastError: (err as Error)?.message || "Sync failed",
+          });
+        }
+      }
+      await refreshPendingQueue();
+      if (syncedCount > 0) {
+        toast.success(`Synced ${syncedCount} offline record(s) to cloud.`);
+      }
+    } finally {
+      setSyncingQueue(false);
+    }
+  }, [apiFetch, refreshPendingQueue, syncingQueue, toast]);
 
   const lastAppliedKeyRef = useRef<string | null>(null);
 
@@ -486,6 +566,32 @@ export function OfflineAnalyticsTab({
         </div>
       </div>
 
+      {/* Pending Offline Cloud Sync Banner */}
+      {(queuedSales.length > 0 || queuedReturns.length > 0) && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-500/35 bg-amber-500/10 px-4 py-3 text-xs">
+          <div className="flex items-center gap-2.5">
+            <CloudOff className="size-4 text-amber-600 dark:text-amber-400 shrink-0" />
+            <div>
+              <p className="font-bold text-foreground">
+                Pending Cloud Sync: {queuedSales.length} POS sale(s) &amp; {queuedReturns.length} return(s) queued offline
+              </p>
+              <p className="text-[11px] text-muted-foreground">
+                {queuedSales.map((s) => s.previewInvoiceNumber).concat(queuedReturns.map((r) => r.invoiceNumber)).slice(0, 4).join(" · ")}
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => void handleSyncOfflineQueue()}
+            disabled={syncingQueue}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-amber-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-amber-700 disabled:opacity-50 transition cursor-pointer"
+          >
+            <RefreshCw className={`size-3.5 ${syncingQueue ? "animate-spin" : ""}`} />
+            {syncingQueue ? "Syncing..." : "Sync Now"}
+          </button>
+        </div>
+      )}
+
       {/* Footfall & POS Revenue KPIs */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
         <div className="relative overflow-hidden rounded-2xl border border-border bg-card p-4 shadow-[var(--shadow-card)]">
@@ -808,7 +914,7 @@ export function OfflineAnalyticsTab({
 
           <div className="flex flex-wrap items-center gap-2.5">
             <div className="inline-flex rounded-xl bg-muted/80 p-1 gap-1 border border-border">
-              {(["ALL", "Cash", "UPI", "Card", "Split"] as const).map((pm) => (
+              {(["ALL", "Cash", "UPI", "Card", "Split", "Due"] as const).map((pm) => (
                 <button
                   key={pm}
                   type="button"

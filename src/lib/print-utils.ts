@@ -22,7 +22,8 @@ export type PrintPageSize =
   | "label-4x6"
   | "label-50x25"
   | "label-50x30"
-  | "label-38x25";
+  | "label-38x25"
+  | `label-custom:${number}x${number}`;
 
 function escHtml(value: unknown): string {
   return String(value ?? "")
@@ -34,7 +35,7 @@ function escHtml(value: unknown): string {
 }
 
 function getPageCss(pageSize: string, margin?: string): string {
-  if (pageSize === "thermal-80") {
+  if (pageSize === "thermal-80" || pageSize === "80mm") {
     return `@page { size: 80mm auto; margin: ${margin ?? "2mm"}; }`;
   }
   if (pageSize === "label-4x6") {
@@ -49,10 +50,16 @@ function getPageCss(pageSize: string, margin?: string): string {
   if (pageSize === "label-38x25") {
     return `@page { size: 38mm 25mm; margin: ${margin ?? "0mm"}; }`;
   }
+  if (pageSize.startsWith("label-custom:")) {
+    const dims = pageSize.slice("label-custom:".length).split("x");
+    const w = Math.max(15, Math.min(210, Number(dims[0]) || 50));
+    const h = Math.max(10, Math.min(297, Number(dims[1]) || 30));
+    return `@page { size: ${w}mm ${h}mm; margin: ${margin ?? "0mm"}; }`;
+  }
   return `@page { size: A4; margin: ${margin ?? "10mm"}; }`;
 }
 
-export async function printHtmlDocument(
+export function buildFullPrintHtml(
   htmlBody: string,
   options: {
     pageSize?: PrintPageSize | string;
@@ -60,14 +67,10 @@ export async function printHtmlDocument(
     title?: string;
     extraCss?: string;
   } = {},
-): Promise<boolean> {
-  if (typeof document === "undefined" || typeof window === "undefined") {
-    return false;
-  }
-
+): string {
   const pageSize = options.pageSize || "a4";
   const pageCss = getPageCss(pageSize, options.margin);
-  const fullHtml = `<!DOCTYPE html>
+  return `<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8" />
@@ -89,6 +92,22 @@ export async function printHtmlDocument(
 </head>
 <body>${htmlBody}</body>
 </html>`;
+}
+
+export async function printHtmlDocument(
+  htmlBody: string,
+  options: {
+    pageSize?: PrintPageSize | string;
+    margin?: string;
+    title?: string;
+    extraCss?: string;
+  } = {},
+): Promise<boolean> {
+  if (typeof document === "undefined" || typeof window === "undefined") {
+    return false;
+  }
+
+  const fullHtml = buildFullPrintHtml(htmlBody, options);
 
   return new Promise<boolean>((resolve) => {
     const iframe = document.createElement("iframe");
@@ -250,7 +269,19 @@ export function buildThermalReceiptHtml({
 
       <div style="border-top:1px dashed #222;padding-top:6px;font-size:11px;">
         <div style="display:flex;justify-content:space-between;"><span>Subtotal</span><span>${escHtml(formatINR(subtotal))}</span></div>
-        ${discountAmount > 0 ? `<div style="display:flex;justify-content:space-between;"><span>Discount</span><span>-${escHtml(formatINR(discountAmount))}</span></div>` : ""}
+        ${
+          discountAmount > 0
+            ? `<div style="display:flex;justify-content:space-between;"><span>${
+                sale?.couponCode
+                  ? `Coupon (${escHtml(sale.couponCode)})`
+                  : sale?.discountType === "percentage" && sale.discountValue > 0
+                    ? `Discount (${sale.discountValue}%)`
+                    : sale?.discountType === "fixed" && sale.discountValue > 0
+                      ? `Discount (Fixed)`
+                      : "Discount"
+              }</span><span>-${escHtml(formatINR(discountAmount))}</span></div>`
+            : ""
+        }
         ${order && order.shippingFee > 0 ? `<div style="display:flex;justify-content:space-between;"><span>Shipping</span><span>${escHtml(formatINR(order.shippingFee))}</span></div>` : ""}
         ${order && order.codFee > 0 ? `<div style="display:flex;justify-content:space-between;"><span>COD Fee</span><span>${escHtml(formatINR(order.codFee))}</span></div>` : ""}
         ${roundOff !== 0 ? `<div style="display:flex;justify-content:space-between;font-size:10px;color:#555;"><span>Round-Off</span><span>${roundOff > 0 ? "+" : "-"}${escHtml(formatINR(Math.abs(roundOff)))}</span></div>` : ""}
@@ -500,19 +531,29 @@ export interface BarcodeLabelPrintItem {
 export function buildBarcodeLabelsHtml({
   items,
   preset = "50x25",
+  customWidthMm = 50,
+  customHeightMm = 30,
   showPrice = true,
   showMrp = true,
   showSku = true,
   showBrand = true,
   showCategory = false,
+  showDiscountPct = false,
+  barcodeOnly = false,
+  rotationDeg = 0,
 }: {
   items: BarcodeLabelPrintItem[];
-  preset?: "50x25" | "50x30" | "38x25" | "a4-24";
+  preset?: "50x25" | "50x30" | "38x25" | "a4-24" | "custom";
+  customWidthMm?: number;
+  customHeightMm?: number;
   showPrice?: boolean;
   showMrp?: boolean;
   showSku?: boolean;
   showBrand?: boolean;
   showCategory?: boolean;
+  showDiscountPct?: boolean;
+  barcodeOnly?: boolean;
+  rotationDeg?: 0 | 90 | 180 | 270;
 }): string {
   const expanded: BarcodeLabelPrintItem[] = [];
   for (const item of items) {
@@ -521,37 +562,78 @@ export function buildBarcodeLabelsHtml({
   }
 
   const isSheet = preset === "a4-24";
-  const w = preset === "38x25" ? "38mm" : preset === "a4-24" ? "63mm" : "50mm";
-  const h = preset === "50x30" ? "30mm" : preset === "a4-24" ? "33mm" : "25mm";
+  const baseW =
+    preset === "custom"
+      ? Math.max(20, Math.min(210, Number(customWidthMm) || 50))
+      : preset === "38x25"
+        ? 38
+        : preset === "a4-24"
+          ? 63
+          : 50;
+  const baseH =
+    preset === "custom"
+      ? Math.max(15, Math.min(297, Number(customHeightMm) || 30))
+      : preset === "50x30"
+        ? 30
+        : preset === "a4-24"
+          ? 33
+          : 25;
+  const isSideways = !isSheet && (rotationDeg === 90 || rotationDeg === 270);
+  const w = `${baseW}mm`;
+  const h = `${baseH}mm`;
+  const pageW = `${isSideways ? baseH : baseW}mm`;
+  const pageH = `${isSideways ? baseW : baseH}mm`;
 
   const cards = expanded
     .map((item) => {
       const barcodeSvg = renderBarcodeSvgString(item.barcode || item.sku, {
-        barHeight: preset === "a4-24" ? 26 : 20,
+        barHeight: barcodeOnly ? 28 : preset === "a4-24" ? 26 : 20,
         moduleWidth: preset === "38x25" ? 0.9 : 1.05,
         fontSize: 8,
         fullWidth: true,
       });
-      return `<div style="width:${w};height:${h};padding:1.5mm 2mm;border:${isSheet ? "1px dashed #d6d3d1" : "none"};display:flex;flex-direction:column;justify-content:space-between;overflow:hidden;page-break-inside:avoid;${!isSheet ? "page-break-after:always;" : ""}">
-        <div>
-          ${showBrand ? `<div style="font-size:6.5pt;font-weight:800;letter-spacing:0.6px;text-transform:uppercase;color:#8B2020;">${escHtml(item.brand || "TEENA COLLECTION")}</div>` : ""}
-          <div style="font-size:7pt;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escHtml(item.name)}${item.variantLabel ? ` (${escHtml(item.variantLabel)})` : ""}</div>
-          ${showCategory && item.category ? `<div style="font-size:5.5pt;color:#666;">${escHtml(item.category)}</div>` : ""}
-        </div>
-        <div style="margin:0.5mm 0;">${barcodeSvg}</div>
-        <div style="display:flex;justify-content:space-between;align-items:baseline;font-size:6.5pt;">
-          ${showSku ? `<span style="color:#444;font-family:monospace;">${escHtml(item.sku)}</span>` : "<span></span>"}
-          ${
-            showPrice
-              ? `<span style="font-weight:800;">${escHtml(formatINR(item.price))}${
-                  showMrp && item.mrp > item.price
-                    ? ` <span style="text-decoration:line-through;color:#777;font-weight:400;">${escHtml(formatINR(item.mrp))}</span>`
-                    : ""
-                }</span>`
-              : ""
-          }
-        </div>
-      </div>`;
+      const discountPct =
+        item.mrp > item.price && item.mrp > 0
+          ? Math.round(((item.mrp - item.price) / item.mrp) * 100)
+          : 0;
+      const rotateStyle =
+        rotationDeg === 0
+          ? ""
+          : `transform:rotate(${rotationDeg}deg);transform-origin:center center;`;
+
+      const innerCard = barcodeOnly
+        ? `<div class="label-card sticker" style="width:${w};height:${h};padding:1.5mm 2mm;border:${isSheet ? "1px dashed #d6d3d1" : "none"};display:flex;align-items:center;justify-content:center;overflow:hidden;${rotateStyle}">
+            <div style="width:100%;">${barcodeSvg}</div>
+          </div>`
+        : `<div class="label-card sticker" style="width:${w};height:${h};padding:1.5mm 2mm;border:${isSheet ? "1px dashed #d6d3d1" : "none"};display:flex;flex-direction:column;justify-content:space-between;overflow:hidden;${rotateStyle}">
+            <div>
+              ${showBrand ? `<div style="font-size:6.5pt;font-weight:800;letter-spacing:0.6px;text-transform:uppercase;color:#8B2020;">${escHtml(item.brand || "TEENA COLLECTION")}</div>` : ""}
+              <div style="font-size:7pt;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escHtml(item.name)}${item.variantLabel ? ` (${escHtml(item.variantLabel)})` : ""}</div>
+              ${showCategory && item.category ? `<div style="font-size:5.5pt;color:#666;">${escHtml(item.category)}</div>` : ""}
+            </div>
+            <div style="margin:0.5mm 0;">${barcodeSvg}</div>
+            <div style="display:flex;justify-content:space-between;align-items:baseline;font-size:6.5pt;gap:3px;">
+              ${showSku ? `<span style="color:#444;font-family:monospace;">${escHtml(item.sku)}</span>` : "<span></span>"}
+              ${
+                showPrice
+                  ? `<span style="font-weight:800;white-space:nowrap;">${escHtml(formatINR(item.price))}${
+                      showMrp && item.mrp > item.price
+                        ? ` <span class="mrp" style="text-decoration:line-through;color:#777;font-weight:400;">${escHtml(formatINR(item.mrp))}</span>`
+                        : ""
+                    }${
+                      showDiscountPct && discountPct > 0
+                        ? ` <span style="font-size:5.5pt;font-weight:800;color:#8B2020;">(${discountPct}% OFF)</span>`
+                        : ""
+                    }</span>`
+                  : ""
+              }
+            </div>
+          </div>`;
+
+      if (isSheet) {
+        return `<div style="page-break-inside:avoid;">${innerCard}</div>`;
+      }
+      return `<div style="width:${pageW};height:${pageH};display:flex;align-items:center;justify-content:center;overflow:hidden;page-break-inside:avoid;page-break-after:always;">${innerCard}</div>`;
     })
     .join("");
 

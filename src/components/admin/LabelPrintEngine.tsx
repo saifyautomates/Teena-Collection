@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
   CheckSquare,
   Minus,
@@ -18,6 +18,7 @@ import { encodeCode128B } from "@/lib/barcode-svg";
 import { formatINR } from "@/lib/pricing";
 import {
   buildBarcodeLabelsHtml,
+  buildFullPrintHtml,
   printHtmlDocument,
   type BarcodeLabelPrintItem,
 } from "@/lib/print-utils";
@@ -32,6 +33,31 @@ export interface SavedCustomLabelSize {
 }
 
 const CUSTOM_LABEL_SIZES_KEY = "teena_custom_label_sizes_v1";
+const LABEL_SETTINGS_STORAGE_KEY = "teena_label_settings_v1";
+
+interface PersistedLabelSettings {
+  preset?: LabelPreset;
+  showPrice?: boolean;
+  showMrp?: boolean;
+  showSku?: boolean;
+  showBrand?: boolean;
+  showCategory?: boolean;
+  showDiscountPct?: boolean;
+  barcodeOnly?: boolean;
+  rotationDeg?: 0 | 90 | 180 | 270;
+  customWidthMm?: number;
+  customHeightMm?: number;
+}
+
+function readLabelSettings(): PersistedLabelSettings {
+  if (typeof window === "undefined") return {};
+  try {
+    const raw = window.localStorage.getItem(LABEL_SETTINGS_STORAGE_KEY);
+    return raw ? (JSON.parse(raw) as PersistedLabelSettings) : {};
+  } catch {
+    return {};
+  }
+}
 
 export const LABEL_PRESETS: Array<{
   id: LabelPreset;
@@ -190,18 +216,57 @@ export function LabelPrintEngine({
   const products = useMemo(() => db?.products || [], [db?.products]);
   const allEntries = useMemo(() => buildSkuEntries(products), [products]);
 
+  const initialSettings = useMemo(() => readLabelSettings(), []);
   const [search, setSearch] = useState("");
-  const [preset, setPreset] = useState<LabelPreset>("50x25");
-  const [showPrice, setShowPrice] = useState(true);
-  const [showMrp, setShowMrp] = useState(true);
-  const [showSku, setShowSku] = useState(true);
-  const [showBrand, setShowBrand] = useState(true);
-  const [showCategory, setShowCategory] = useState(false);
-  const [showDiscountPct, setShowDiscountPct] = useState(false);
-  const [barcodeOnly, setBarcodeOnly] = useState(false);
-  const [rotationDeg, setRotationDeg] = useState<0 | 90 | 180 | 270>(0);
-  const [customWidthMm, setCustomWidthMm] = useState(50);
-  const [customHeightMm, setCustomHeightMm] = useState(35);
+  const [preset, setPreset] = useState<LabelPreset>(initialSettings.preset || "50x25");
+  const [showPrice, setShowPrice] = useState(initialSettings.showPrice ?? true);
+  const [showMrp, setShowMrp] = useState(initialSettings.showMrp ?? true);
+  const [showSku, setShowSku] = useState(initialSettings.showSku ?? true);
+  const [showBrand, setShowBrand] = useState(initialSettings.showBrand ?? true);
+  const [showCategory, setShowCategory] = useState(initialSettings.showCategory ?? false);
+  const [showDiscountPct, setShowDiscountPct] = useState(initialSettings.showDiscountPct ?? false);
+  const [barcodeOnly, setBarcodeOnly] = useState(initialSettings.barcodeOnly ?? false);
+  const [rotationDeg, setRotationDeg] = useState<0 | 90 | 180 | 270>(
+    initialSettings.rotationDeg ?? 0,
+  );
+  const [customWidthMm, setCustomWidthMm] = useState(initialSettings.customWidthMm ?? 50);
+  const [customHeightMm, setCustomHeightMm] = useState(initialSettings.customHeightMm ?? 35);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    try {
+      window.localStorage.setItem(
+        LABEL_SETTINGS_STORAGE_KEY,
+        JSON.stringify({
+          preset,
+          showPrice,
+          showMrp,
+          showSku,
+          showBrand,
+          showCategory,
+          showDiscountPct,
+          barcodeOnly,
+          rotationDeg,
+          customWidthMm,
+          customHeightMm,
+        }),
+      );
+    } catch {
+      // ignore storage errors
+    }
+  }, [
+    preset,
+    showPrice,
+    showMrp,
+    showSku,
+    showBrand,
+    showCategory,
+    showDiscountPct,
+    barcodeOnly,
+    rotationDeg,
+    customWidthMm,
+    customHeightMm,
+  ]);
   const [savedCustomSizes, setSavedCustomSizes] = useState<SavedCustomLabelSize[]>(() => {
     if (typeof window === "undefined") return [];
     try {
@@ -330,41 +395,50 @@ export function LabelPrintEngine({
     }
     setPrinting(true);
     try {
-      const safePreset = preset === "custom" ? "50x30" : preset;
-      let html = buildBarcodeLabelsHtml({
+      const htmlBody = buildBarcodeLabelsHtml({
         items: selectedItems,
-        preset: safePreset,
+        preset,
+        customWidthMm,
+        customHeightMm,
         showPrice: barcodeOnly ? false : showPrice,
         showMrp: barcodeOnly ? false : showMrp,
         showSku: barcodeOnly ? false : showSku,
         showBrand: barcodeOnly ? false : showBrand,
         showCategory: barcodeOnly ? false : showCategory,
+        showDiscountPct: barcodeOnly ? false : showDiscountPct,
+        barcodeOnly,
+        rotationDeg,
       });
-      if (preset === "custom") {
-        const w = Math.max(20, Math.min(210, Number(customWidthMm) || 50));
-        const h = Math.max(15, Math.min(297, Number(customHeightMm) || 30));
-        html = html.replace(
-          "</style>",
-          `@page{size:${w}mm ${h}mm;margin:0;}.label-card,.sticker{width:${w}mm;height:${h}mm;}</style>`,
-        );
-      }
-      if (showDiscountPct && !barcodeOnly) {
-        html = html.replace(
-          "</style>",
-          `.mrp::after{content:" OFF";font-size:8px;opacity:0.75;}</style>`,
-        );
-      }
-      if (rotationDeg !== 0) {
-        html = html.replace(
-          "</style>",
-          `.label-card,.sticker{transform:rotate(${rotationDeg}deg);transform-origin:center center;}</style>`,
-        );
-      }
+
+      const baseW =
+        preset === "custom"
+          ? Math.max(20, Math.min(210, Number(customWidthMm) || 50))
+          : preset === "38x25"
+            ? 38
+            : 50;
+      const baseH =
+        preset === "custom"
+          ? Math.max(15, Math.min(297, Number(customHeightMm) || 30))
+          : preset === "50x30"
+            ? 30
+            : 25;
+      const isSideways = preset !== "a4-24" && (rotationDeg === 90 || rotationDeg === 270);
+      const effectivePageSize =
+        preset === "a4-24"
+          ? "a4"
+          : preset === "custom" || isSideways
+            ? `label-custom:${isSideways ? baseH : baseW}x${isSideways ? baseW : baseH}`
+            : LABEL_PRESETS.find((p) => p.id === preset)?.pageSize || "label-50x25";
+
       if (openInNewTab) {
+        const fullHtml = buildFullPrintHtml(htmlBody, {
+          pageSize: effectivePageSize,
+          title: `Teena Collection Labels (${totalLabels})`,
+        });
         const win = window.open("", "_blank", "noopener,noreferrer");
         if (win) {
           win.document.open();
-          win.document.write(html);
+          win.document.write(fullHtml);
           win.document.close();
           toast.success(`Opened ${totalLabels} label(s) in new tab`);
         } else {
@@ -372,9 +446,8 @@ export function LabelPrintEngine({
         }
         return;
       }
-      const presetMeta = LABEL_PRESETS.find((p) => p.id === preset);
-      const ok = await printHtmlDocument(html, {
-        pageSize: presetMeta?.pageSize || "label-50x25",
+      const ok = await printHtmlDocument(htmlBody, {
+        pageSize: effectivePageSize,
         title: `Teena Collection Labels (${totalLabels})`,
       });
       if (ok) {
@@ -755,60 +828,99 @@ export function LabelPrintEngine({
                   : "flex flex-col items-center gap-3"
               }`}
             >
-              {expandedPreviewCards.map((item) => (
-                <div
-                  key={item.previewKey}
-                  className={`w-full ${
-                    preset === "38x25"
-                      ? "max-w-[200px]"
-                      : preset === "a4-24"
-                        ? ""
-                        : "max-w-[245px]"
-                  } rounded-xl border border-stone-300 bg-white p-2.5 text-[#111111] shadow-xs flex flex-col justify-between gap-1`}
-                >
-                  <div>
-                    {showBrand && (
-                      <p className="text-[9px] font-extrabold uppercase tracking-wider text-[#9F1239]">
-                        {item.brand || "TEENA COLLECTION"}
-                      </p>
-                    )}
-                    <p className="truncate text-[11px] font-bold text-[#111111]">
-                      {item.name}
-                      {item.variantLabel ? ` (${item.variantLabel})` : ""}
-                    </p>
-                    {showCategory && item.category && (
-                      <p className="text-[9px] text-stone-600">{item.category}</p>
-                    )}
-                  </div>
+              {expandedPreviewCards.map((item) => {
+                const discountPct =
+                  item.mrp > item.price && item.mrp > 0
+                    ? Math.round(((item.mrp - item.price) / item.mrp) * 100)
+                    : 0;
+                const previewAspect =
+                  preset === "custom"
+                    ? `${Math.max(20, customWidthMm)} / ${Math.max(15, customHeightMm)}`
+                    : preset === "50x30"
+                      ? "50 / 30"
+                      : preset === "38x25"
+                        ? "38 / 25"
+                        : preset === "a4-24"
+                          ? "63 / 33"
+                          : "50 / 25";
 
-                  <div className="py-0.5">
-                    <BarcodePreviewSvg
-                      value={item.barcode || item.sku}
-                      compact={preset === "38x25"}
-                    />
-                  </div>
-
-                  <div className="flex items-baseline justify-between gap-2 text-[10px]">
-                    {showSku ? (
-                      <span className="font-mono text-[9.5px] text-stone-600 truncate">
-                        {item.sku}
-                      </span>
+                return (
+                  <div
+                    key={item.previewKey}
+                    style={{
+                      aspectRatio: previewAspect,
+                      transform: rotationDeg !== 0 ? `rotate(${rotationDeg}deg)` : undefined,
+                    }}
+                    className={`w-full ${
+                      preset === "38x25"
+                        ? "max-w-[200px]"
+                        : preset === "a4-24"
+                          ? ""
+                          : "max-w-[245px]"
+                    } rounded-xl border border-stone-300 bg-white p-2.5 text-[#111111] shadow-xs flex flex-col ${
+                      barcodeOnly ? "justify-center" : "justify-between"
+                    } gap-1 transition-transform`}
+                  >
+                    {barcodeOnly ? (
+                      <div className="py-1">
+                        <BarcodePreviewSvg
+                          value={item.barcode || item.sku}
+                          compact={preset === "38x25"}
+                        />
+                      </div>
                     ) : (
-                      <span />
-                    )}
-                    {showPrice && (
-                      <span className="font-extrabold text-[#111111] tabular-nums shrink-0">
-                        {formatINR(item.price)}
-                        {showMrp && item.mrp > item.price && (
-                          <span className="ml-1 font-normal text-stone-500 line-through">
-                            {formatINR(item.mrp)}
-                          </span>
-                        )}
-                      </span>
+                      <>
+                        <div>
+                          {showBrand && (
+                            <p className="text-[9px] font-extrabold uppercase tracking-wider text-[#9F1239]">
+                              {item.brand || "TEENA COLLECTION"}
+                            </p>
+                          )}
+                          <p className="truncate text-[11px] font-bold text-[#111111]">
+                            {item.name}
+                            {item.variantLabel ? ` (${item.variantLabel})` : ""}
+                          </p>
+                          {showCategory && item.category && (
+                            <p className="text-[9px] text-stone-600">{item.category}</p>
+                          )}
+                        </div>
+
+                        <div className="py-0.5">
+                          <BarcodePreviewSvg
+                            value={item.barcode || item.sku}
+                            compact={preset === "38x25"}
+                          />
+                        </div>
+
+                        <div className="flex items-baseline justify-between gap-2 text-[10px]">
+                          {showSku ? (
+                            <span className="font-mono text-[9.5px] text-stone-600 truncate">
+                              {item.sku}
+                            </span>
+                          ) : (
+                            <span />
+                          )}
+                          {showPrice && (
+                            <span className="font-extrabold text-[#111111] tabular-nums shrink-0">
+                              {formatINR(item.price)}
+                              {showMrp && item.mrp > item.price && (
+                                <span className="ml-1 font-normal text-stone-500 line-through">
+                                  {formatINR(item.mrp)}
+                                </span>
+                              )}
+                              {showDiscountPct && discountPct > 0 && (
+                                <span className="ml-1 rounded bg-rose-50 px-1 py-0.5 text-[8.5px] font-extrabold text-[#9F1239]">
+                                  {discountPct}% OFF
+                                </span>
+                              )}
+                            </span>
+                          )}
+                        </div>
+                      </>
                     )}
                   </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </div>

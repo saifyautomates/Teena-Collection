@@ -32,6 +32,8 @@ const loadProductsTab = () =>
   import("@/components/admin/ProductsTab").then((m) => m.ProductsTab);
 const loadCategoriesManager = () =>
   import("@/components/admin/CategoriesManager").then((m) => m.CategoriesManager);
+const loadCouponsTab = () =>
+  import("@/components/admin/CouponsTab").then((m) => m.CouponsTab);
 const loadCustomersTab = () =>
   import("@/components/admin/CustomersTab").then((m) => m.CustomersTab);
 const loadSettingsTab = () =>
@@ -52,6 +54,9 @@ export function preloadAdminTab(tabId: string): void {
       break;
     case "categories":
       void loadCategoriesManager();
+      break;
+    case "coupons":
+      void loadCouponsTab();
       break;
     case "customers":
       void loadCustomersTab();
@@ -89,6 +94,10 @@ const ProductsTab = dynamic(loadProductsTab, {
   loading: TabLoader,
 });
 const CategoriesManager = dynamic(loadCategoriesManager, {
+  ssr: false,
+  loading: TabLoader,
+});
+const CouponsTab = dynamic(loadCouponsTab, {
   ssr: false,
   loading: TabLoader,
 });
@@ -428,6 +437,8 @@ function AdminWorkspaceInner({
         );
       case "categories":
         return <CategoriesManager />;
+      case "coupons":
+        return <CouponsTab />;
       case "customers":
         return (
           <CustomersTab

@@ -92,6 +92,8 @@ import {
   buildThermalReceiptHtml,
   printHtmlDocument,
 } from "@/lib/print-utils";
+import { getBarcodeCandidates } from "@/lib/barcode-scanner";
+import { playScanError, playScanSuccess } from "@/lib/audio";
 
 type CheckoutStep = "cart" | "checkout" | "success";
 
@@ -764,23 +766,28 @@ export function POSTab({
 
   const handleBarcodeLookup = useCallback(
     (rawCode: string) => {
-      const code = rawCode.trim().toLowerCase();
-      if (!code) return;
+      const candidates = getBarcodeCandidates(rawCode).map((c) => c.toLowerCase());
+      if (candidates.length === 0) return;
 
-      for (const p of products) {
-        const matchedVar = p.variants.find(
-          (v) =>
-            v.barcode.toLowerCase() === code || v.sku.toLowerCase() === code,
-        );
-        if (matchedVar) {
-          addCatalogItemToCart(p, matchedVar);
-          return;
-        }
-        if (p.barcode.toLowerCase() === code || p.sku.toLowerCase() === code) {
-          addCatalogItemToCart(p);
-          return;
+      for (const code of candidates) {
+        for (const p of products) {
+          const matchedVar = p.variants.find(
+            (v) =>
+              v.barcode.toLowerCase() === code || v.sku.toLowerCase() === code,
+          );
+          if (matchedVar) {
+            playScanSuccess();
+            addCatalogItemToCart(p, matchedVar);
+            return;
+          }
+          if (p.barcode.toLowerCase() === code || p.sku.toLowerCase() === code) {
+            playScanSuccess();
+            addCatalogItemToCart(p);
+            return;
+          }
         }
       }
+      playScanError();
       toast.error(`No active product found for barcode/SKU "${rawCode}".`);
     },
     [products, addCatalogItemToCart, toast],
@@ -1406,7 +1413,7 @@ export function POSTab({
         ? buildA4InvoiceHtml({ posSale: sale, settings })
         : buildThermalReceiptHtml({ sale, settings });
       void printHtmlDocument(html, {
-        pageSize: isA4 ? "A4" : "80mm",
+        pageSize: isA4 ? "a4" : "thermal-80",
         title: sale.invoiceNumber,
       });
     },
@@ -1590,7 +1597,9 @@ export function POSTab({
       toast.success(
         `Sale ${completedSale.invoiceNumber} completed (Token #${completedSale.tokenNumber})`,
       );
-      autoPrintSaleNow(completedSale);
+      if (!data.duplicate) {
+        autoPrintSaleNow(completedSale);
+      }
     } catch (err) {
       if (isLikelyNetworkError(err)) {
         await queueSaleLocally();
@@ -2926,6 +2935,12 @@ export function POSTab({
                       type="text"
                       value={voucherInput}
                       onChange={(e) => setVoucherInput(e.target.value.toUpperCase())}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" && voucherInput.trim()) {
+                          e.preventDefault();
+                          handleApplyVoucherManual();
+                        }
+                      }}
                       placeholder="Return Voucher (TC-CR-XXXX)"
                       className="flex-1 rounded-lg border border-[var(--input)] bg-card px-2.5 py-1.5 font-mono text-xs font-semibold uppercase text-foreground outline-none focus:border-primary"
                     />

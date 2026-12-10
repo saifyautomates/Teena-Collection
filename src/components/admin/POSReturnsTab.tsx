@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useDeferredValue, useEffect, useMemo, useState } from "react";
+import React, { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowLeftRight,
   ArrowRight,
@@ -37,6 +37,9 @@ import { formatISTDateTime, getISTDateKey } from "@/lib/date-utils";
 import { formatINR, round2 } from "@/lib/pricing";
 import { POSReturnReceipt } from "@/components/admin/POSReturnReceipt";
 import { OneStepExchangeModal } from "@/components/admin/POSTab";
+import { getBarcodeCandidates, sanitizeBarcode } from "@/lib/barcode-scanner";
+import { playScanError, playScanSuccess } from "@/lib/audio";
+import { enqueueOfflineReturn, isLikelyNetworkError } from "@/lib/pos-offline-queue";
 
 const RETURNS_PER_PAGE = 25;
 
@@ -117,6 +120,8 @@ export function POSReturnsTab({ onUseCreditInPOS }: POSReturnsTabProps) {
   const [receiptReturn, setReceiptReturn] = useState<POSReturn | null>(null);
   const [exchangeModalOpen, setExchangeModalOpen] = useState(false);
 
+  const lastReturnScanLockRef = useRef<{ code: string; at: number }>({ code: "", at: 0 });
+
   // Global HID hardware barcode scanner inside Returns tab
   useEffect(() => {
     if (view !== "process" || confirmReturnOpen || exchangeModalOpen) return;
@@ -130,19 +135,36 @@ export function POSReturnsTab({ onUseCreditInPOS }: POSReturnsTabProps) {
         return;
       }
       const now = Date.now();
-      if (now - lastKeyAt > 120) buffer = "";
+      if (now - lastKeyAt > 180) buffer = "";
       lastKeyAt = now;
       if (e.key === "Enter") {
-        const code = buffer.trim();
+        const clean = sanitizeBarcode(buffer);
         buffer = "";
-        if (code.length >= 4) {
+        if (clean.length >= 4) {
           e.preventDefault();
-          if (/^POS-/i.test(code)) {
+          const prev = lastReturnScanLockRef.current;
+          if (prev.code === clean && now - prev.at < 1200) {
+            return;
+          }
+          lastReturnScanLockRef.current = { code: clean, at: now };
+
+          if (/^POS-/i.test(clean)) {
+            playScanSuccess();
             setDiscoveryMode("invoice");
-            setInvoiceQuery(code);
+            setInvoiceQuery(clean);
           } else {
+            const candidates = getBarcodeCandidates(clean).map((c) => c.toLowerCase());
+            const matchedAny = posSales.some((s) =>
+              s.items.some((it) => {
+                const b = (it.barcode || "").toLowerCase();
+                const sk = (it.sku || "").toLowerCase();
+                return candidates.some((cand) => b === cand || sk === cand);
+              }),
+            );
+            if (matchedAny) playScanSuccess();
+            else playScanError();
             setDiscoveryMode("barcode");
-            setBarcodeQuery(code);
+            setBarcodeQuery(clean);
           }
         }
         return;
@@ -153,7 +175,7 @@ export function POSReturnsTab({ onUseCreditInPOS }: POSReturnsTabProps) {
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [confirmReturnOpen, exchangeModalOpen, view]);
+  }, [confirmReturnOpen, exchangeModalOpen, posSales, view]);
 
   // History State
   const [historySearch, setHistorySearch] = useState("");
@@ -228,9 +250,17 @@ export function POSReturnsTab({ onUseCreditInPOS }: POSReturnsTabProps) {
       (g) =>
         g.customerName.toLowerCase().includes(q) ||
         g.customerPhone.toLowerCase().includes(q) ||
+        vouchers.some(
+          (v) =>
+            v.code.toLowerCase().includes(q) &&
+            ((g.customerPhone && v.customerPhone === g.customerPhone) ||
+              g.sales.some((s) => s.invoiceNumber === v.sourceInvoiceNumber) ||
+              (v.customerName || "").toLowerCase() === g.customerName.toLowerCase()),
+        ) ||
         g.sales.some(
           (s) =>
             s.invoiceNumber.toLowerCase().includes(q) ||
+            (s.creditVoucherCode || "").toLowerCase().includes(q) ||
             s.items.some(
               (it) =>
                 it.name.toLowerCase().includes(q) ||
@@ -239,7 +269,7 @@ export function POSReturnsTab({ onUseCreditInPOS }: POSReturnsTabProps) {
             ),
         ),
     );
-  }, [posSales, deferredCustomerQuery]);
+  }, [posSales, vouchers, deferredCustomerQuery]);
 
   // Mode 2: Product Barcode / Walk-in Candidate Matches
   const barcodeMatches = useMemo(() => {
@@ -494,6 +524,60 @@ export function POSReturnsTab({ onUseCreditInPOS }: POSReturnsTabProps) {
       );
       return;
     }
+    const requestPayload = {
+      idempotencyKey,
+      posSaleId: selectedSale.id,
+      items: cart.map((c) => ({
+        saleItemIndex: c.saleItemIndex,
+        productId: c.productId,
+        variantId: c.variantId,
+        name: c.name,
+        sku: c.sku,
+        quantity: c.quantity,
+      })),
+      reason,
+      notes: notes.trim() || undefined,
+      refundMethod,
+      restockItems,
+      customerId: selectedSale.customerId,
+      customerName: selectedSale.customerName,
+      customerPhone: selectedSale.customerPhone,
+    };
+
+    const queueReturnOffline = async () => {
+      const previewCreditCode =
+        refundMethod === "StoreCredit"
+          ? `TC-OFF-${Date.now().toString(36).toUpperCase().slice(-6)}`
+          : undefined;
+      await enqueueOfflineReturn({
+        id: idempotencyKey,
+        queuedAt: new Date().toISOString(),
+        retryCount: 0,
+        status: "pending",
+        invoiceNumber: selectedSale.invoiceNumber,
+        customerName: selectedSale.customerName,
+        refundAmount: cappedRefundTotal,
+        refundMode: refundMethod,
+        previewCreditCode,
+        payload: requestPayload,
+      });
+      setConfirmReturnOpen(false);
+      setCart([]);
+      setSelectedSaleId(null);
+      setNotes("");
+      setIdempotencyKey(makeReturnIdempotencyKey());
+      toast.info(
+        previewCreditCode
+          ? `Offline: Return queued (${previewCreditCode}). Will sync to cloud automatically when back online.`
+          : `Offline: Return for ${selectedSale.invoiceNumber} queued for cloud sync.`,
+      );
+    };
+
+    if (typeof navigator !== "undefined" && navigator.onLine === false) {
+      await queueReturnOffline();
+      return;
+    }
+
     setProcessingReturn(true);
     try {
       const data = await apiFetch<{
@@ -502,25 +586,7 @@ export function POSReturnsTab({ onUseCreditInPOS }: POSReturnsTabProps) {
         duplicate?: boolean;
       }>("/api/admin/pos/returns", {
         method: "POST",
-        body: JSON.stringify({
-          idempotencyKey,
-          posSaleId: selectedSale.id,
-          items: cart.map((c) => ({
-            saleItemIndex: c.saleItemIndex,
-            productId: c.productId,
-            variantId: c.variantId,
-            name: c.name,
-            sku: c.sku,
-            quantity: c.quantity,
-          })),
-          reason,
-          notes: notes.trim() || undefined,
-          refundMethod,
-          restockItems,
-          customerId: selectedSale.customerId,
-          customerName: selectedSale.customerName,
-          customerPhone: selectedSale.customerPhone,
-        }),
+        body: JSON.stringify(requestPayload),
       });
 
       setConfirmReturnOpen(false);
@@ -534,8 +600,11 @@ export function POSReturnsTab({ onUseCreditInPOS }: POSReturnsTabProps) {
           ? `Return ${data.posReturn.returnNumber} processed · Voucher ${data.voucher.code} issued`
           : `Return ${data.posReturn.returnNumber} processed via ${refundMethod}`,
       );
-    } catch {
-      // handled by apiFetch
+    } catch (err) {
+      if (isLikelyNetworkError(err)) {
+        await queueReturnOffline();
+      }
+      // non-network errors already surfaced by apiFetch
     } finally {
       setProcessingReturn(false);
     }

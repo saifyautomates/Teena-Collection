@@ -5,6 +5,7 @@ import dynamic from "next/dynamic";
 import { Printer, Receipt, RotateCcw, Scan, Users } from "lucide-react";
 import { POSTab } from "@/components/admin/POSTab";
 import { ChunkErrorBoundary } from "@/components/admin/ui/ChunkErrorBoundary";
+import { sanitizeBarcode } from "@/lib/barcode-scanner";
 
 const SubtabLoader = () => (
   <div className="flex items-center justify-center py-16 text-xs font-medium text-muted-foreground">
@@ -120,6 +121,55 @@ export function BillingCenterTab({
   const handleConsumeIncomingVoucher = useCallback(() => {
     setHandoffVoucherCode(undefined);
   }, []);
+
+  // Auto-switch to POS when a hardware barcode is scanned from non-Returns subtabs
+  useEffect(() => {
+    if (activeSubtab === "pos" || activeSubtab === "returns") return;
+    let buffer = "";
+    let lastKeyAt = 0;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.isComposing) return;
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName?.toLowerCase();
+      if (tag === "input" || tag === "textarea" || tag === "select" || target?.isContentEditable) {
+        return;
+      }
+      const now = Date.now();
+      if (now - lastKeyAt > 180) buffer = "";
+      lastKeyAt = now;
+      if (e.key === "Enter") {
+        const clean = sanitizeBarcode(buffer);
+        buffer = "";
+        if (clean.length >= 4) {
+          e.preventDefault();
+          try {
+            window.sessionStorage.setItem("teena_pending_pos_scan", clean);
+          } catch {
+            // ignore storage errors
+          }
+          switchSubtab("pos");
+        }
+        return;
+      }
+      if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        buffer += e.key;
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [activeSubtab, switchSubtab]);
+
+  // Listen for programmatic billing-tab-change events
+  useEffect(() => {
+    const onTabChange = (evt: Event) => {
+      const detail = (evt as CustomEvent<{ subtab?: string }>).detail;
+      if (detail?.subtab) {
+        switchSubtab(normalizeSubtab(detail.subtab));
+      }
+    };
+    window.addEventListener("billing-tab-change", onTabChange);
+    return () => window.removeEventListener("billing-tab-change", onTabChange);
+  }, [switchSubtab]);
 
   const navItems: Array<{
     id: BillingSubtab;

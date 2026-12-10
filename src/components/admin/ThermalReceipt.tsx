@@ -276,7 +276,15 @@ export function ThermalReceipt({
           </div>
           {discountAmount > 0 && (
             <div className="flex justify-between font-semibold text-emerald-700">
-              <span>Discount</span>
+              <span>
+                {sale?.couponCode
+                  ? `Coupon (${sale.couponCode})`
+                  : sale?.discountType === "percentage" && sale.discountValue > 0
+                    ? `Discount (${sale.discountValue}%)`
+                    : sale?.discountType === "fixed" && sale.discountValue > 0
+                      ? "Discount (Fixed)"
+                      : "Discount"}
+              </span>
               <span className="tabular-nums">-{formatINR(discountAmount)}</span>
             </div>
           )}
