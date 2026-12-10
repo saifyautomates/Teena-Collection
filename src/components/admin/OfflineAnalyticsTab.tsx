@@ -59,11 +59,13 @@ const DATE_PRESETS: Array<{ id: DatePreset; label: string }> = [
 export interface OfflineAnalyticsTabProps {
   initialSaleId?: string;
   deepLinkToken?: number;
+  simpleView?: boolean;
 }
 
 export function OfflineAnalyticsTab({
   initialSaleId,
   deepLinkToken,
+  simpleView = false,
 }: OfflineAnalyticsTabProps) {
   const { db, apiFetch } = useAdminStore();
   const { toast } = useToast();
@@ -359,7 +361,9 @@ export function OfflineAnalyticsTab({
 
   return (
     <div className="flex flex-col gap-5">
-      {/* Synchronized Date Range Bar */}
+      {!simpleView && (
+        <>
+          {/* Synchronized Date Range Bar */}
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border bg-card p-3.5 shadow-[var(--shadow-card)]">
         <div className="flex flex-wrap items-center gap-1 rounded-xl bg-muted/80 p-1 border border-border">
           {DATE_PRESETS.map((p) => (
@@ -812,6 +816,9 @@ export function OfflineAnalyticsTab({
         </div>
       </div>
 
+        </>
+      )}
+
       {/* Offline Sales History Table */}
       <div className="rounded-2xl border border-border bg-card shadow-[var(--shadow-card)] overflow-hidden">
         <div className="border-b border-border bg-[var(--surface-subtle)] p-4 flex flex-wrap items-center justify-between gap-3">
@@ -857,7 +864,7 @@ export function OfflineAnalyticsTab({
                 onChange={(e) => setIncludeVoided(e.target.checked)}
                 className="size-3.5 accent-primary cursor-pointer"
               />
-              <span>Show Voided</span>
+              <span>Show Cancelled</span>
             </label>
           </div>
         </div>
@@ -984,7 +991,7 @@ export function OfflineAnalyticsTab({
                               <button
                                 type="button"
                                 onClick={() => setVoidTarget(sale)}
-                                title="Void Sale"
+                                title="Cancel Sale"
                                 className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-1.5 text-amber-800 dark:text-amber-300 hover:bg-amber-500/20 cursor-pointer"
                               >
                                 <Ban className="size-3.5" />
@@ -1097,7 +1104,7 @@ export function OfflineAnalyticsTab({
               onClick={() => void handleVoidSale()}
               className="rounded-xl bg-amber-600 px-5 py-2 text-xs font-bold text-white hover:bg-amber-700 disabled:opacity-50 cursor-pointer shadow-xs"
             >
-              {voiding ? "Voiding…" : "Confirm Void Sale"}
+              {voiding ? "Cancelling…" : "Confirm Cancel Sale"}
             </button>
           </div>
         }

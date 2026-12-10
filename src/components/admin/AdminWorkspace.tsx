@@ -402,6 +402,7 @@ function AdminWorkspaceInner({
       case "sales":
         return (
           <OfflineAnalyticsTab
+            simpleView
             initialSaleId={activeEntityId}
             deepLinkToken={deepLinkToken}
           />
