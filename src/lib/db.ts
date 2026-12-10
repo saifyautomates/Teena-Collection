@@ -103,6 +103,9 @@ interface GlobalStoreState {
   inflightLoad: Promise<StoreDatabase> | null;
   writeQueue: Promise<unknown>;
   driverKey: string;
+  pendingSupabaseSync?: boolean;
+  supabaseSyncTimer?: ReturnType<typeof setTimeout> | null;
+  inflightSupabaseFlush?: Promise<void> | null;
 }
 
 const globalForStore = globalThis as typeof globalThis & {
@@ -434,6 +437,86 @@ async function loadGoogleDb(options: { forceRefresh?: boolean } = {}): Promise<S
   return state.inflightLoad;
 }
 
+function isLocalSupabaseHybrid(): boolean {
+  return (
+    process.env.VERCEL !== "1" &&
+    !process.env.TEENA_DATA_DIR?.trim() &&
+    isSupabaseConfigured()
+  );
+}
+
+function getPendingFlagPath(): string {
+  return path.join(getDataDir(), "supabase-pending.flag");
+}
+
+async function hasPendingSupabaseFlag(): Promise<boolean> {
+  try {
+    await fs.access(getPendingFlagPath());
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function setPendingSupabaseFlag(pending: boolean): Promise<void> {
+  const flagPath = getPendingFlagPath();
+  if (pending) {
+    await fs.mkdir(path.dirname(flagPath), { recursive: true });
+    await fs.writeFile(flagPath, nowISO(), "utf8");
+  } else {
+    await fs.unlink(flagPath).catch(() => undefined);
+  }
+}
+
+function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(`${label} timed out after ${ms}ms`)), ms);
+    promise.then(
+      (val) => {
+        clearTimeout(timer);
+        resolve(val);
+      },
+      (err) => {
+        clearTimeout(timer);
+        reject(err);
+      },
+    );
+  });
+}
+
+function scheduleSupabaseRetry(state: GlobalStoreState): void {
+  if (state.supabaseSyncTimer) return;
+  state.supabaseSyncTimer = setTimeout(() => {
+    state.supabaseSyncTimer = null;
+    void flushPendingSupabaseSync(state);
+  }, 10_000);
+  if (typeof state.supabaseSyncTimer.unref === "function") {
+    state.supabaseSyncTimer.unref();
+  }
+}
+
+async function flushPendingSupabaseSync(state: GlobalStoreState): Promise<void> {
+  if (!isLocalSupabaseHybrid()) return;
+  if (state.inflightSupabaseFlush) return state.inflightSupabaseFlush;
+
+  state.inflightSupabaseFlush = (async () => {
+    try {
+      const localDb = state.db ?? (await loadOrSeedJsonDb());
+      await withTimeout(saveSupabaseDb(localDb), 5000, "Supabase sync");
+      state.pendingSupabaseSync = false;
+      state.lastSyncedAt = nowISO();
+      await setPendingSupabaseFlag(false);
+    } catch {
+      state.pendingSupabaseSync = true;
+      scheduleSupabaseRetry(state);
+    } finally {
+      state.inflightSupabaseFlush = null;
+    }
+  })();
+
+  return state.inflightSupabaseFlush;
+}
+
 export async function readDb(): Promise<StoreDatabase> {
   const driver = resolveStorageDriver();
   const state = getStoreState(driver);
@@ -441,6 +524,30 @@ export async function readDb(): Promise<StoreDatabase> {
 
   if (driver === "google") {
     return loadGoogleDb();
+  }
+  if (isLocalSupabaseHybrid()) {
+    const pending = state.pendingSupabaseSync || (await hasPendingSupabaseFlag());
+    if (pending) {
+      state.pendingSupabaseSync = true;
+      const localDb = await loadOrSeedJsonDb();
+      state.db = localDb;
+      void flushPendingSupabaseSync(state);
+      return localDb;
+    }
+    if (state.db && Date.now() - state.loadedAtMs < getSheetsCacheTtlMs()) {
+      return state.db;
+    }
+    try {
+      const db = await withTimeout(loadSupabaseDb(loadOrSeedJsonDb), 3500, "Supabase read");
+      normalizeLoadedDb(db);
+      await writeDbAtomic(db);
+      state.db = db;
+      state.loadedAtMs = Date.now();
+      state.lastSyncedAt = nowISO();
+      return db;
+    } catch {
+      return loadOrSeedJsonDb();
+    }
   }
   if (!process.env.TEENA_DATA_DIR?.trim() && isSupabaseConfigured()) {
     if (state.db && Date.now() - state.loadedAtMs < getSheetsCacheTtlMs()) {
@@ -501,6 +608,48 @@ export async function withDbWrite<T>(
         state.lastSerializedTabs = serializedAfterTabs;
         state.loadedAtMs = Date.now();
         state.lastSyncedAt = nowISO();
+      }
+      return result;
+    }
+
+    if (isLocalSupabaseHybrid()) {
+      const pending = state.pendingSupabaseSync || (await hasPendingSupabaseFlag());
+      let current: StoreDatabase;
+      if (pending) {
+        state.pendingSupabaseSync = true;
+        current = state.db ?? (await loadOrSeedJsonDb());
+      } else if (state.db && Date.now() - state.loadedAtMs < getPreMutationFreshnessMs()) {
+        current = state.db;
+      } else {
+        try {
+          current = await withTimeout(loadSupabaseDb(loadOrSeedJsonDb), 3500, "Supabase read");
+          normalizeLoadedDb(current);
+        } catch {
+          current = state.db ?? (await loadOrSeedJsonDb());
+        }
+      }
+
+      const snapshot = structuredClone(current);
+      const result = await mutator(snapshot);
+      const isAborted =
+        result !== null &&
+        typeof result === "object" &&
+        "error" in result &&
+        Boolean((result as { error?: unknown }).error);
+      if (!isAborted) {
+        await writeDbAtomic(snapshot);
+        state.db = snapshot;
+        state.loadedAtMs = Date.now();
+        state.pendingSupabaseSync = true;
+        await setPendingSupabaseFlag(true);
+        try {
+          await withTimeout(saveSupabaseDb(snapshot), 2500, "Supabase write");
+          state.pendingSupabaseSync = false;
+          state.lastSyncedAt = nowISO();
+          await setPendingSupabaseFlag(false);
+        } catch {
+          scheduleSupabaseRetry(state);
+        }
       }
       return result;
     }
