@@ -8,20 +8,23 @@ import {
   BarChart3,
   Bell,
   Check,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
-  Layers,
-  LayoutDashboard,
+  FileText,
+  Heart,
+  Home,
+  LayoutGrid,
   Lock,
   LogOut,
   Menu,
   Moon,
   Package,
-  Receipt,
   RefreshCw,
   Search,
   Settings,
   Shield,
+  ShoppingCart,
   Store,
   Sun,
   Trash2,
@@ -69,23 +72,23 @@ export const ADMIN_NAV_ITEMS: NavItemConfig[] = [
   {
     key: "dashboard",
     label: "Dashboard",
-    description: "Reconciled boutique revenue, profit, stock & POS analytics",
+    description: "Track your store performance in real-time",
     group: "Operations",
-    icon: LayoutDashboard,
+    icon: Home,
   },
   {
     key: "billing",
     label: "POS & Billing",
     description: "Boutique point of sale, returns, labels & offline analytics",
     group: "Operations",
-    icon: Receipt,
+    icon: ShoppingCart,
   },
   {
     key: "sales",
     label: "Sales & Invoices",
     description: "POS invoices, GST breakdown, GSTR-1 exports & thermal/A4 receipts",
     group: "Operations",
-    icon: BarChart3,
+    icon: FileText,
   },
   {
     key: "products",
@@ -99,7 +102,7 @@ export const ADMIN_NAV_ITEMS: NavItemConfig[] = [
     label: "Categories",
     description: "Manage boutique collections & display ordering",
     group: "Catalog",
-    icon: Layers,
+    icon: LayoutGrid,
   },
   {
     key: "customers",
@@ -111,7 +114,7 @@ export const ADMIN_NAV_ITEMS: NavItemConfig[] = [
   {
     key: "settings",
     label: "Settings",
-    description: "Boutique identity, GSTIN, address, contact & store hours",
+    description: "Store identity, GSTIN, address, contact & store hours",
     group: "System",
     icon: Settings,
   },
@@ -191,6 +194,45 @@ const REMOVED_NOTIFICATION_TABS = new Set([
   "marketing",
   "sms",
 ]);
+
+function SidebarBrandCrest({ compact = false }: { compact?: boolean }) {
+  return (
+    <div className="flex flex-col items-center text-center select-none">
+      {/* Custom SVG clothes hanger line-art crest */}
+      <svg
+        viewBox="0 0 64 26"
+        fill="none"
+        aria-hidden="true"
+        className={compact ? "h-5 w-10 text-[#EAE3D8]" : "h-6 w-14 text-[#EAE3D8]"}
+      >
+        <path
+          d="M32 6.5C32 4.2 33.7 2.5 35.8 2.5C37.8 2.5 39.2 4 39.2 5.7C39.2 7.5 37.5 8.6 35.4 9.5L32 11M32 11L9 22.5C7.8 23.1 8.2 24.5 9.5 24.5H54.5C55.8 24.5 56.2 23.1 55 22.5L32 11Z"
+          stroke="currentColor"
+          strokeWidth="1.35"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      </svg>
+      <div
+        className={`font-serif font-semibold tracking-wider text-[#FAF7F2] leading-none ${
+          compact ? "text-lg mt-0.5" : "text-[26px] -mt-0.5"
+        }`}
+      >
+        TC
+      </div>
+      {!compact && (
+        <>
+          <div className="mt-1 font-serif text-[19px] font-semibold tracking-tight text-[#FAF7F2] leading-tight">
+            Teena Collections
+          </div>
+          <div className="mt-0.5 text-[11px] font-normal tracking-wide text-[#C8C2B6]">
+            Wear Your Style ♡
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
 
 function BrandCrest({ compact = false }: { compact?: boolean }) {
   return (
@@ -306,7 +348,6 @@ export function AdminShell({
   const {
     db,
     loading,
-    refreshing,
     error,
     authState,
     currentAdmin,
@@ -327,6 +368,7 @@ export function AdminShell({
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [isNotifOpen, setIsNotifOpen] = useState(false);
+  const [isProfileOpen, setIsProfileOpen] = useState(false);
 
   // Global HID barcode scanner listener: scanning from any non-billing page jumps to POS
   useEffect(() => {
@@ -387,6 +429,7 @@ export function AdminShell({
   const [loginBusy, setLoginBusy] = useState(false);
 
   const notifRef = useRef<HTMLDivElement>(null);
+  const profileRef = useRef<HTMLDivElement>(null);
   const pinInputRef = useRef<HTMLInputElement>(null);
 
   // Sync dark class onto <html> while mounted in /admin; remove on unmount so storefront stays bright
@@ -421,23 +464,27 @@ export function AdminShell({
         if (pinModalState) return;
         setIsMobileMenuOpen(false);
         setIsNotifOpen(false);
+        setIsProfileOpen(false);
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [pinModalState]);
 
-  // Outside click closes notifications popover (paused while PIN modal is open)
+  // Outside click closes notifications & profile popovers (paused while PIN modal is open)
   useEffect(() => {
-    if (!isNotifOpen || pinModalState) return;
+    if ((!isNotifOpen && !isProfileOpen) || pinModalState) return;
     const onMouseDown = (e: MouseEvent) => {
-      if (notifRef.current && !notifRef.current.contains(e.target as Node)) {
+      if (isNotifOpen && notifRef.current && !notifRef.current.contains(e.target as Node)) {
         setIsNotifOpen(false);
+      }
+      if (isProfileOpen && profileRef.current && !profileRef.current.contains(e.target as Node)) {
+        setIsProfileOpen(false);
       }
     };
     document.addEventListener("mousedown", onMouseDown);
     return () => document.removeEventListener("mousedown", onMouseDown);
-  }, [isNotifOpen, pinModalState]);
+  }, [isNotifOpen, isProfileOpen, pinModalState]);
 
   useEffect(() => {
     if (!pinModalState) return;
@@ -452,15 +499,6 @@ export function AdminShell({
     if (typeof navigator === "undefined") return false;
     return /Mac|iPhone|iPad|iPod/i.test(navigator.platform || navigator.userAgent);
   }, []);
-
-  // Badges
-  const badges = useMemo(() => {
-    const completedPosCount = (db?.posSales || []).filter((s) => s.status === "completed").length;
-
-    return {
-      billing: completedPosCount > 0 ? String(completedPosCount) : undefined,
-    } as Partial<Record<AdminTabId, string>>;
-  }, [db]);
 
   // Notifications (exclude removed online/engagement targets)
   const visibleNotifications = useMemo(() => {
@@ -783,79 +821,86 @@ export function AdminShell({
     );
   }
 
-  const renderNavContent = (isMobile: boolean) => (
-    <nav className="flex-1 overflow-y-auto admin-scrollbar p-3 space-y-5">
-      {NAV_GROUPS.map((group) => {
-        const groupItems = ADMIN_NAV_ITEMS.filter(
-          (item) =>
-            item.group === group &&
-            canRoleAccessTab(currentAdmin?.role, item.key),
-        );
-        if (groupItems.length === 0) return null;
-        return (
-          <div key={group} className="space-y-1">
-            {(!sidebarCollapsed || isMobile) && (
-              <div className="px-3 pb-1 text-[10px] font-extrabold uppercase tracking-[0.14em] text-muted-foreground">
-                {group}
-              </div>
-            )}
-            {groupItems.map((item) => {
-              const Icon = item.icon;
-              const active = activeTab === item.key;
-              const badge = badges[item.key];
-              return (
-                <button
-                  key={item.key}
-                  type="button"
-                  title={sidebarCollapsed && !isMobile ? item.label : undefined}
-                  onMouseEnter={() => preloadAdminTab(item.key)}
-                  onFocus={() => preloadAdminTab(item.key)}
-                  onClick={() => {
-                    onNavigate(item.key, item.key === "billing" ? activeSubtab || "pos" : undefined);
-                    if (isMobile) setIsMobileMenuOpen(false);
-                  }}
-                  className={`group relative flex w-full items-center gap-3 rounded-2xl px-3 py-2.5 text-xs font-bold transition-all cursor-pointer ${
-                    sidebarCollapsed && !isMobile ? "justify-center px-2" : ""
-                  } ${
-                    active
-                      ? "bg-primary text-primary-foreground shadow-[0_6px_16px_-4px_rgba(159,18,57,0.42)] dark:shadow-[0_6px_18px_-4px_rgba(244,63,94,0.38)] ring-1 ring-[var(--accent)]/35"
-                      : "text-foreground/75 hover:bg-[var(--surface-hover)] hover:text-foreground"
-                  }`}
-                >
-                  {active && (!sidebarCollapsed || isMobile) && (
-                    <span
-                      aria-hidden="true"
-                      className="absolute left-1 top-1/2 -translate-y-1/2 h-4 w-1 rounded-full bg-[var(--accent)]"
-                    />
-                  )}
-                  <Icon
-                    className={`size-4 shrink-0 transition-transform ${
-                      active ? "scale-105 text-primary-foreground" : "text-muted-foreground group-hover:text-foreground group-hover:scale-105"
+  const renderNavContent = (isMobile: boolean) => {
+    const visibleGroups = NAV_GROUPS.map((group) => ({
+      group,
+      items: ADMIN_NAV_ITEMS.filter(
+        (item) => item.group === group && canRoleAccessTab(currentAdmin?.role, item.key),
+      ),
+    })).filter((g) => g.items.length > 0);
+
+    return (
+      <nav className="flex-1 overflow-y-auto admin-scrollbar px-3 py-1.5 space-y-1">
+        {visibleGroups.map(({ group, items }, groupIdx) => (
+          <div key={group}>
+            {groupIdx > 0 && <div className="my-2 border-t border-white/10" />}
+            <div className="space-y-1">
+              {items.map((item) => {
+                const Icon = item.icon;
+                const active = activeTab === item.key;
+                return (
+                  <button
+                    key={item.key}
+                    type="button"
+                    title={sidebarCollapsed && !isMobile ? item.label : undefined}
+                    onMouseEnter={() => preloadAdminTab(item.key)}
+                    onFocus={() => preloadAdminTab(item.key)}
+                    onClick={() => {
+                      onNavigate(item.key, item.key === "billing" ? activeSubtab || "pos" : undefined);
+                      if (isMobile) setIsMobileMenuOpen(false);
+                    }}
+                    className={`group relative flex w-full items-center gap-3 rounded-full px-3.5 py-2 text-[12.5px] transition-all cursor-pointer ${
+                      sidebarCollapsed && !isMobile ? "justify-center px-2" : ""
+                    } ${
+                      active
+                        ? "bg-[#F5EFE6] text-[#2D362E] font-semibold shadow-sm"
+                        : "text-[#EAE3D8]/90 hover:bg-white/10 hover:text-white font-medium"
                     }`}
-                  />
-                  {(!sidebarCollapsed || isMobile) && (
-                    <>
+                  >
+                    <Icon
+                      className={`size-4 shrink-0 transition-transform ${
+                        active
+                          ? "text-[#2D362E]"
+                          : "text-[#EAE3D8]/80 group-hover:text-white"
+                      }`}
+                    />
+                    {(!sidebarCollapsed || isMobile) && (
                       <span className="flex-1 truncate text-left">{item.label}</span>
-                      {badge && (
-                        <span
-                          className={`rounded-full px-1.5 py-0.5 text-[10px] font-extrabold tabular-nums ${
-                            active
-                              ? "bg-white/20 text-white"
-                              : "bg-primary/10 text-primary dark:text-rose-300 border border-primary/20 dark:border-rose-500/30"
-                          }`}
-                        >
-                          {badge}
-                        </span>
-                      )}
-                    </>
-                  )}
-                </button>
-              );
-            })}
+                    )}
+                  </button>
+                );
+              })}
+            </div>
           </div>
-        );
-      })}
-    </nav>
+        ))}
+      </nav>
+    );
+  };
+
+  const renderPromoCard = (onLinkClick?: () => void) => (
+    <Link
+      href="/"
+      onClick={onLinkClick}
+      className="group relative mx-3 mb-2.5 block h-[120px] overflow-hidden rounded-2xl border border-white/12 bg-[#232B24] shadow-sm shrink-0"
+    >
+      <img
+        src="/sidebar-mannequin.png"
+        alt="Fashion Grows Business"
+        className="h-full w-full object-cover object-left transition-transform duration-500 group-hover:scale-105"
+      />
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 bg-gradient-to-r from-transparent via-[#232B24]/30 to-[#232B24]/82"
+      />
+      <div className="absolute inset-0 flex flex-col items-end justify-between p-3.5 text-right">
+        <div className="font-serif text-[15px] font-medium leading-[1.14] text-[#FAF7F2] drop-shadow-xs">
+          <div>Fashion</div>
+          <div>Grows</div>
+          <div>Business</div>
+        </div>
+        <Heart className="size-4 text-[#EAE3D8]/85 stroke-[1.5]" />
+      </div>
+    </Link>
   );
 
   return (
@@ -869,17 +914,13 @@ export function AdminShell({
 
       {/* Desktop Collapsible Sidebar */}
       <aside
-        className={`hidden lg:flex flex-col border-r border-[#3C473D] bg-[#2D362E] text-[#F5EFE6] shadow-[var(--shadow-card)] transition-all duration-200 shrink-0 ${
-          sidebarCollapsed ? "w-[74px]" : "w-64"
+        className={`hidden lg:flex flex-col border-r border-[#3C473D] dark:border-[#283029] bg-[#2D362E] dark:bg-[#161B17] text-[#F5EFE6] transition-all duration-200 shrink-0 ${
+          sidebarCollapsed ? "w-[74px]" : "w-60"
         }`}
       >
-        <div
-          className={`flex h-16 items-center border-b border-border px-4 ${
-            sidebarCollapsed ? "justify-center" : "justify-between"
-          }`}
-        >
-          <Link href="/" title="View Live Store" className="hover:opacity-85 transition">
-            <BrandCrest compact={sidebarCollapsed} />
+        <div className="relative flex flex-col items-center px-3 pt-4 pb-2.5">
+          <Link href="/" title="View Live Store" className="hover:opacity-90 transition">
+            <SidebarBrandCrest compact={sidebarCollapsed} />
           </Link>
           {!sidebarCollapsed && (
             <button
@@ -887,49 +928,41 @@ export function AdminShell({
               onClick={() => setSidebarCollapsed(true)}
               aria-label="Collapse sidebar"
               title="Collapse sidebar"
-              className="flex size-7 items-center justify-center rounded-lg border border-border bg-[var(--surface-subtle)] text-muted-foreground hover:bg-[var(--surface-hover)] hover:text-foreground transition cursor-pointer"
+              className="absolute right-2.5 top-2.5 flex size-6 items-center justify-center rounded-md border border-white/15 bg-white/5 text-[#EAE3D8]/75 hover:bg-white/10 hover:text-white transition cursor-pointer"
             >
-              <ChevronLeft className="size-4" />
+              <ChevronLeft className="size-3.5" />
             </button>
           )}
         </div>
 
         {sidebarCollapsed && (
-          <div className="flex justify-center border-b border-border/60 py-2">
+          <div className="flex justify-center pb-2">
             <button
               type="button"
               onClick={() => setSidebarCollapsed(false)}
               aria-label="Expand sidebar"
               title="Expand sidebar"
-              className="flex size-8 items-center justify-center rounded-lg border border-border bg-[var(--surface-subtle)] text-muted-foreground hover:bg-[var(--surface-hover)] hover:text-foreground transition cursor-pointer"
+              className="flex size-7 items-center justify-center rounded-md border border-white/15 bg-white/5 text-[#EAE3D8]/75 hover:bg-white/10 hover:text-white transition cursor-pointer"
             >
-              <ChevronRight className="size-4" />
+              <ChevronRight className="size-3.5" />
             </button>
           </div>
         )}
 
         {renderNavContent(false)}
 
-        <div className="border-t border-border p-3 space-y-1">
-          <Link
-            href="/"
-            title="View Live Store"
-            className={`flex w-full items-center gap-3 rounded-2xl px-3 py-2.5 text-xs font-bold text-foreground/75 hover:bg-[var(--surface-hover)] hover:text-foreground transition ${
-              sidebarCollapsed ? "justify-center px-2" : ""
-            }`}
-          >
-            <Store className="size-4 shrink-0 text-muted-foreground" />
-            {!sidebarCollapsed && <span>View Live Store</span>}
-          </Link>
+        {!sidebarCollapsed && renderPromoCard()}
+
+        <div className="px-3 pb-3 pt-0.5">
           <button
             type="button"
             title="Sign Out"
             onClick={() => void logout()}
-            className={`flex w-full items-center gap-3 rounded-2xl px-3 py-2.5 text-xs font-bold text-rose-600 dark:text-rose-400 hover:bg-rose-500/10 transition cursor-pointer ${
+            className={`flex w-full items-center gap-2.5 rounded-xl border border-white/15 bg-black/15 hover:bg-white/10 px-3.5 py-2 text-xs font-medium text-[#F5EFE6] transition cursor-pointer ${
               sidebarCollapsed ? "justify-center px-2" : ""
             }`}
           >
-            <LogOut className="size-4 shrink-0" />
+            <LogOut className="size-4 shrink-0 text-[#EAE3D8]" />
             {!sidebarCollapsed && <span>Sign Out</span>}
           </button>
         </div>
@@ -948,22 +981,22 @@ export function AdminShell({
             onClick={() => setIsMobileMenuOpen(false)}
           />
           <div
-            className="relative z-10 flex h-full w-72 max-w-[85vw] flex-col border-r border-border bg-card shadow-2xl"
+            className="relative z-10 flex h-full w-64 max-w-[85vw] flex-col border-r border-[#3C473D] dark:border-[#283029] bg-[#2D362E] dark:bg-[#161B17] text-[#F5EFE6] shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex h-16 items-center justify-between border-b border-border px-4">
+            <div className="relative flex items-center justify-center px-4 pt-4 pb-2.5">
               <Link
                 href="/"
                 onClick={() => setIsMobileMenuOpen(false)}
-                className="hover:opacity-85 transition"
+                className="hover:opacity-90 transition"
               >
-                <BrandCrest />
+                <SidebarBrandCrest />
               </Link>
               <button
                 type="button"
                 onClick={() => setIsMobileMenuOpen(false)}
                 aria-label="Close navigation menu"
-                className="flex size-9 items-center justify-center rounded-xl border border-border text-muted-foreground hover:bg-muted hover:text-foreground transition cursor-pointer"
+                className="absolute right-3 top-3 flex size-8 items-center justify-center rounded-lg border border-white/15 bg-white/5 text-[#EAE3D8] hover:bg-white/10 hover:text-white transition cursor-pointer"
               >
                 <X className="size-4" />
               </button>
@@ -971,24 +1004,18 @@ export function AdminShell({
 
             {renderNavContent(true)}
 
-            <div className="border-t border-border p-3 space-y-1">
-              <Link
-                href="/"
-                onClick={() => setIsMobileMenuOpen(false)}
-                className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-xs font-bold text-muted-foreground hover:bg-muted hover:text-foreground transition"
-              >
-                <Store className="size-4" />
-                <span>View Live Store</span>
-              </Link>
+            {renderPromoCard(() => setIsMobileMenuOpen(false))}
+
+            <div className="px-3 pb-3 pt-0.5">
               <button
                 type="button"
                 onClick={() => {
                   setIsMobileMenuOpen(false);
                   void logout();
                 }}
-                className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-xs font-bold text-rose-600 dark:text-rose-400 hover:bg-rose-500/10 transition cursor-pointer"
+                className="flex w-full items-center gap-2.5 rounded-xl border border-white/15 bg-black/15 hover:bg-white/10 px-3.5 py-2 text-xs font-medium text-[#F5EFE6] transition cursor-pointer"
               >
-                <LogOut className="size-4" />
+                <LogOut className="size-4 shrink-0 text-[#EAE3D8]" />
                 <span>Sign Out</span>
               </button>
             </div>
@@ -999,25 +1026,22 @@ export function AdminShell({
       {/* Main Content Shell */}
       <div className="flex flex-1 flex-col min-w-0 overflow-hidden">
         {/* Sticky Top Navbar */}
-        <header className="sticky top-0 z-30 flex h-16 shrink-0 items-center justify-between border-b border-border bg-card/90 px-3 sm:px-5 lg:px-6 backdrop-blur-md">
+        <header className="sticky top-0 z-30 flex h-[68px] shrink-0 items-center justify-between border-b border-border bg-background/90 px-4 sm:px-6 backdrop-blur-md">
           <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1 mr-2">
             <button
               type="button"
               onClick={() => setIsMobileMenuOpen(true)}
               aria-label="Open sidebar menu"
               aria-expanded={isMobileMenuOpen}
-              className="flex size-9 shrink-0 items-center justify-center rounded-xl border border-border bg-[var(--surface-subtle)] text-muted-foreground hover:bg-[var(--surface-hover)] hover:text-foreground lg:hidden cursor-pointer"
+              className="flex size-9 shrink-0 items-center justify-center rounded-xl border border-border bg-card text-muted-foreground hover:bg-[var(--surface-hover)] hover:text-foreground lg:hidden cursor-pointer"
             >
               <Menu className="size-4" />
             </button>
 
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-2">
-                <span className="hidden md:inline-flex text-xs font-semibold text-muted-foreground">
-                  Teena Collection /
-                </span>
-                <h1 className="truncate text-base sm:text-lg font-extrabold tracking-tight text-foreground">
-                  {activeNavMeta.label}
+                <h1 className="truncate font-serif text-[26px] sm:text-[28px] font-semibold tracking-tight text-foreground leading-none">
+                  {activeTab === "dashboard" ? "Dashboard" : activeNavMeta.label}
                 </h1>
                 {activeTab === "billing" && activeSubtab && (
                   <span className="hidden sm:inline-flex rounded-full bg-primary/10 border border-primary/25 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-primary dark:text-rose-300 dark:border-rose-500/30">
@@ -1025,81 +1049,59 @@ export function AdminShell({
                   </span>
                 )}
               </div>
-              <p className="hidden sm:block truncate text-[11px] font-medium text-muted-foreground">
+              <p className="hidden sm:block truncate text-[11.5px] font-normal text-muted-foreground mt-0.5">
                 {activeNavMeta.description}
               </p>
             </div>
           </div>
 
-          {/* Right Controls: Search, Refresh, Theme, Notifications, Admin Profile */}
-          <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
+          {/* Right Controls: Search Pill, Bell, Theme Toggle, Profile Pill */}
+          <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
             {/* Mobile Search Icon */}
             <button
               type="button"
               onClick={() => setIsSearchOpen(true)}
               aria-label="Global search"
-              className="flex size-8 sm:hidden items-center justify-center rounded-full border border-border bg-[var(--surface-subtle)] text-muted-foreground hover:bg-[var(--surface-hover)] transition cursor-pointer"
+              className="flex size-9 sm:hidden items-center justify-center rounded-full border border-border bg-card text-muted-foreground hover:bg-[var(--surface-hover)] transition cursor-pointer"
             >
               <Search className="size-4" />
             </button>
 
-            {/* Desktop Ctrl+K Search Trigger */}
+            {/* Desktop Ctrl+K Search Trigger Pill */}
             <button
               type="button"
               onClick={() => setIsSearchOpen(true)}
               aria-label="Global search (Ctrl+K or Cmd+K)"
-              className="relative hidden sm:flex items-center w-52 md:w-64 rounded-xl border border-[var(--input)] bg-[var(--surface-subtle)] pl-8 pr-14 py-1.5 text-left text-xs text-muted-foreground hover:border-primary/50 hover:bg-card transition-all cursor-pointer"
+              className="hidden sm:flex items-center justify-between gap-2 w-64 md:w-80 lg:w-[356px] rounded-full border border-border bg-card px-3.5 py-1.5 text-left text-xs text-muted-foreground hover:border-[var(--border-strong)] transition-all cursor-pointer shadow-2xs"
             >
-              <Search className="absolute left-2.5 size-3.5 text-muted-foreground" />
-              <span className="truncate">Search SKUs, barcodes, POS, customers…</span>
-              <kbd className="absolute right-2 rounded border border-border bg-card px-1.5 py-0.5 text-[9px] font-bold text-muted-foreground">
-                {isMac ? "⌘K" : "Ctrl K"}
+              <span className="flex items-center gap-2 min-w-0">
+                <Search className="size-3.5 shrink-0 text-muted-foreground" />
+                <span className="truncate">Search products, orders, customers...</span>
+              </span>
+              <kbd className="shrink-0 rounded-full bg-muted px-2 py-0.5 text-[10px] font-medium text-muted-foreground">
+                {isMac ? "⌘K" : "Ctrl + K"}
               </kbd>
-            </button>
-
-            {/* Manual Refresh */}
-            <button
-              type="button"
-              onClick={() => void refresh(false)}
-              disabled={refreshing}
-              aria-label="Refresh store data"
-              title="Refresh data"
-              className="flex size-8 items-center justify-center rounded-full border border-border bg-[var(--surface-subtle)] text-muted-foreground hover:bg-[var(--surface-hover)] hover:text-foreground transition cursor-pointer disabled:opacity-60"
-            >
-              <RefreshCw className={`size-3.5 ${refreshing ? "animate-spin text-primary" : ""}`} />
-            </button>
-
-            {/* Light / Dark Theme Toggle */}
-            <button
-              type="button"
-              onClick={toggleTheme}
-              aria-label={`Toggle theme: currently ${isDark ? "Dark" : "Light"}`}
-              title={`Switch to ${isDark ? "Light" : "Dark"} mode`}
-              className="flex size-8 items-center justify-center rounded-full border border-border bg-[var(--surface-subtle)] text-foreground hover:bg-[var(--surface-hover)] transition cursor-pointer"
-            >
-              {isDark ? (
-                <Moon className="size-4 text-indigo-400" />
-              ) : (
-                <Sun className="size-4 text-amber-500" />
-              )}
             </button>
 
             {/* Notification Bell Dropdown */}
             <div className="relative" ref={notifRef}>
               <button
                 type="button"
-                onClick={() => setIsNotifOpen((prev) => !prev)}
+                onClick={() => {
+                  setIsProfileOpen(false);
+                  setIsNotifOpen((prev) => !prev);
+                }}
                 aria-label={`Notifications (${unreadCount} unread)`}
                 aria-expanded={isNotifOpen}
                 aria-haspopup="dialog"
                 title="Notifications"
-                className={`relative flex size-8 items-center justify-center rounded-full border border-border bg-[var(--surface-subtle)] text-foreground hover:bg-[var(--surface-hover)] transition cursor-pointer ${
+                className={`relative flex size-9 items-center justify-center rounded-full border border-border bg-card text-foreground hover:bg-[var(--surface-hover)] transition cursor-pointer ${
                   isNotifOpen ? "ring-2 ring-primary/25 border-primary" : ""
                 }`}
               >
                 <Bell className="size-4" />
                 {unreadCount > 0 && (
-                  <span className="absolute -top-1 -right-1 flex h-4 min-w-4 px-1 items-center justify-center rounded-full bg-rose-600 text-[9px] font-extrabold text-white shadow-xs tabular-nums">
+                  <span className="absolute -top-0.5 -right-0.5 flex h-4 min-w-4 px-1 items-center justify-center rounded-full bg-[#B4533C] dark:bg-rose-600 text-[9px] font-bold text-white shadow-xs tabular-nums">
                     {unreadCount > 99 ? "99+" : unreadCount}
                   </span>
                 )}
@@ -1268,30 +1270,102 @@ export function AdminShell({
               )}
             </div>
 
-            {/* Admin Profile Chip */}
-            <div className="flex items-center gap-2 pl-2 sm:pl-3 border-l border-border">
-              <div className="flex size-8 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-primary to-[var(--primary-hover)] text-primary-foreground font-serif text-xs font-bold shadow-xs ring-1 ring-[var(--accent)]/45 select-none">
-                {(currentAdmin?.name || "A").charAt(0).toUpperCase()}
-              </div>
-              <div className="hidden md:block text-left leading-tight">
-                <div className="flex items-center gap-1.5">
-                  <p className="max-w-28 truncate text-xs font-bold text-foreground">
-                    {currentAdmin?.name || "Admin"}
-                  </p>
-                  <span className="rounded-full bg-amber-500/15 border border-amber-500/30 px-1.5 py-0.5 text-[9px] font-extrabold uppercase tracking-wider text-amber-800 dark:text-amber-300">
-                    {formatRoleLabel(currentAdmin?.role)}
-                  </span>
+            {/* Light / Dark Theme Toggle */}
+            <button
+              type="button"
+              onClick={toggleTheme}
+              aria-label={`Toggle theme: currently ${isDark ? "Dark" : "Light"}`}
+              title={`Switch to ${isDark ? "Light" : "Dark"} mode`}
+              className="flex size-9 items-center justify-center rounded-full border border-border bg-card text-foreground hover:bg-[var(--surface-hover)] transition cursor-pointer"
+            >
+              {isDark ? (
+                <Moon className="size-4 text-indigo-400" />
+              ) : (
+                <Sun className="size-4 text-[#4A463F]" />
+              )}
+            </button>
+
+            {/* Admin Profile Pill + Popover */}
+            <div className="relative" ref={profileRef}>
+              <button
+                type="button"
+                onClick={() => {
+                  setIsNotifOpen(false);
+                  setIsProfileOpen((prev) => !prev);
+                }}
+                aria-expanded={isProfileOpen}
+                aria-haspopup="menu"
+                aria-label="Admin account menu"
+                className="flex items-center gap-2 rounded-full border border-border bg-card pl-1.5 pr-3 py-1 hover:bg-[var(--surface-hover)] transition cursor-pointer shadow-2xs"
+              >
+                <div className="flex size-7 shrink-0 items-center justify-center rounded-full bg-[#2D362E] text-[#FAF7F2] dark:bg-primary dark:text-primary-foreground font-serif text-xs font-semibold select-none">
+                  {(currentAdmin?.name || "A").charAt(0).toUpperCase()}
                 </div>
-                <p className="max-w-36 truncate text-[10px] text-muted-foreground">
-                  {currentAdmin?.email || currentAdmin?.phone || "Admin"}
-                </p>
-              </div>
+                <span className="hidden md:inline max-w-36 truncate text-xs font-medium text-foreground">
+                  {currentAdmin?.name || "Jack (Owner)"}
+                </span>
+                <ChevronDown
+                  className={`hidden md:inline size-3.5 text-muted-foreground transition-transform ${
+                    isProfileOpen ? "rotate-180" : ""
+                  }`}
+                />
+              </button>
+
+              {isProfileOpen && (
+                <div
+                  role="menu"
+                  aria-label="Account options"
+                  className="absolute right-0 top-11 z-50 w-60 rounded-2xl border border-[var(--border-strong)] bg-popover p-2 text-popover-foreground shadow-[var(--shadow-popover)]"
+                >
+                  <div className="px-2.5 py-2 border-b border-border">
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="truncate text-xs font-bold text-foreground">
+                        {currentAdmin?.name || "Jack (Owner)"}
+                      </p>
+                      <span className="rounded-full bg-muted px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-muted-foreground">
+                        {formatRoleLabel(currentAdmin?.role)}
+                      </span>
+                    </div>
+                    <p className="mt-0.5 truncate text-[11px] text-muted-foreground">
+                      {currentAdmin?.email || currentAdmin?.phone || "Admin"}
+                    </p>
+                  </div>
+                  <div className="pt-1.5 space-y-0.5">
+                    {canRoleAccessTab(currentAdmin?.role, "admins") && (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setIsProfileOpen(false);
+                          onNavigate("admins");
+                        }}
+                        className="flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-xs font-medium text-foreground hover:bg-[var(--surface-hover)] transition cursor-pointer"
+                      >
+                        <Shield className="size-3.5 text-muted-foreground" />
+                        <span>Admin &amp; Sessions</span>
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setIsProfileOpen(false);
+                        void logout();
+                      }}
+                      className="flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-xs font-medium text-rose-600 dark:text-rose-400 hover:bg-rose-500/10 transition cursor-pointer"
+                    >
+                      <LogOut className="size-3.5" />
+                      <span>Sign Out</span>
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
           </div>
         </header>
 
         {/* Main Workspace Scroll Area */}
-        <main className="flex-1 overflow-y-auto admin-scrollbar p-3 sm:p-5 lg:p-6">
+        <main className="flex-1 overflow-y-auto admin-scrollbar p-4 lg:px-6 lg:py-4">
           {error && db && (
             <div className="mb-4 flex items-center justify-between gap-3 rounded-2xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-xs text-rose-700 dark:text-rose-300">
               <div className="flex items-center gap-2">

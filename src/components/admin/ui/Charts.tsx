@@ -51,6 +51,7 @@ export interface DualLineChartSVGProps {
   height?: number;
   emptyText?: string;
   showArea?: boolean;
+  showVerticalGrid?: boolean;
 }
 
 export function DualLineChartSVG({
@@ -64,6 +65,7 @@ export function DualLineChartSVG({
   height = 240,
   emptyText = "No chart data available for this period.",
   showArea = true,
+  showVerticalGrid = false,
 }: DualLineChartSVGProps) {
   const uid = useId().replace(/:/g, "");
   const area1Id = `dualArea1-${uid}`;
@@ -276,6 +278,17 @@ export function DualLineChartSVG({
 
             return (
               <g key={`${d.label}-${i}`}>
+                {showVerticalGrid && showLabel && (
+                  <line
+                    x1={p1.x}
+                    y1={pad.top}
+                    x2={p1.x}
+                    y2={baseLineY}
+                    stroke="var(--border)"
+                    strokeOpacity={0.65}
+                    strokeDasharray="3 4"
+                  />
+                )}
                 {hasSeries2 && p2 && (
                   <circle
                     cx={p2.x}
@@ -609,6 +622,7 @@ export interface DonutChartSVGProps {
   formatValue?: (val: number) => string;
   size?: number;
   emptyText?: string;
+  showZeroState?: boolean;
 }
 
 export function DonutChartSVG({
@@ -618,6 +632,7 @@ export function DonutChartSVG({
   formatValue,
   size = 180,
   emptyText = "No channel sales recorded yet.",
+  showZeroState = false,
 }: DonutChartSVGProps) {
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
   const fmt = formatValue || ((v: number) => formatINR(v));
@@ -627,8 +642,8 @@ export function DonutChartSVG({
     [segments],
   );
 
-  const radius = 64;
-  const strokeWidth = 22;
+  const radius = showZeroState ? 62 : 64;
+  const strokeWidth = showZeroState ? 25 : 22;
   const cx = 90;
   const cy = 90;
   const circumference = 2 * Math.PI * radius;
@@ -652,7 +667,7 @@ export function DonutChartSVG({
     });
   }, [segments, total, circumference]);
 
-  if (!segments || segments.length === 0 || total <= 0) {
+  if (!segments || segments.length === 0 || (total <= 0 && !showZeroState)) {
     return (
       <div className="flex h-44 items-center justify-center rounded-2xl border border-dashed border-border bg-[var(--surface-subtle)] text-xs text-muted-foreground">
         {emptyText}
@@ -661,9 +676,16 @@ export function DonutChartSVG({
   }
 
   const activeSeg = hoveredIdx !== null ? arcs[hoveredIdx] : null;
+  const legendItems =
+    total > 0
+      ? arcs
+      : segments.map((seg) => ({
+          ...seg,
+          pct: seg.percentage ?? 0,
+        }));
 
   return (
-    <div className="flex flex-col sm:flex-row items-center gap-5 select-none">
+    <div className={`flex flex-col sm:flex-row items-center select-none w-full ${showZeroState ? "gap-7 px-2 sm:px-3" : "gap-5"}`}>
       <div className="relative shrink-0" style={{ width: size, height: size }}>
         <svg
           viewBox="0 0 180 180"
@@ -677,9 +699,10 @@ export function DonutChartSVG({
             cy={cy}
             r={radius}
             fill="none"
-            stroke="var(--muted)"
-            strokeOpacity={0.9}
+            stroke={total <= 0 && showZeroState ? "#BFC3B6" : "var(--muted)"}
+            strokeOpacity={0.95}
             strokeWidth={strokeWidth}
+            className={total <= 0 && showZeroState ? "dark:stroke-[#3A423B]" : undefined}
           />
           {arcs.map((arc, idx) => (
             <circle
@@ -689,7 +712,7 @@ export function DonutChartSVG({
               r={radius}
               fill="none"
               stroke={arc.color}
-              strokeWidth={hoveredIdx === idx ? strokeWidth + 5 : strokeWidth}
+              strokeWidth={hoveredIdx === idx ? strokeWidth + 4 : strokeWidth}
               strokeDasharray={arc.dashArray}
               strokeDashoffset={arc.dashOffset}
               opacity={hoveredIdx !== null && hoveredIdx !== idx ? 0.58 : 1}
@@ -699,55 +722,97 @@ export function DonutChartSVG({
           ))}
         </svg>
 
-        <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center px-4">
-          <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
-            {activeSeg ? activeSeg.label : centerLabel}
-          </span>
-          <span className="mt-0.5 text-sm font-extrabold text-foreground tabular-nums">
-            {activeSeg ? fmt(activeSeg.value) : centerValue || fmt(total)}
-          </span>
-          {activeSeg && (
-            <span className="text-[10px] font-semibold text-primary tabular-nums">
-              {activeSeg.pct}%
+        {showZeroState ? (
+          <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center px-3">
+            <span className="text-[20px] font-bold text-foreground tabular-nums leading-tight">
+              {activeSeg ? fmt(activeSeg.value) : centerValue || fmt(total)}
             </span>
-          )}
-        </div>
+            <span className="mt-0.5 text-[10.5px] font-medium text-muted-foreground">
+              {activeSeg ? activeSeg.label : centerLabel}
+            </span>
+            {activeSeg && (
+              <span className="text-[10px] font-semibold text-primary tabular-nums">
+                {activeSeg.pct}%
+              </span>
+            )}
+          </div>
+        ) : (
+          <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center px-4">
+            <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+              {activeSeg ? activeSeg.label : centerLabel}
+            </span>
+            <span className="mt-0.5 text-sm font-extrabold text-foreground tabular-nums">
+              {activeSeg ? fmt(activeSeg.value) : centerValue || fmt(total)}
+            </span>
+            {activeSeg && (
+              <span className="text-[10px] font-semibold text-primary tabular-nums">
+                {activeSeg.pct}%
+              </span>
+            )}
+          </div>
+        )}
       </div>
 
       {/* Interactive Legend */}
-      <div className="w-full flex-1 space-y-2">
-        {arcs.map((arc, idx) => (
-          <div
-            key={arc.label}
-            onMouseEnter={() => setHoveredIdx(idx)}
-            onMouseLeave={() => setHoveredIdx(null)}
-            className={`flex items-center justify-between gap-3 rounded-xl border px-3 py-2 text-xs transition cursor-pointer ${
-              hoveredIdx === idx
-                ? "border-primary/45 bg-[var(--surface-hover)] shadow-xs"
-                : "border-border bg-[var(--surface-subtle)] hover:bg-[var(--surface-hover)]"
-            }`}
-          >
-            <div className="flex items-center gap-2.5 min-w-0">
-              <span
-                className="size-3 rounded-full shrink-0 ring-2 ring-card shadow-2xs"
-                style={{ backgroundColor: arc.color }}
-              />
-              <div className="min-w-0">
-                <p className="truncate font-bold text-foreground">{arc.label}</p>
-                {arc.count !== undefined && (
-                  <p className="text-[10px] text-muted-foreground">
-                    {arc.count} {arc.count === 1 ? "order" : "orders"}
-                  </p>
-                )}
+      {showZeroState ? (
+        <div className="w-full flex-1 space-y-2.5">
+          {legendItems.map((item, idx) => (
+            <div
+              key={item.label}
+              onMouseEnter={() => total > 0 && setHoveredIdx(idx)}
+              onMouseLeave={() => setHoveredIdx(null)}
+              className={`flex items-center justify-between gap-4 px-1 py-1 text-xs transition ${
+                total > 0 ? "cursor-pointer hover:opacity-80" : ""
+              }`}
+            >
+              <div className="flex items-center gap-2.5 min-w-0">
+                <span
+                  className="size-2.5 rounded-full shrink-0"
+                  style={{ backgroundColor: item.color }}
+                />
+                <span className="truncate font-medium text-foreground">{item.label}</span>
+              </div>
+              <span className="shrink-0 font-semibold text-foreground tabular-nums">
+                {fmt(item.value)} ({item.pct}%)
+              </span>
+            </div>
+          ))}
+        </div>
+      ) : (
+        <div className="w-full flex-1 space-y-2">
+          {arcs.map((arc, idx) => (
+            <div
+              key={arc.label}
+              onMouseEnter={() => setHoveredIdx(idx)}
+              onMouseLeave={() => setHoveredIdx(null)}
+              className={`flex items-center justify-between gap-3 rounded-xl border px-3 py-2 text-xs transition cursor-pointer ${
+                hoveredIdx === idx
+                  ? "border-primary/45 bg-[var(--surface-hover)] shadow-xs"
+                  : "border-border bg-[var(--surface-subtle)] hover:bg-[var(--surface-hover)]"
+              }`}
+            >
+              <div className="flex items-center gap-2.5 min-w-0">
+                <span
+                  className="size-3 rounded-full shrink-0 ring-2 ring-card shadow-2xs"
+                  style={{ backgroundColor: arc.color }}
+                />
+                <div className="min-w-0">
+                  <p className="truncate font-bold text-foreground">{arc.label}</p>
+                  {arc.count !== undefined && (
+                    <p className="text-[10px] text-muted-foreground">
+                      {arc.count} {arc.count === 1 ? "order" : "orders"}
+                    </p>
+                  )}
+                </div>
+              </div>
+              <div className="text-right shrink-0 tabular-nums">
+                <p className="font-extrabold text-foreground">{fmt(arc.value)}</p>
+                <p className="text-[10px] font-semibold text-muted-foreground">{arc.pct}%</p>
               </div>
             </div>
-            <div className="text-right shrink-0 tabular-nums">
-              <p className="font-extrabold text-foreground">{fmt(arc.value)}</p>
-              <p className="text-[10px] font-semibold text-muted-foreground">{arc.pct}%</p>
-            </div>
-          </div>
-        ))}
-      </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

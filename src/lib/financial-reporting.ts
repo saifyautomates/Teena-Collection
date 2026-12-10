@@ -593,6 +593,68 @@ export function build7DaySalesTrend(
   return points;
 }
 
+function formatMonthDayISTLabel(dateKey: string): string {
+  const parts = parseDateParts(dateKey);
+  if (!parts) return dateKey;
+  return `${MONTH_NAMES[parts.month]} ${String(parts.day).padStart(2, "0")}`;
+}
+
+export function buildSalesTrend(
+  orders: Order[],
+  posSales: POSSale[],
+  days: number = 7,
+  referenceNow: Date = new Date(),
+): SalesTrendPoint[] {
+  const windowDays = Math.max(1, Math.min(365, Math.floor(days || 7)));
+  const istNow = new Date(referenceNow.getTime() + IST_OFFSET_MS);
+  const curY = istNow.getUTCFullYear();
+  const curM = istNow.getUTCMonth();
+  const curD = istNow.getUTCDate();
+
+  const points: SalesTrendPoint[] = [];
+  const byKey = new Map<string, SalesTrendPoint>();
+
+  for (let offset = -(windowDays - 1); offset <= 0; offset++) {
+    const ms = istToUtcMs(curY, curM, curD + offset, 12, 0, 0, 0);
+    const dateKey = formatEpochToISTDateKey(ms);
+    const pt: SalesTrendPoint = {
+      dateKey,
+      label: formatMonthDayISTLabel(dateKey),
+      onlineRevenue: 0,
+      posRevenue: 0,
+      totalRevenue: 0,
+      onlineCount: 0,
+      posCount: 0,
+    };
+    points.push(pt);
+    byKey.set(dateKey, pt);
+  }
+
+  for (const o of orders) {
+    if (!isValidOnlineOrder(o)) continue;
+    const key = getISTDateKey(o.createdAt);
+    const pt = byKey.get(key);
+    if (pt) {
+      pt.onlineRevenue = round2(pt.onlineRevenue + Number(o.total || 0));
+      pt.onlineCount++;
+      pt.totalRevenue = round2(pt.onlineRevenue + pt.posRevenue);
+    }
+  }
+
+  for (const s of posSales) {
+    if (!isValidPOSSale(s)) continue;
+    const key = getISTDateKey(s.createdAt);
+    const pt = byKey.get(key);
+    if (pt) {
+      pt.posRevenue = round2(pt.posRevenue + Number(s.total || 0));
+      pt.posCount++;
+      pt.totalRevenue = round2(pt.onlineRevenue + pt.posRevenue);
+    }
+  }
+
+  return points;
+}
+
 export interface TrafficTrendPoint {
   dateKey: string;
   label: string;

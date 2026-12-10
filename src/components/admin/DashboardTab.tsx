@@ -1,26 +1,30 @@
 "use client";
 
 import React, { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
 import {
   Activity,
   AlertTriangle,
+  ArrowRight,
   Ban,
-  Boxes,
+  Banknote,
   Calendar,
   Check,
-  CheckCircle2,
   ChevronDown,
   ChevronRight,
-  Coins,
   Copy,
+  CreditCard,
   Download,
   ExternalLink,
   Eye,
   FileText,
+  Heart,
+  Info,
   Mail,
   MapPin,
   Minus,
   Package,
+  Percent,
   Phone,
   Plus,
   Printer,
@@ -31,8 +35,10 @@ import {
   Settings,
   Shield,
   ShoppingBag,
+  Tag,
   TrendingUp,
   Users,
+  Wallet,
 } from "lucide-react";
 import { useAdminStore } from "@/lib/admin-store";
 import { useToast } from "@/components/admin/ui/Toast";
@@ -43,9 +49,9 @@ import { QuickVariantStockModal } from "@/components/admin/QuickVariantStockModa
 import { ThermalReceipt } from "@/components/admin/ThermalReceipt";
 import { A4Invoice } from "@/components/admin/A4Invoice";
 import {
-  build7DaySalesTrend,
   buildChannelBreakdown,
   buildDashboardCsvReport,
+  buildSalesTrend,
   calculateFinancialMetrics,
   calculateISTDateBounds,
   isValidPOSSale,
@@ -154,6 +160,7 @@ export function DashboardTab({
   const [customEndInput, setCustomEndInput] = useState<string>(() => getISTDateKey());
   const [isDateDropdownOpen, setIsDateDropdownOpen] = useState(false);
   const dateDropdownRef = useRef<HTMLDivElement>(null);
+  const [salesOverviewWindow, setSalesOverviewWindow] = useState<7 | 30 | 90>(7);
 
   // Table Filters & Search
   const [salesChannelFilter, setSalesChannelFilter] = useState<"all" | "online" | "pos">("pos");
@@ -201,6 +208,8 @@ export function DashboardTab({
     () => calculateISTDateBounds(datePreset, customStart, customEnd),
     [datePreset, customStart, customEnd],
   );
+  const activeDateLabel =
+    DATE_RANGE_OPTIONS.find((o) => o.key === datePreset)?.label || "Last 7 Days";
 
   const orders = useMemo(() => db?.orders || [], [db?.orders]);
   const posSales = useMemo(() => db?.posSales || [], [db?.posSales]);
@@ -225,6 +234,43 @@ export function DashboardTab({
     [orders, posSales, posReturns, onlineReturns, returnVouchers, products, reportingBounds],
   );
 
+  const prevPeriodMetrics = useMemo(
+    () =>
+      calculateFinancialMetrics({
+        orders,
+        posSales,
+        posReturns,
+        onlineReturns,
+        returnVouchers,
+        products,
+        filterDate: reportingBounds.inPrevPeriod,
+      }),
+    [orders, posSales, posReturns, onlineReturns, returnVouchers, products, reportingBounds],
+  );
+
+  const salesTrendBadge = useMemo(() => {
+    if (datePreset === "all" || reportingBounds.prevEndMsExclusive === 0) {
+      return { pill: "All-time total", compare: "" };
+    }
+    const prevGross = prevPeriodMetrics.grossSales;
+    const currGross = metrics.grossSales;
+    const periodLabel = datePreset === "7d" ? "last week" : reportingBounds.compareLabel;
+    if (prevGross <= 0 && currGross === 0) {
+      return { pill: "↑ 0%", compare: `vs ${periodLabel}` };
+    }
+    if (prevGross <= 0 && currGross > 0) {
+      return { pill: "↑ 100%", compare: `vs ${periodLabel}` };
+    }
+    const rawPct = Math.round(((currGross - prevGross) / prevGross) * 100);
+    return {
+      pill: `${rawPct >= 0 ? "↑" : "↓"} ${Math.abs(rawPct)}%`,
+      compare: `vs ${periodLabel}`,
+    };
+  }, [datePreset, reportingBounds, prevPeriodMetrics.grossSales, metrics.grossSales]);
+
+  const netProfitSharePct =
+    metrics.netSales > 0 ? Math.round((metrics.netProfit / metrics.netSales) * 100) : 0;
+
   const activeVouchersCount = useMemo(
     () => returnVouchers.filter((v) => v.status === "active" && v.remainingBalance > 0).length,
     [returnVouchers],
@@ -232,23 +278,50 @@ export function DashboardTab({
 
   // Pure SVG Chart Datasets
   const salesTrendData = useMemo(() => {
-    const pts = build7DaySalesTrend(orders, posSales);
+    const pts = buildSalesTrend(orders, posSales, salesOverviewWindow);
     return pts.map((pt) => ({
       label: pt.label,
       value1: pt.posRevenue,
+      value2: pt.onlineRevenue,
       meta1: `${pt.posCount} ${pt.posCount === 1 ? "bill" : "bills"}`,
+      meta2: `${pt.onlineCount} ${pt.onlineCount === 1 ? "order" : "orders"}`,
     }));
-  }, [orders, posSales]);
+  }, [orders, posSales, salesOverviewWindow]);
 
-  const channelSegments = useMemo(() => {
+  const channelSummary = useMemo(() => {
     const breakdown = buildChannelBreakdown(orders, posSales, reportingBounds.inCurrentPeriod);
-    return breakdown.map((c) => ({
-      label: c.channel,
-      value: c.revenue,
-      color: c.color,
-      count: c.count,
-      percentage: c.percentage,
-    }));
+    const pos = breakdown.find((b) => b.channel === "Offline POS");
+    const online = breakdown.find((b) => b.channel === "Online");
+    const whatsapp = breakdown.find((b) => b.channel === "WhatsApp");
+
+    const posRev = pos?.revenue || 0;
+    const posCount = pos?.count || 0;
+    const onlineRev = round2((online?.revenue || 0) + (whatsapp?.revenue || 0));
+    const onlineCount = (online?.count || 0) + (whatsapp?.count || 0);
+    const total = round2(posRev + onlineRev);
+    const pct = (val: number) => (total > 0 ? round2((val / total) * 100) : 0);
+
+    return {
+      posCount,
+      onlineCount,
+      total,
+      segments: [
+        {
+          label: "POS",
+          value: posRev,
+          count: posCount,
+          percentage: pct(posRev),
+          color: "#2D362E",
+        },
+        {
+          label: "Online",
+          value: onlineRev,
+          count: onlineCount,
+          percentage: pct(onlineRev),
+          color: "#BFC3B6",
+        },
+      ],
+    };
   }, [orders, posSales, reportingBounds]);
 
   // Unified Omnichannel Sales History
@@ -457,35 +530,90 @@ export function DashboardTab({
   );
 
   return (
-    <div className="space-y-5 text-foreground">
-      {/* Top Action & Date Filter Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <div className="flex flex-wrap items-center gap-2.5">
-            <h2 className="font-serif text-xl sm:text-2xl font-bold tracking-tight text-foreground">
-              Executive Performance Overview
-            </h2>
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/12 border border-emerald-500/30 px-2.5 py-0.5 text-[10px] font-bold text-emerald-800 dark:text-emerald-300">
-              <span className="inline-flex size-2 rounded-full bg-emerald-500" />
-              <span>Live Synced · IST</span>
-            </span>
+    <div className="space-y-4 text-foreground">
+      {/* Error Retry Banner */}
+      {error && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-rose-500/30 bg-rose-500/12 p-4 text-xs text-rose-800 dark:text-rose-300">
+          <div className="flex items-center gap-2.5">
+            <AlertTriangle className="size-4 shrink-0" />
+            <span className="font-semibold">{error}</span>
           </div>
-          <p className="text-xs text-muted-foreground mt-0.5">
-            Reconciled boutique revenue, COGS, store credits, and inventory across POS &amp; historical records.
-          </p>
+          <button
+            type="button"
+            onClick={() => void refresh(false)}
+            className="rounded-xl bg-rose-600 px-3.5 py-1.5 text-xs font-bold text-white hover:bg-rose-700 transition cursor-pointer shadow-xs"
+          >
+            Retry Connection
+          </button>
+        </div>
+      )}
+
+      {/* Band 1: Editorial Hero Banner (outer container unclipped so Date Range dropdown never clips) */}
+      <section className="relative rounded-3xl border border-[#E4DDD2] dark:border-border bg-[#EFE8DE] dark:bg-card min-h-[168px] shadow-[var(--shadow-card)]">
+        {/* Inner clipped background & photography wrapper */}
+        <div className="pointer-events-none absolute inset-0 overflow-hidden rounded-3xl">
+          <img
+            src="/hero-boutique-rack.png"
+            alt="Teena Collections boutique rack"
+            className="h-full w-full object-cover object-right dark:opacity-25"
+          />
+          <div className="absolute inset-0 bg-gradient-to-r from-[#EFE8DE] from-24% via-[#EFE8DE]/80 via-40% to-transparent to-56% dark:from-card dark:via-card/85 dark:to-transparent" />
+
+          {/* Bottom-right soft sage drape accent */}
+          <svg
+            viewBox="0 0 260 64"
+            fill="none"
+            aria-hidden="true"
+            className="hidden md:block absolute right-0 bottom-0 h-14 w-60 opacity-80 dark:opacity-20"
+          >
+            <path
+              d="M36 64C92 56 142 36 190 25C224 17 244 19 260 10V64H36Z"
+              fill="#C7CBC0"
+            />
+            <path
+              d="M108 64C152 54 196 42 260 30V64H108Z"
+              fill="#B2B7AA"
+              fillOpacity="0.65"
+            />
+          </svg>
+
+          {/* Script accent + curved pointer */}
+          <div className="hidden md:flex items-end gap-2 absolute right-7 bottom-3.5 z-10 select-none">
+            <svg
+              viewBox="0 0 72 28"
+              fill="none"
+              aria-hidden="true"
+              className="w-14 h-6 text-[#4A463F] dark:text-muted-foreground mb-1"
+            >
+              <path
+                d="M2 24C22 15 44 9 68 6"
+                stroke="currentColor"
+                strokeWidth="1.15"
+                strokeLinecap="round"
+              />
+            </svg>
+            <div
+              className="-rotate-2 text-center text-[22px] leading-[1.0] text-[#2F342F] dark:text-foreground/90"
+              style={{ fontFamily: "var(--font-script), 'Caveat', 'Segoe Script', cursive" }}
+            >
+              <div>Style</div>
+              <div>in every detail ♡</div>
+            </div>
+          </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        {/* Top-Right Floating Controls (Date Range, Download CSV, Refresh) */}
+        <div className="relative sm:absolute sm:top-3.5 sm:right-3.5 z-30 flex flex-wrap items-center gap-2 px-6 pt-4 sm:p-0">
           {/* IST Date Range Selector */}
           <div className="relative" ref={dateDropdownRef}>
             <button
               type="button"
               onClick={() => setIsDateDropdownOpen((prev) => !prev)}
               aria-expanded={isDateDropdownOpen}
-              aria-label={`Date range: ${reportingBounds.dateRangeText}`}
-              className="flex items-center gap-2 rounded-xl border border-border bg-card px-3.5 py-2 text-xs font-semibold text-foreground shadow-[var(--shadow-card)] hover:bg-[var(--surface-hover)] hover:border-[var(--border-strong)] transition cursor-pointer"
+              aria-label={`Date range: ${activeDateLabel} (${reportingBounds.dateRangeText})`}
+              className="flex items-center gap-2 rounded-full border border-[#DDD5C8] dark:border-border bg-[#FAF7F2]/95 dark:bg-popover px-3.5 py-1.5 text-xs font-medium text-foreground shadow-xs hover:bg-card transition cursor-pointer"
             >
-              <Calendar className="size-3.5 text-primary shrink-0" />
+              <Calendar className="size-3.5 text-[#4A463F] dark:text-muted-foreground shrink-0" />
               <span className="truncate max-w-[200px] sm:max-w-none">
                 {reportingBounds.dateRangeText}
               </span>
@@ -581,16 +709,15 @@ export function DashboardTab({
             )}
           </div>
 
-          {/* Download CSV Report */}
+          {/* Download CSV */}
           <button
             type="button"
             onClick={handleDownloadCsv}
             title="Download reconciled CSV report"
-            className="flex items-center gap-1.5 rounded-xl border border-border bg-card px-3.5 py-2 text-xs font-semibold text-foreground shadow-[var(--shadow-card)] hover:bg-[var(--surface-hover)] hover:border-[var(--border-strong)] transition cursor-pointer"
+            className="flex items-center gap-1.5 rounded-full border border-[#DDD5C8] dark:border-border bg-[#FAF7F2]/95 dark:bg-popover px-3.5 py-1.5 text-xs font-medium text-foreground shadow-xs hover:bg-card transition cursor-pointer"
           >
-            <Download className="size-3.5 text-primary" />
-            <span className="hidden sm:inline">Download CSV Report</span>
-            <span className="sm:hidden">CSV</span>
+            <Download className="size-3.5 text-[#4A463F] dark:text-muted-foreground" />
+            <span>Download CSV</span>
           </button>
 
           {/* Refresh */}
@@ -599,34 +726,38 @@ export function DashboardTab({
             onClick={() => void refresh(false)}
             disabled={refreshing}
             title="Refresh dashboard metrics"
-            className="flex items-center gap-1.5 rounded-xl border border-border bg-card px-3 py-2 text-xs font-semibold text-foreground shadow-[var(--shadow-card)] hover:bg-[var(--surface-hover)] hover:border-[var(--border-strong)] transition cursor-pointer disabled:opacity-60"
+            className="flex items-center gap-1.5 rounded-full border border-[#DDD5C8] dark:border-border bg-[#FAF7F2]/95 dark:bg-popover px-3.5 py-1.5 text-xs font-medium text-foreground shadow-xs hover:bg-card transition cursor-pointer disabled:opacity-60"
           >
-            <RefreshCw className={`size-3.5 ${refreshing ? "animate-spin text-primary" : "text-muted-foreground"}`} />
-            <span className="hidden md:inline">Refresh</span>
+            <RefreshCw
+              className={`size-3.5 ${
+                refreshing ? "animate-spin text-primary" : "text-[#4A463F] dark:text-muted-foreground"
+              }`}
+            />
+            <span>Refresh</span>
           </button>
         </div>
-      </div>
 
-      {/* Error Retry Banner */}
-      {error && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-rose-500/30 bg-rose-500/12 p-4 text-xs text-rose-800 dark:text-rose-300">
-          <div className="flex items-center gap-2.5">
-            <AlertTriangle className="size-4 shrink-0" />
-            <span className="font-semibold">{error}</span>
-          </div>
-          <button
-            type="button"
-            onClick={() => void refresh(false)}
-            className="rounded-xl bg-rose-600 px-3.5 py-1.5 text-xs font-bold text-white hover:bg-rose-700 transition cursor-pointer shadow-xs"
+        {/* Left Editorial Brand Block */}
+        <div className="relative z-10 px-6 sm:px-8 py-5 max-w-md">
+          <h2 className="font-serif text-3xl sm:text-[36px] font-semibold tracking-tight text-[#1E241F] dark:text-foreground leading-none">
+            Teena Collections
+          </h2>
+          <p className="mt-2 text-[11px] font-medium uppercase tracking-[0.26em] text-[#4A463F] dark:text-muted-foreground">
+            FASHION · ELEGANCE · YOU ♡
+          </p>
+          <Link
+            href="/"
+            className="mt-3.5 inline-flex items-center gap-2 rounded-full bg-[#2D362E] hover:bg-[#222923] dark:bg-primary dark:hover:bg-[var(--primary-hover)] px-5 py-2 text-xs font-medium text-[#FAF7F2] shadow-xs transition"
           >
-            Retry Connection
-          </button>
+            <span>View Store</span>
+            <ArrowRight className="size-3.5" />
+          </Link>
         </div>
-      )}
+      </section>
 
-      {/* 5 Primary Clickable Jewel-Accented KPI Cards */}
+      {/* Band 2: 5 Soft-Ivory KPI Cards */}
       <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-5">
-        {/* 1. Total Sales (Emerald) */}
+        {/* 1. Total Sales */}
         <div
           role="button"
           tabIndex={0}
@@ -638,52 +769,49 @@ export function DashboardTab({
             }
           }}
           aria-label={`Total Sales ${formatINR(metrics.grossSales)}. Open revenue breakdown.`}
-          className="group relative overflow-hidden rounded-2xl border border-border bg-card p-4 shadow-[var(--shadow-card)] hover:shadow-[var(--shadow-card-hover)] hover:border-emerald-500/40 hover:-translate-y-0.5 transition-all duration-200 cursor-pointer flex flex-col justify-between"
+          className="group relative overflow-hidden rounded-2xl border border-[#E6DFD3] dark:border-border bg-[#FAF7F2] dark:bg-card px-4 py-3.5 shadow-[var(--shadow-card)] hover:shadow-[var(--shadow-card-hover)] hover:border-[#D3CBC0] hover:-translate-y-0.5 transition-all duration-200 cursor-pointer flex flex-col justify-between min-h-[122px]"
         >
-          <span
+          <svg
+            viewBox="0 0 240 120"
+            fill="none"
             aria-hidden="true"
-            className="pointer-events-none absolute inset-x-0 top-0 h-[3px] bg-gradient-to-r from-emerald-500 via-emerald-400 to-teal-500"
-          />
-          <span
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-0 bg-gradient-to-br from-emerald-500/[0.08] via-transparent to-transparent"
-          />
-          <div className="relative flex justify-between items-start gap-2 pt-0.5">
+            className="pointer-events-none absolute inset-0 h-full w-full opacity-50 dark:opacity-10"
+          >
+            <path
+              d="M-10 95C55 70 110 110 175 78C210 60 232 68 252 55V130H-10V95Z"
+              fill="#EFE8DC"
+            />
+          </svg>
+          <div className="relative flex items-start gap-3">
+            <div className="flex size-11 shrink-0 items-center justify-center rounded-full bg-[#D9DFD3] text-[#2D362E] dark:bg-emerald-500/15 dark:text-emerald-300 group-hover:scale-105 transition-transform">
+              <ShoppingBag className="size-5 stroke-[1.75]" />
+            </div>
             <div className="min-w-0 flex-1">
-              <p className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+              <p className="text-[11.5px] font-medium text-[#55524C] dark:text-muted-foreground truncate">
                 Total Sales
               </p>
-              <h3 className="text-2xl font-extrabold tracking-tight mt-1 truncate tabular-nums text-foreground">
+              <h3 className="mt-0.5 truncate text-[22px] font-bold tracking-tight text-foreground tabular-nums leading-tight">
                 {loading && !db ? "…" : formatINR(metrics.grossSales)}
               </h3>
-              <div className="flex flex-wrap items-center gap-1.5 mt-2 text-[11px]">
-                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/12 border border-emerald-500/25 px-2 py-0.5 font-bold text-emerald-800 dark:text-emerald-300 tabular-nums">
-                  <span className="size-1.5 rounded-full bg-emerald-500" />
-                  {metrics.totalTransactionsCount}{" "}
-                  {metrics.totalTransactionsCount === 1 ? "sale" : "sales"}
+              <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[10.5px]">
+                <span className="inline-flex items-center rounded-full bg-[#E3E7DF] dark:bg-emerald-500/15 px-2 py-0.5 font-semibold text-[#354036] dark:text-emerald-300 tabular-nums">
+                  {salesTrendBadge.pill}
                 </span>
-                {metrics.creditUsed > 0 && (
-                  <span className="rounded-full bg-[var(--surface-subtle)] border border-border px-2 py-0.5 font-semibold text-foreground tabular-nums">
-                    Credit: {formatINR(metrics.creditUsed)}
-                  </span>
+                {salesTrendBadge.compare && (
+                  <span className="text-muted-foreground">{salesTrendBadge.compare}</span>
                 )}
               </div>
             </div>
-            <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-emerald-500/12 border border-emerald-500/25 text-emerald-700 dark:text-emerald-300 font-serif text-xl font-bold select-none group-hover:scale-105 transition-transform">
-              ₹
-            </div>
           </div>
-          <div className="relative mt-3 flex flex-wrap items-center justify-between gap-1 border-t border-border/80 pt-2.5 text-[11px]">
-            <span className="font-bold text-emerald-700 dark:text-emerald-300 tabular-nums">
-              Collected: {formatINR(metrics.moneyCollected)}
-            </span>
-            <span className="inline-flex items-center gap-0.5 font-semibold text-muted-foreground group-hover:text-emerald-700 dark:group-hover:text-emerald-300 transition-colors">
-              Details <ChevronRight className="size-3" />
+          <div className="relative mt-2 flex justify-end">
+            <span className="inline-flex items-center gap-1 text-[10.5px] font-medium text-[#4A463F] dark:text-muted-foreground group-hover:text-foreground transition-colors">
+              <span>View Details</span>
+              <ArrowRight className="size-3" />
             </span>
           </div>
         </div>
 
-        {/* 2. My Cost / COGS (Royal Indigo) */}
+        {/* 2. My Cost */}
         <div
           role="button"
           tabIndex={0}
@@ -695,48 +823,44 @@ export function DashboardTab({
             }
           }}
           aria-label={`My Cost ${formatINR(metrics.totalCogs)}. Open profit and cost breakdown.`}
-          className="group relative overflow-hidden rounded-2xl border border-border bg-card p-4 shadow-[var(--shadow-card)] hover:shadow-[var(--shadow-card-hover)] hover:border-indigo-500/40 hover:-translate-y-0.5 transition-all duration-200 cursor-pointer flex flex-col justify-between"
+          className="group relative overflow-hidden rounded-2xl border border-[#E6DFD3] dark:border-border bg-[#FAF7F2] dark:bg-card px-4 py-3.5 shadow-[var(--shadow-card)] hover:shadow-[var(--shadow-card-hover)] hover:border-[#D3CBC0] hover:-translate-y-0.5 transition-all duration-200 cursor-pointer flex flex-col justify-between min-h-[122px]"
         >
-          <span
+          <svg
+            viewBox="0 0 240 120"
+            fill="none"
             aria-hidden="true"
-            className="pointer-events-none absolute inset-x-0 top-0 h-[3px] bg-gradient-to-r from-indigo-500 via-indigo-400 to-blue-500"
-          />
-          <span
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-0 bg-gradient-to-br from-indigo-500/[0.08] via-transparent to-transparent"
-          />
-          <div className="relative flex justify-between items-start gap-2 pt-0.5">
+            className="pointer-events-none absolute inset-0 h-full w-full opacity-50 dark:opacity-10"
+          >
+            <path
+              d="M-10 95C55 70 110 110 175 78C210 60 232 68 252 55V130H-10V95Z"
+              fill="#EFE8DC"
+            />
+          </svg>
+          <div className="relative flex items-start gap-3">
+            <div className="flex size-11 shrink-0 items-center justify-center rounded-full bg-[#E9D5D3] text-[#7A3E3B] dark:bg-rose-500/15 dark:text-rose-300 group-hover:scale-105 transition-transform">
+              <Wallet className="size-5 stroke-[1.75]" />
+            </div>
             <div className="min-w-0 flex-1">
-              <p className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+              <p className="text-[11.5px] font-medium text-[#55524C] dark:text-muted-foreground truncate">
                 My Cost
               </p>
-              <h3 className="text-2xl font-extrabold tracking-tight mt-1 truncate tabular-nums text-foreground">
+              <h3 className="mt-0.5 truncate text-[22px] font-bold tracking-tight text-foreground tabular-nums leading-tight">
                 {loading && !db ? "…" : formatINR(metrics.totalCogs)}
               </h3>
-              <div className="flex flex-wrap items-center gap-1.5 mt-2 text-[11px]">
-                <span className="text-muted-foreground font-medium">COGS sold items</span>
-                {metrics.netSales > 0 && (
-                  <span className="inline-flex items-center gap-1 rounded-full bg-indigo-500/12 border border-indigo-500/25 px-2 py-0.5 font-bold text-indigo-800 dark:text-indigo-300 tabular-nums">
-                    {Math.round((metrics.totalCogs / metrics.netSales) * 100)}% of net
-                  </span>
-                )}
-              </div>
-            </div>
-            <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-indigo-500/12 border border-indigo-500/25 text-indigo-700 dark:text-indigo-300 group-hover:scale-105 transition-transform">
-              <Package className="size-5" />
+              <p className="mt-1.5 text-[10.5px] text-muted-foreground truncate">
+                Buying cost total
+              </p>
             </div>
           </div>
-          <div className="relative mt-3 flex items-center justify-between gap-1 border-t border-border/80 pt-2.5 text-[11px]">
-            <span className="font-semibold text-indigo-700 dark:text-indigo-300 truncate">
-              Buying cost total
-            </span>
-            <span className="inline-flex items-center gap-0.5 font-semibold text-muted-foreground group-hover:text-indigo-700 dark:group-hover:text-indigo-300 transition-colors shrink-0">
-              Details <ChevronRight className="size-3" />
+          <div className="relative mt-2 flex justify-end">
+            <span className="inline-flex items-center gap-1 text-[10.5px] font-medium text-[#4A463F] dark:text-muted-foreground group-hover:text-foreground transition-colors">
+              <span>View Details</span>
+              <ArrowRight className="size-3" />
             </span>
           </div>
         </div>
 
-        {/* 3. Total Profit (Burnished Gold / Amber) */}
+        {/* 3. Total Profit */}
         <div
           role="button"
           tabIndex={0}
@@ -748,46 +872,47 @@ export function DashboardTab({
             }
           }}
           aria-label={`Total Profit ${formatINR(metrics.netProfit)}. Open profit analysis.`}
-          className="group relative overflow-hidden rounded-2xl border border-border bg-card p-4 shadow-[var(--shadow-card)] hover:shadow-[var(--shadow-card-hover)] hover:border-amber-500/40 hover:-translate-y-0.5 transition-all duration-200 cursor-pointer flex flex-col justify-between"
+          className="group relative overflow-hidden rounded-2xl border border-[#E6DFD3] dark:border-border bg-[#FAF7F2] dark:bg-card px-4 py-3.5 shadow-[var(--shadow-card)] hover:shadow-[var(--shadow-card-hover)] hover:border-[#D3CBC0] hover:-translate-y-0.5 transition-all duration-200 cursor-pointer flex flex-col justify-between min-h-[122px]"
         >
-          <span
+          <svg
+            viewBox="0 0 240 120"
+            fill="none"
             aria-hidden="true"
-            className="pointer-events-none absolute inset-x-0 top-0 h-[3px] bg-gradient-to-r from-amber-500 via-yellow-500 to-amber-600"
-          />
-          <span
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-0 bg-gradient-to-br from-amber-500/[0.08] via-transparent to-transparent"
-          />
-          <div className="relative flex justify-between items-start gap-2 pt-0.5">
+            className="pointer-events-none absolute inset-0 h-full w-full opacity-50 dark:opacity-10"
+          >
+            <path
+              d="M-10 95C55 70 110 110 175 78C210 60 232 68 252 55V130H-10V95Z"
+              fill="#EFE8DC"
+            />
+          </svg>
+          <div className="relative flex items-start gap-3">
+            <div className="flex size-11 shrink-0 items-center justify-center rounded-full bg-[#DDE2D7] text-[#2D362E] dark:bg-teal-500/15 dark:text-teal-300 group-hover:scale-105 transition-transform">
+              <TrendingUp className="size-5 stroke-[1.75]" />
+            </div>
             <div className="min-w-0 flex-1">
-              <p className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+              <p className="text-[11.5px] font-medium text-[#55524C] dark:text-muted-foreground truncate">
                 Total Profit
               </p>
-              <h3 className="text-2xl font-extrabold tracking-tight mt-1 truncate tabular-nums text-foreground">
+              <h3 className="mt-0.5 truncate text-[22px] font-bold tracking-tight text-foreground tabular-nums leading-tight">
                 {loading && !db ? "…" : formatINR(metrics.netProfit)}
               </h3>
-              <div className="flex flex-wrap items-center gap-1.5 mt-2 text-[11px]">
-                <span className="text-muted-foreground font-medium">Net Sales − Cost</span>
-                <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/12 border border-amber-500/25 px-2 py-0.5 font-bold text-amber-800 dark:text-amber-300 tabular-nums">
-                  {metrics.profitMarginPct}% margin
-                </span>
-              </div>
-            </div>
-            <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-amber-500/12 border border-amber-500/25 text-amber-700 dark:text-amber-300 group-hover:scale-105 transition-transform">
-              <TrendingUp className="size-5" />
+              <p className="mt-1 text-[10.5px] text-muted-foreground truncate tabular-nums">
+                Net: {netProfitSharePct}% • Cost: {formatINR(metrics.totalCogs)}
+              </p>
+              <span className="mt-1 inline-flex items-center rounded-full bg-[#EFE0D8] dark:bg-amber-500/15 px-2 py-0.5 text-[10px] font-semibold text-[#7D4F3B] dark:text-amber-300 tabular-nums">
+                {metrics.profitMarginPct}% margin
+              </span>
             </div>
           </div>
-          <div className="relative mt-3 flex items-center justify-between gap-1 border-t border-border/80 pt-2.5 text-[11px]">
-            <span className="font-semibold text-amber-800 dark:text-amber-300 truncate">
-              Net profit earned
-            </span>
-            <span className="inline-flex items-center gap-0.5 font-semibold text-muted-foreground group-hover:text-amber-800 dark:group-hover:text-amber-300 transition-colors shrink-0">
-              Analysis <ChevronRight className="size-3" />
+          <div className="relative mt-1.5 flex justify-end">
+            <span className="inline-flex items-center gap-1 text-[10.5px] font-medium text-[#4A463F] dark:text-muted-foreground group-hover:text-foreground transition-colors">
+              <span>View Details</span>
+              <ArrowRight className="size-3" />
             </span>
           </div>
         </div>
 
-        {/* 4. Total Credits (Amethyst / Violet) */}
+        {/* 4. Total Credits */}
         <div
           role="button"
           tabIndex={0}
@@ -799,48 +924,44 @@ export function DashboardTab({
             }
           }}
           aria-label={`Total Credits ${formatINR(metrics.activeVoucherBalance)}. Manage return vouchers.`}
-          className="group relative overflow-hidden rounded-2xl border border-border bg-card p-4 shadow-[var(--shadow-card)] hover:shadow-[var(--shadow-card-hover)] hover:border-violet-500/40 hover:-translate-y-0.5 transition-all duration-200 cursor-pointer flex flex-col justify-between"
+          className="group relative overflow-hidden rounded-2xl border border-[#E6DFD3] dark:border-border bg-[#FAF7F2] dark:bg-card px-4 py-3.5 shadow-[var(--shadow-card)] hover:shadow-[var(--shadow-card-hover)] hover:border-[#D3CBC0] hover:-translate-y-0.5 transition-all duration-200 cursor-pointer flex flex-col justify-between min-h-[122px]"
         >
-          <span
+          <svg
+            viewBox="0 0 240 120"
+            fill="none"
             aria-hidden="true"
-            className="pointer-events-none absolute inset-x-0 top-0 h-[3px] bg-gradient-to-r from-violet-500 via-purple-500 to-indigo-500"
-          />
-          <span
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-0 bg-gradient-to-br from-violet-500/[0.08] via-transparent to-transparent"
-          />
-          <div className="relative flex justify-between items-start gap-2 pt-0.5">
+            className="pointer-events-none absolute inset-0 h-full w-full opacity-50 dark:opacity-10"
+          >
+            <path
+              d="M-10 95C55 70 110 110 175 78C210 60 232 68 252 55V130H-10V95Z"
+              fill="#EFE8DC"
+            />
+          </svg>
+          <div className="relative flex items-start gap-3">
+            <div className="flex size-11 shrink-0 items-center justify-center rounded-full bg-[#EBDDD0] text-[#7D5836] dark:bg-amber-500/15 dark:text-amber-300 group-hover:scale-105 transition-transform">
+              <CreditCard className="size-5 stroke-[1.75]" />
+            </div>
             <div className="min-w-0 flex-1">
-              <p className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+              <p className="text-[11.5px] font-medium text-[#55524C] dark:text-muted-foreground truncate">
                 Total Credits
               </p>
-              <h3 className="text-2xl font-extrabold tracking-tight mt-1 truncate tabular-nums text-foreground">
+              <h3 className="mt-0.5 truncate text-[22px] font-bold tracking-tight text-foreground tabular-nums leading-tight">
                 {loading && !db ? "…" : formatINR(metrics.activeVoucherBalance)}
               </h3>
-              <div className="flex flex-wrap items-center gap-1.5 mt-2 text-[11px]">
-                <span className="text-muted-foreground font-medium tabular-nums">
-                  {activeVouchersCount} {activeVouchersCount === 1 ? "voucher" : "vouchers"}
-                </span>
-                <span className="inline-flex items-center gap-1 rounded-full bg-violet-500/12 border border-violet-500/25 px-2 py-0.5 font-bold text-violet-800 dark:text-violet-300">
-                  Active Vouchers
-                </span>
-              </div>
-            </div>
-            <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-violet-500/12 border border-violet-500/25 text-violet-700 dark:text-violet-300 group-hover:scale-105 transition-transform">
-              <Coins className="size-5" />
+              <p className="mt-1.5 text-[10.5px] text-muted-foreground tabular-nums truncate">
+                {activeVouchersCount} {activeVouchersCount === 1 ? "voucher" : "vouchers"}
+              </p>
             </div>
           </div>
-          <div className="relative mt-3 flex items-center justify-between gap-1 border-t border-border/80 pt-2.5 text-[11px]">
-            <span className="font-semibold text-violet-700 dark:text-violet-300 truncate">
-              Unused return balance
-            </span>
-            <span className="inline-flex items-center gap-0.5 font-semibold text-muted-foreground group-hover:text-violet-700 dark:group-hover:text-violet-300 transition-colors shrink-0">
-              Vouchers <ChevronRight className="size-3" />
+          <div className="relative mt-2 flex justify-end">
+            <span className="inline-flex items-center gap-1 text-[10.5px] font-medium text-[#4A463F] dark:text-muted-foreground group-hover:text-foreground transition-colors">
+              <span>View Details</span>
+              <ArrowRight className="size-3" />
             </span>
           </div>
         </div>
 
-        {/* 5. Cash Outstanding (Royal Ruby / Rose) */}
+        {/* 5. Cash Outstanding */}
         <div
           role="button"
           tabIndex={0}
@@ -852,68 +973,60 @@ export function DashboardTab({
             }
           }}
           aria-label={`Cash Outstanding ${formatINR(metrics.cashOutstanding)}. View pending COD orders.`}
-          className="group relative overflow-hidden rounded-2xl border border-border bg-card p-4 shadow-[var(--shadow-card)] hover:shadow-[var(--shadow-card-hover)] hover:border-rose-500/40 hover:-translate-y-0.5 transition-all duration-200 cursor-pointer flex flex-col justify-between"
+          className="group relative overflow-hidden rounded-2xl border border-[#E6DFD3] dark:border-border bg-[#FAF7F2] dark:bg-card px-4 py-3.5 shadow-[var(--shadow-card)] hover:shadow-[var(--shadow-card-hover)] hover:border-[#D3CBC0] hover:-translate-y-0.5 transition-all duration-200 cursor-pointer flex flex-col justify-between min-h-[122px]"
         >
-          <span
+          <svg
+            viewBox="0 0 240 120"
+            fill="none"
             aria-hidden="true"
-            className="pointer-events-none absolute inset-x-0 top-0 h-[3px] bg-gradient-to-r from-rose-600 via-rose-500 to-pink-500"
-          />
-          <span
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-0 bg-gradient-to-br from-rose-500/[0.08] via-transparent to-transparent"
-          />
-          <div className="relative flex justify-between items-start gap-2 pt-0.5">
+            className="pointer-events-none absolute inset-0 h-full w-full opacity-50 dark:opacity-10"
+          >
+            <path
+              d="M-10 95C55 70 110 110 175 78C210 60 232 68 252 55V130H-10V95Z"
+              fill="#EFE8DC"
+            />
+          </svg>
+          <div className="relative flex items-start gap-3">
+            <div className="flex size-11 shrink-0 items-center justify-center rounded-full bg-[#D7DCD3] text-[#2D362E] dark:bg-slate-500/15 dark:text-slate-300 group-hover:scale-105 transition-transform">
+              <Banknote className="size-5 stroke-[1.75]" />
+            </div>
             <div className="min-w-0 flex-1">
-              <p className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+              <p className="text-[11.5px] font-medium text-[#55524C] dark:text-muted-foreground truncate">
                 Cash Outstanding
               </p>
-              <h3 className="text-2xl font-extrabold tracking-tight mt-1 truncate tabular-nums text-foreground">
+              <h3 className="mt-0.5 truncate text-[22px] font-bold tracking-tight text-foreground tabular-nums leading-tight">
                 {loading && !db ? "…" : formatINR(metrics.cashOutstanding)}
               </h3>
-              <div className="flex flex-wrap items-center gap-1.5 mt-2 text-[11px]">
-                <span className="text-muted-foreground font-medium tabular-nums">
+              <div className="mt-1.5">
+                <span className="inline-flex items-center rounded-full bg-[#E5E8E2] dark:bg-muted px-2.5 py-0.5 text-[10.5px] font-medium text-[#354036] dark:text-foreground tabular-nums">
                   {metrics.pendingCodCount > 0 ? `${metrics.pendingCodCount} unpaid` : "Zero dues"}
-                </span>
-                <span className="inline-flex items-center gap-1 rounded-full bg-rose-500/12 border border-rose-500/25 px-2 py-0.5 font-bold text-rose-800 dark:text-rose-300">
-                  <span className="size-1.5 rounded-full bg-rose-500" />
-                  {metrics.pendingCodCount > 0 ? "Pending COD" : "All cleared"}
                 </span>
               </div>
             </div>
-            <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-rose-500/12 border border-rose-500/25 text-rose-700 dark:text-rose-300 group-hover:scale-105 transition-transform">
-              <Receipt className="size-5" />
-            </div>
           </div>
-          <div className="relative mt-3 flex items-center justify-between gap-1 border-t border-border/80 pt-2.5 text-[11px]">
-            <span className="font-semibold text-rose-700 dark:text-rose-300 truncate">
-              {metrics.pendingCodCount > 0 ? "Awaiting collection" : "Zero balance due"}
-            </span>
-            <span className="inline-flex items-center gap-0.5 font-semibold text-muted-foreground group-hover:text-rose-700 dark:group-hover:text-rose-300 transition-colors shrink-0">
-              Inspect <ChevronRight className="size-3" />
+          <div className="relative mt-2 flex justify-end">
+            <span className="inline-flex items-center gap-1 text-[10.5px] font-medium text-[#4A463F] dark:text-muted-foreground group-hover:text-foreground transition-colors">
+              <span>View Details</span>
+              <ArrowRight className="size-3" />
             </span>
           </div>
         </div>
       </div>
 
-      {/* 6-Tile Secondary Reconciled Strip */}
-      <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-6 rounded-2xl bg-card p-3 shadow-[var(--shadow-card)] border border-border">
+      {/* Band 3: Single Horizontal Divider-Free 6-Stat Summary Strip */}
+      <div className="rounded-2xl border border-[#E6DFD3] dark:border-border bg-[#FAF7F2] dark:bg-card px-2 py-2 shadow-[var(--shadow-card)] grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-1">
         <button
           type="button"
           onClick={() => onDrillDown("stock")}
           title={`Retail Stock Value: ${formatINR(metrics.stockValuation.retailValue)} (Cost: ${formatINR(metrics.stockValuation.costValue)})`}
-          className="flex items-center gap-3 p-2.5 text-left rounded-xl border border-border/70 bg-[var(--surface-subtle)] hover:bg-[var(--surface-hover)] hover:border-teal-500/35 transition cursor-pointer"
+          className="flex items-center gap-2.5 rounded-xl px-2.5 py-1.5 text-left hover:bg-[#EFECE6]/75 dark:hover:bg-[var(--surface-hover)] transition cursor-pointer"
         >
-          <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-teal-500/12 border border-teal-500/25 text-teal-700 dark:text-teal-300">
-            <Package className="size-5" />
+          <div className="flex size-9 shrink-0 items-center justify-center rounded-full bg-[#EBE7DF] text-[#3A3732] dark:bg-muted dark:text-foreground">
+            <Package className="size-4 stroke-[1.75]" />
           </div>
           <div className="min-w-0">
-            <div className="flex items-center gap-1">
-              <p className="text-[11px] font-semibold text-muted-foreground truncate">Stock Value</p>
-              <span className="text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-teal-500/12 border border-teal-500/25 text-teal-800 dark:text-teal-300">
-                Retail
-              </span>
-            </div>
-            <h4 className="text-sm font-extrabold text-foreground truncate tabular-nums">
+            <p className="text-[10.5px] font-medium text-muted-foreground truncate">Stock Value</p>
+            <h4 className="text-sm font-bold text-foreground truncate tabular-nums">
               {formatINR(metrics.stockValuation.retailValue)}
             </h4>
             <p className="text-[10px] text-muted-foreground truncate tabular-nums">
@@ -925,48 +1038,54 @@ export function DashboardTab({
         <button
           type="button"
           onClick={() => onDrillDown("revenue")}
-          className="flex items-center gap-3 p-2.5 text-left rounded-xl border border-border/70 bg-[var(--surface-subtle)] hover:bg-[var(--surface-hover)] hover:border-emerald-500/35 transition cursor-pointer"
+          className="flex items-center gap-2.5 rounded-xl px-2.5 py-1.5 text-left hover:bg-[#EFECE6]/75 dark:hover:bg-[var(--surface-hover)] transition cursor-pointer"
         >
-          <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-emerald-500/12 border border-emerald-500/25 text-emerald-700 dark:text-emerald-300">
-            <TrendingUp className="size-5" />
+          <div className="flex size-9 shrink-0 items-center justify-center rounded-full bg-[#EFE1DA] text-[#8E5341] dark:bg-amber-500/15 dark:text-amber-300">
+            <Tag className="size-4 stroke-[1.75]" />
           </div>
           <div className="min-w-0">
-            <p className="text-[11px] font-semibold text-muted-foreground truncate">Net Sales</p>
-            <h4 className="text-sm font-extrabold text-foreground truncate tabular-nums">
+            <p className="text-[10.5px] font-medium text-muted-foreground truncate">Net Sales</p>
+            <h4 className="text-sm font-bold text-foreground truncate tabular-nums">
               {formatINR(metrics.netSales)}
             </h4>
-            <p className="text-[10px] text-muted-foreground truncate">Net after returns</p>
+            <p className="text-[10px] text-muted-foreground truncate">
+              {metrics.netSales === 0 && metrics.totalTransactionsCount === 0
+                ? "No data yet"
+                : "Net after returns"}
+            </p>
           </div>
         </button>
 
         <button
           type="button"
           onClick={() => onDrillDown("profit")}
-          className="flex items-center gap-3 p-2.5 text-left rounded-xl border border-border/70 bg-[var(--surface-subtle)] hover:bg-[var(--surface-hover)] hover:border-indigo-500/35 transition cursor-pointer"
+          className="flex items-center gap-2.5 rounded-xl px-2.5 py-1.5 text-left hover:bg-[#EFECE6]/75 dark:hover:bg-[var(--surface-hover)] transition cursor-pointer"
         >
-          <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-indigo-500/12 border border-indigo-500/25 text-indigo-700 dark:text-indigo-300">
-            <Coins className="size-5" />
+          <div className="flex size-9 shrink-0 items-center justify-center rounded-full bg-[#F0DFDD] text-[#94474B] dark:bg-rose-500/15 dark:text-rose-300">
+            <Heart className="size-4 stroke-[1.75]" />
           </div>
           <div className="min-w-0">
-            <p className="text-[11px] font-semibold text-muted-foreground truncate">My Cost</p>
-            <h4 className="text-sm font-extrabold text-foreground truncate tabular-nums">
+            <p className="text-[10.5px] font-medium text-muted-foreground truncate">My Cost</p>
+            <h4 className="text-sm font-bold text-foreground truncate tabular-nums">
               {formatINR(metrics.totalCogs)}
             </h4>
-            <p className="text-[10px] text-muted-foreground truncate">COGS sold items</p>
+            <p className="text-[10px] text-muted-foreground truncate tabular-nums">
+              {metrics.posSalesCount} POS bills
+            </p>
           </div>
         </button>
 
         <button
           type="button"
           onClick={() => onDrillDown("profit")}
-          className="flex items-center gap-3 p-2.5 text-left rounded-xl border border-border/70 bg-[var(--surface-subtle)] hover:bg-[var(--surface-hover)] hover:border-amber-500/35 transition cursor-pointer"
+          className="flex items-center gap-2.5 rounded-xl px-2.5 py-1.5 text-left hover:bg-[#EFECE6]/75 dark:hover:bg-[var(--surface-hover)] transition cursor-pointer"
         >
-          <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-amber-500/12 border border-amber-500/25 text-amber-700 dark:text-amber-300">
-            <CheckCircle2 className="size-5" />
+          <div className="flex size-9 shrink-0 items-center justify-center rounded-full bg-[#E3E6DF] text-[#2D362E] dark:bg-emerald-500/15 dark:text-emerald-300">
+            <Percent className="size-4 stroke-[1.75]" />
           </div>
           <div className="min-w-0">
-            <p className="text-[11px] font-semibold text-muted-foreground truncate">Total Profit</p>
-            <h4 className="text-sm font-extrabold text-emerald-700 dark:text-emerald-300 truncate tabular-nums">
+            <p className="text-[10.5px] font-medium text-muted-foreground truncate">Total Profit</p>
+            <h4 className="text-sm font-bold text-foreground truncate tabular-nums">
               {formatINR(metrics.netProfit)}
             </h4>
             <p className="text-[10px] text-muted-foreground truncate tabular-nums">
@@ -978,45 +1097,186 @@ export function DashboardTab({
         <button
           type="button"
           onClick={() => onDrillDown("active-catalog")}
-          className="flex items-center gap-3 p-2.5 text-left rounded-xl border border-border/70 bg-[var(--surface-subtle)] hover:bg-[var(--surface-hover)] hover:border-violet-500/35 transition cursor-pointer"
+          className="flex items-center gap-2.5 rounded-xl px-2.5 py-1.5 text-left hover:bg-[#EFECE6]/75 dark:hover:bg-[var(--surface-hover)] transition cursor-pointer"
         >
-          <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-violet-500/12 border border-violet-500/25 text-violet-700 dark:text-violet-300">
-            <Boxes className="size-5" />
+          <div className="flex size-9 shrink-0 items-center justify-center rounded-full bg-[#DDE2D8] text-[#2D362E] dark:bg-teal-500/15 dark:text-teal-300">
+            <ShoppingBag className="size-4 stroke-[1.75]" />
           </div>
           <div className="min-w-0">
-            <p className="text-[11px] font-semibold text-muted-foreground truncate">Total Products</p>
-            <h4 className="text-sm font-extrabold text-foreground truncate tabular-nums">
-              {metrics.stockValuation.activeCatalogCount} Items
+            <p className="text-[10.5px] font-medium text-muted-foreground truncate">Total Products</p>
+            <h4 className="text-sm font-bold text-foreground truncate tabular-nums">
+              {metrics.stockValuation.activeCatalogCount} items
             </h4>
-            <p className="text-[10px] text-muted-foreground truncate">Active catalog</p>
+            <p className="text-[10px] text-muted-foreground truncate">Across categories</p>
           </div>
         </button>
 
         <button
           type="button"
           onClick={() => onDrillDown("orders")}
-          className="flex items-center gap-3 p-2.5 text-left rounded-xl border border-border/70 bg-[var(--surface-subtle)] hover:bg-[var(--surface-hover)] hover:border-rose-500/35 transition cursor-pointer"
+          className="flex items-center gap-2.5 rounded-xl px-2.5 py-1.5 text-left hover:bg-[#EFECE6]/75 dark:hover:bg-[var(--surface-hover)] transition cursor-pointer"
         >
-          <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-rose-500/12 border border-rose-500/25 text-rose-700 dark:text-rose-300">
-            <FileText className="size-5" />
+          <div className="flex size-9 shrink-0 items-center justify-center rounded-full bg-[#EDE2D8] text-[#7D5836] dark:bg-indigo-500/15 dark:text-indigo-300">
+            <Receipt className="size-4 stroke-[1.75]" />
           </div>
           <div className="min-w-0">
-            <p className="text-[11px] font-semibold text-muted-foreground truncate">
+            <p className="text-[10.5px] font-medium text-muted-foreground truncate">
               Total Transactions
             </p>
-            <h4 className="text-sm font-extrabold text-foreground truncate tabular-nums">
+            <h4 className="text-sm font-bold text-foreground truncate tabular-nums">
               {metrics.totalTransactionsCount}{" "}
               {metrics.totalTransactionsCount === 1 ? "Sale" : "Sales"}
             </h4>
-            <p className="text-[10px] text-muted-foreground truncate">
+            <p className="text-[10px] text-muted-foreground truncate tabular-nums">
               {metrics.onlineOrdersCount} Online · {metrics.posSalesCount} POS
             </p>
           </div>
         </button>
       </div>
 
-      {/* Quick Operational Alert Pills (Low Stock Watchlist + Traffic) */}
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-border bg-card px-4 py-2.5 text-xs shadow-[var(--shadow-card)]">
+      {/* Band 4: Bottom 2-Chart Row */}
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+        {/* 1. Sales Overview */}
+        <div className="lg:col-span-7 relative overflow-hidden rounded-2xl border border-[#E6DFD3] dark:border-border bg-[#FAF7F2] dark:bg-card p-4 sm:p-5 shadow-[var(--shadow-card)] flex flex-col justify-between">
+          <div className="relative z-10 flex flex-wrap items-center justify-between gap-3 mb-2">
+            <div className="flex items-center gap-3">
+              <div className="flex size-9 shrink-0 items-center justify-center rounded-full bg-[#E5E8E1] text-[#2D362E] dark:bg-muted dark:text-foreground">
+                <TrendingUp className="size-4 stroke-[1.75]" />
+              </div>
+              <div>
+                <h3 className="text-sm font-bold text-foreground">Sales Overview</h3>
+                <p className="text-[11px] text-muted-foreground">
+                  POS &amp; Online Revenue (Last {salesOverviewWindow} Days)
+                </p>
+              </div>
+            </div>
+
+            <div
+              role="group"
+              aria-label="Sales overview time window"
+              className="inline-flex rounded-full border border-[#E6DFD3] dark:border-border bg-[#F3EFE8] dark:bg-[var(--surface-subtle)] p-0.5 text-[11px] font-medium"
+            >
+              {([7, 30, 90] as const).map((days) => (
+                <button
+                  key={days}
+                  type="button"
+                  onClick={() => setSalesOverviewWindow(days)}
+                  className={`rounded-full px-3 py-1 transition cursor-pointer ${
+                    salesOverviewWindow === days
+                      ? "bg-[#2D362E] text-[#FAF7F2] dark:bg-primary dark:text-primary-foreground font-semibold shadow-2xs"
+                      : "text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  {days} Days
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="relative z-10">
+            <DualLineChartSVG
+              data={salesTrendData}
+              series1Label="POS Revenue"
+              series2Label="Online Revenue"
+              series1Color="var(--primary)"
+              series2Color="#BFC3B6"
+              isCurrency={true}
+              height={185}
+              showVerticalGrid={true}
+            />
+          </div>
+
+          {/* Decorative Botanical Leaf Sprig */}
+          <svg
+            viewBox="0 0 90 120"
+            fill="none"
+            aria-hidden="true"
+            className="pointer-events-none absolute right-1 bottom-4 h-28 w-20 opacity-55 dark:opacity-20 select-none"
+          >
+            <path
+              d="M54 116C52 84 44 52 28 18"
+              stroke="#8B9482"
+              strokeWidth="1.2"
+              strokeLinecap="round"
+            />
+            <path
+              d="M44 82C30 78 20 68 18 54C32 56 42 66 44 82Z"
+              fill="#BFC6B6"
+              fillOpacity="0.65"
+            />
+            <path
+              d="M48 64C62 56 72 44 74 30C60 34 50 46 48 64Z"
+              fill="#AEB7A4"
+              fillOpacity="0.6"
+            />
+            <path
+              d="M36 48C22 44 12 34 10 22C24 24 34 34 36 48Z"
+              fill="#C7CEC0"
+              fillOpacity="0.65"
+            />
+            <path
+              d="M50 96C64 90 74 78 78 66C64 68 54 80 50 96Z"
+              fill="#C7CEC0"
+              fillOpacity="0.55"
+            />
+          </svg>
+        </div>
+
+        {/* 2. Sales by Channel */}
+        <div className="lg:col-span-5 relative overflow-hidden rounded-2xl border border-[#E6DFD3] dark:border-border bg-[#FAF7F2] dark:bg-card p-4 sm:p-5 shadow-[var(--shadow-card)] flex flex-col justify-between">
+          <svg
+            viewBox="0 0 320 220"
+            fill="none"
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 h-full w-full opacity-45 dark:opacity-10"
+          >
+            <path
+              d="M40 220C120 185 190 120 270 110C300 106 318 112 330 102V225H40V220Z"
+              fill="#EFE7DA"
+            />
+          </svg>
+
+          <div className="relative z-10 flex items-center gap-3 mb-2">
+            <div className="flex size-9 shrink-0 items-center justify-center rounded-full bg-[#E5E8E1] text-[#2D362E] dark:bg-muted dark:text-foreground">
+              <ShoppingBag className="size-4 stroke-[1.75]" />
+            </div>
+            <div>
+              <h3 className="text-sm font-bold text-foreground">Sales by Channel</h3>
+              <p className="text-[11px] text-muted-foreground">
+                Revenue Share ({reportingBounds.dateRangeText})
+              </p>
+            </div>
+          </div>
+
+          <div className="relative z-10 flex-1 flex items-center py-2">
+            <DonutChartSVG
+              segments={channelSummary.segments}
+              centerLabel="Total Sales"
+              centerValue={formatINR(metrics.grossSales)}
+              size={148}
+              showZeroState={true}
+            />
+          </div>
+
+          <button
+            type="button"
+            onClick={() => onDrillDown("orders")}
+            className="relative z-10 mt-2 flex w-full items-center justify-center gap-2 rounded-xl bg-[#EFE9DF] dark:bg-[var(--surface-subtle)] hover:bg-[#E7E0D4] dark:hover:bg-[var(--surface-hover)] px-4 py-2 text-xs font-medium text-[#353A35] dark:text-muted-foreground transition cursor-pointer"
+          >
+            <Info className="size-3.5 shrink-0 text-[#4A463F] dark:text-muted-foreground" />
+            <span>
+              {metrics.grossSales <= 0
+                ? "No channel data recorded yet."
+                : `${channelSummary.posCount + channelSummary.onlineCount} transactions across ${
+                    channelSummary.onlineCount > 0 ? "POS & Online" : "POS Register"
+                  }.`}
+            </span>
+          </button>
+        </div>
+      </div>
+
+      {/* Below the Fold: Quick Operational Alert Pills */}
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#E6DFD3] dark:border-border bg-[#FAF7F2] dark:bg-card px-4 py-2.5 text-xs shadow-[var(--shadow-card)]">
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
@@ -1031,7 +1291,6 @@ export function DashboardTab({
             </span>
             <ChevronRight className="size-3.5" />
           </button>
-
         </div>
 
         <button
@@ -1042,62 +1301,6 @@ export function DashboardTab({
           <span>Audit Unpaid / Cancelled Orders</span>
           <ChevronRight className="size-3.5" />
         </button>
-      </div>
-
-      {/* Pure SVG Charts Row */}
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
-        {/* 1. Sales Trend (Last 7 Days) */}
-        <div className="rounded-2xl bg-card p-5 shadow-[var(--shadow-card)] border border-border flex flex-col">
-          <div className="flex items-center justify-between mb-3">
-            <div>
-              <h3 className="text-sm font-bold text-foreground">POS Sales Trend (Last 7 Days)</h3>
-              <p className="text-[11px] text-muted-foreground">
-                Offline POS Revenue (IST)
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => onDrillDown("revenue")}
-              className="flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-semibold text-primary hover:bg-primary/10 transition cursor-pointer"
-            >
-              Analytics <ChevronRight className="size-3" />
-            </button>
-          </div>
-          <DualLineChartSVG
-            data={salesTrendData}
-            series1Label="POS Revenue"
-            series1Color="var(--jewel-teal)"
-            isCurrency={true}
-            height={220}
-          />
-        </div>
-
-        {/* 2. Sales by Channel */}
-        <div className="rounded-2xl bg-card p-5 shadow-[var(--shadow-card)] border border-border flex flex-col">
-          <div className="flex items-center justify-between mb-3">
-            <div>
-              <h3 className="text-sm font-bold text-foreground">Sales by Channel</h3>
-              <p className="text-[11px] text-muted-foreground">
-                Revenue share ({reportingBounds.dateRangeText})
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => onDrillDown("orders")}
-              className="flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-semibold text-primary hover:bg-primary/10 transition cursor-pointer"
-            >
-              Channels <ChevronRight className="size-3" />
-            </button>
-          </div>
-          <div className="flex-1 flex items-center">
-            <DonutChartSVG
-              segments={channelSegments}
-              centerLabel="Gross Sales"
-              centerValue={formatINR(metrics.grossSales)}
-              size={168}
-            />
-          </div>
-        </div>
       </div>
 
       {/* POS Sales & Transactions History Table */}
