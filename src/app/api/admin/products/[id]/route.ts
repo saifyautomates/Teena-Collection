@@ -208,13 +208,32 @@ export async function PATCH(
       syncProductStockFromVariants(prod);
       prod.updatedAt = nowISO();
 
-      return { product: prod, status: 200 as const };
+      const isStockOnly =
+        body.stock !== undefined && body.name === undefined && body.price === undefined;
+      db.notifications.unshift({
+        id: generateId("notif"),
+        channel: "system",
+        title: isStockOnly
+          ? `Stock Quantity Updated: ${prod.name}`
+          : `Product Updated: ${prod.name}`,
+        description: `${prod.sku} · ₹${prod.price.toLocaleString("en-IN")} · Stock ${prod.stock}`,
+        targetTab: "products",
+        entityId: prod.id,
+        isRead: false,
+        createdAt: prod.updatedAt,
+      });
+
+      return {
+        product: prod,
+        notifications: db.notifications.slice(0, 30),
+        status: 200 as const,
+      };
     });
 
     if ("error" in result && result.error) {
       return jsonError(result.error, result.status);
     }
-    return jsonOk({ product: result.product });
+    return jsonOk({ product: result.product, notifications: result.notifications });
   } catch (err) {
     return jsonError((err as Error).message || "Failed to update product", 400);
   }
@@ -232,20 +251,30 @@ export async function DELETE(
   const removed = await withDbWrite((db) => {
     const prod = db.products.find((p) => p.id === id);
     if (!prod) return null;
+    const ts = nowISO();
     db.products = db.products.filter((p) => p.id !== id);
+    db.notifications.unshift({
+      id: generateId("notif"),
+      channel: "system",
+      title: `Product Deleted: ${prod.name}`,
+      description: `${prod.sku} removed from catalog by ${auth.admin.name}.`,
+      targetTab: "products",
+      isRead: false,
+      createdAt: ts,
+    });
     db.activities.unshift({
       id: generateId("act"),
       type: "product",
       title: `Deleted Product ${prod.sku}`,
       detail: `${prod.name} removed from catalog.`,
       actor: auth.admin.name,
-      createdAt: nowISO(),
+      createdAt: ts,
     });
-    return prod;
+    return { prod, notifications: db.notifications.slice(0, 30) };
   });
 
   if (!removed) {
     return jsonError("Product not found.", 404);
   }
-  return jsonOk({ deletedId: id });
+  return jsonOk({ deletedId: id, notifications: removed.notifications });
 }

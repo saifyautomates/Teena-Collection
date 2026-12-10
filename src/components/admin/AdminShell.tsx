@@ -368,6 +368,8 @@ export function AdminShell({
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [isNotifOpen, setIsNotifOpen] = useState(false);
+  const [notifFilter, setNotifFilter] = useState<"all" | "stock" | "pos" | "unread">("all");
+  const [selectedNotif, setSelectedNotif] = useState<AdminNotification | null>(null);
   const [isProfileOpen, setIsProfileOpen] = useState(false);
 
   // Global HID barcode scanner listener: scanning from any non-billing page jumps to POS
@@ -515,6 +517,23 @@ export function AdminShell({
     (n: AdminNotification) => n.channel === "offline_pos" || n.targetTab === "billing",
     [],
   );
+
+  const filteredNotifications = useMemo(() => {
+    if (notifFilter === "stock") {
+      return visibleNotifications.filter(
+        (n) =>
+          n.targetTab === "products" ||
+          /stock|product/i.test(n.title),
+      );
+    }
+    if (notifFilter === "pos") {
+      return visibleNotifications.filter((n) => isPosNotif(n));
+    }
+    if (notifFilter === "unread") {
+      return visibleNotifications.filter((n) => !n.isRead);
+    }
+    return visibleNotifications;
+  }, [visibleNotifications, notifFilter, isPosNotif]);
 
   const unreadCount = useMemo(
     () => visibleNotifications.filter((n) => !n.isRead).length,
@@ -1147,22 +1166,45 @@ export function AdminShell({
                         )}
                       </div>
                     </div>
+                    <div className="mt-2.5 flex flex-wrap items-center gap-1">
+                      {(
+                        [
+                          { id: "all", label: `All (${visibleNotifications.length})` },
+                          { id: "stock", label: "Stock" },
+                          { id: "pos", label: "POS Sales" },
+                          { id: "unread", label: `Unread (${unreadCount})` },
+                        ] as const
+                      ).map((tab) => (
+                        <button
+                          key={tab.id}
+                          type="button"
+                          onClick={() => setNotifFilter(tab.id)}
+                          className={`rounded-full px-2.5 py-1 text-[11px] font-bold transition cursor-pointer ${
+                            notifFilter === tab.id
+                              ? "bg-primary text-primary-foreground"
+                              : "bg-card text-muted-foreground hover:text-foreground border border-border"
+                          }`}
+                        >
+                          {tab.label}
+                        </button>
+                      ))}
+                    </div>
                   </div>
 
                   <div className="max-h-[min(420px,calc(100vh-140px))] overflow-y-auto admin-scrollbar p-2">
-                    {visibleNotifications.length === 0 ? (
+                    {filteredNotifications.length === 0 ? (
                       <div className="py-10 text-center">
                         <Bell className="mx-auto size-6 text-muted-foreground/40" />
                         <p className="mt-2 text-xs font-bold text-foreground">
                           All caught up!
                         </p>
                         <p className="mt-0.5 text-[11px] text-muted-foreground">
-                          No boutique alerts or POS notifications right now.
+                          No boutique alerts or POS notifications in this tab.
                         </p>
                       </div>
                     ) : (
                       <ul className="space-y-1">
-                        {visibleNotifications.map((notif) => {
+                        {filteredNotifications.map((notif) => {
                           const posAlert = isPosNotif(notif);
                           const badgeLabel = posAlert
                             ? "POS Billing"
@@ -1174,7 +1216,7 @@ export function AdminShell({
                           return (
                             <li
                               key={notif.id}
-                              className="group flex items-start gap-1 rounded-2xl p-1 hover:bg-[var(--surface-hover)] transition"
+                              className="group flex items-center gap-1.5 rounded-2xl p-1 hover:bg-[var(--surface-hover)] transition"
                             >
                               <button
                                 type="button"
@@ -1182,12 +1224,7 @@ export function AdminShell({
                                   if (!notif.isRead) {
                                     void handleMarkNotificationRead(notif.id);
                                   }
-                                  onNavigate(
-                                    notif.targetTab || "dashboard",
-                                    notif.targetSubtab,
-                                    notif.targetFilter,
-                                    notif.entityId,
-                                  );
+                                  setSelectedNotif(notif);
                                   setIsNotifOpen(false);
                                 }}
                                 className={`flex flex-1 items-start gap-2.5 rounded-2xl p-2 text-left transition cursor-pointer ${
@@ -1232,7 +1269,7 @@ export function AdminShell({
                                 )}
                               </button>
 
-                              <div className="flex flex-col gap-0.5 pt-1.5 shrink-0">
+                              <div className="flex items-center gap-1 shrink-0 pr-1">
                                 {!notif.isRead && (
                                   <button
                                     type="button"
@@ -1468,6 +1505,64 @@ export function AdminShell({
             </button>
           </div>
         </form>
+      </Modal>
+
+      {/* Notification Details Reader Modal */}
+      <Modal
+        open={selectedNotif !== null}
+        onClose={() => setSelectedNotif(null)}
+        title={selectedNotif?.title || "Notification Details"}
+        subtitle={selectedNotif ? formatRelativeTime(selectedNotif.createdAt) : ""}
+        maxWidthClass="max-w-md"
+      >
+        {selectedNotif && (
+          <div className="space-y-4">
+            <div className="rounded-2xl border border-border bg-[var(--surface-subtle)] p-4 space-y-2">
+              <p className="text-sm font-medium text-foreground leading-relaxed break-words">
+                {selectedNotif.description}
+              </p>
+              <p className="text-[11px] text-muted-foreground font-mono">
+                {new Date(selectedNotif.createdAt).toLocaleString("en-IN", {
+                  timeZone: "Asia/Kolkata",
+                  dateStyle: "medium",
+                  timeStyle: "short",
+                })}
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-end gap-2.5">
+              <button
+                type="button"
+                onClick={() => {
+                  const n = selectedNotif;
+                  setSelectedNotif(null);
+                  openDeletePinModal(n);
+                }}
+                className="inline-flex items-center gap-1.5 rounded-full border border-rose-500/30 bg-rose-500/10 px-4 py-2 text-xs font-bold text-rose-700 dark:text-rose-300 hover:bg-rose-500/20 transition cursor-pointer"
+              >
+                <Trash2 className="size-3.5" />
+                <span>Delete</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const n = selectedNotif;
+                  setSelectedNotif(null);
+                  onNavigate(
+                    n.targetTab || "dashboard",
+                    n.targetSubtab,
+                    n.targetFilter,
+                    n.entityId,
+                  );
+                }}
+                className="inline-flex items-center gap-1.5 rounded-full bg-primary px-5 py-2 text-xs font-bold text-primary-foreground hover:bg-[var(--primary-hover)] transition cursor-pointer"
+              >
+                <span>Open Related Page</span>
+                <ChevronRight className="size-3.5" />
+              </button>
+            </div>
+          </div>
+        )}
       </Modal>
     </div>
   );
