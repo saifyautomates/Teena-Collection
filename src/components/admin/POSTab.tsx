@@ -1801,7 +1801,7 @@ export function POSTab({
                   type="button"
                   onClick={() => setSearchQuery("")}
                   aria-label="Clear product search"
-                  className="absolute right-1 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground cursor-pointer"
+                  className="px-1.5 text-muted-foreground hover:text-foreground cursor-pointer shrink-0"
                 >
                   <X className="size-3.5" />
                 </button>
@@ -1834,266 +1834,99 @@ export function POSTab({
           </div>
 
           {searchQuery.trim().length > 0 && (
-            <div className="space-y-2.5 pt-1">
-
-          {/* Category Filter Pills */}
-          <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-none pb-1">
-            <button
-              type="button"
-              onClick={() => setCategoryFilter("ALL")}
-              className={`shrink-0 rounded-full border px-3 py-1 text-xs font-bold transition cursor-pointer tabular-nums ${
-                categoryFilter === "ALL"
-                  ? "border-primary bg-primary text-primary-foreground shadow-xs"
-                  : "border-border bg-[var(--surface-subtle)] text-muted-foreground hover:bg-[var(--surface-hover)] hover:text-foreground"
-              }`}
-            >
-              All ({products.length})
-            </button>
-            {categories.map((cat) => (
-              <button
-                key={cat.id}
-                type="button"
-                onClick={() => setCategoryFilter(cat.id)}
-                className={`shrink-0 rounded-full border px-3 py-1 text-xs font-bold transition cursor-pointer ${
-                  categoryFilter === cat.id
-                    ? "border-primary bg-primary text-primary-foreground shadow-xs"
-                    : "border-border bg-[var(--surface-subtle)] text-muted-foreground hover:bg-[var(--surface-hover)] hover:text-foreground"
-                }`}
-              >
-                {cat.name}
-              </button>
-            ))}
-          </div>
-
-          {/* Catalog Grid / List */}
-          {filteredProducts.length === 0 ? (
-            <div className="py-16 text-center text-xs text-muted-foreground">
-              <Package className="mx-auto size-8 text-muted-foreground/40 mb-2" />
-              <p className="font-bold text-foreground">No matching garments</p>
-              <p className="mt-1">Try another search or add a Quick Custom Item.</p>
-            </div>
-          ) : viewMode === "grid" ? (
-            <>
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 max-h-[640px] overflow-y-auto admin-scrollbar pr-1">
-                {visibleCatalogProducts.map((p) => {
-                const selectedVar =
-                  p.variants.length > 0
-                    ? p.variants.find((v) => v.id === selectedVariantByProduct[p.id]) ||
-                      p.variants[0]
-                    : undefined;
-                const activeStock = selectedVar ? selectedVar.stock : p.stock;
-                const activePrice = selectedVar?.priceOverride ?? p.price;
-
-                return (
-                  <div
-                    key={p.id}
-                    onClick={() => {
-                      if (activeStock > 0) addCatalogItemToCart(p, selectedVar);
-                    }}
-                    className={`flex flex-col justify-between rounded-2xl border border-border bg-[var(--surface-subtle)] p-3 hover:border-primary/40 hover:bg-card hover:shadow-[var(--shadow-card)] transition ${
-                      activeStock > 0 ? "cursor-pointer active:scale-[0.99]" : "opacity-60"
-                    }`}
+            <div className="rounded-xl border border-border bg-card shadow-sm overflow-hidden max-h-56 overflow-y-auto admin-scrollbar divide-y divide-border/60">
+              {filteredProducts.length === 0 ? (
+                <div className="px-3.5 py-3 text-xs text-muted-foreground flex items-center justify-between gap-2">
+                  <span>No matching items found.</span>
+                  <button
+                    type="button"
+                    onClick={() => setCustomModalOpen(true)}
+                    className="font-bold text-primary hover:underline cursor-pointer"
                   >
-                    <div>
-                      <div className="relative aspect-[4/3] w-full overflow-hidden rounded-xl border border-border bg-card">
-                        <ProductThumb
-                          src={p.image}
-                          name={p.name}
-                          category={p.category}
-                          className="size-full object-cover"
-                        />
+                    + Quick Custom Item
+                  </button>
+                </div>
+              ) : (
+                filteredProducts.slice(0, 10).map((p) => {
+                  const selectedVar =
+                    p.variants.length > 0
+                      ? p.variants.find((v) => v.id === selectedVariantByProduct[p.id]) ||
+                        p.variants[0]
+                      : undefined;
+                  const activeStock = selectedVar ? selectedVar.stock : p.stock;
+                  const activePrice = selectedVar?.priceOverride ?? p.price;
+                  return (
+                    <div
+                      key={p.id}
+                      onClick={() => {
+                        if (activeStock > 0) {
+                          addCatalogItemToCart(p, selectedVar);
+                          setSearchQuery("");
+                        }
+                      }}
+                      className={`flex items-center justify-between gap-3 px-3 py-2 text-xs transition ${
+                        activeStock > 0
+                          ? "hover:bg-[var(--surface-hover)] cursor-pointer"
+                          : "opacity-50"
+                      }`}
+                    >
+                      <div className="min-w-0 flex items-center gap-2">
+                        <span className="font-bold text-foreground truncate">{p.name}</span>
+                        <span className="hidden sm:inline font-mono text-[10.5px] text-muted-foreground shrink-0">
+                          {selectedVar?.sku || p.sku}
+                        </span>
                         <span
-                          className={`absolute top-2 left-2 rounded-full px-2 py-0.5 text-[10px] font-bold shadow-xs tabular-nums ${
+                          className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold shrink-0 tabular-nums ${
                             activeStock <= 0
-                              ? "bg-rose-600 text-white"
-                              : activeStock <= p.lowStockAt
-                                ? "bg-amber-500 text-white"
-                                : "bg-emerald-600/95 text-white"
+                              ? "bg-rose-500/15 text-rose-700 dark:text-rose-300"
+                              : "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
                           }`}
                         >
-                          {activeStock <= 0 ? "OOS" : `${activeStock} in stock`}
+                          {activeStock <= 0 ? "OOS" : `${activeStock} left`}
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-2.5 shrink-0">
+                        {p.variants.length > 1 && (
+                          <select
+                            aria-label={`Select variant for ${p.name}`}
+                            value={selectedVar?.id || ""}
+                            onClick={(e) => e.stopPropagation()}
+                            onChange={(e) =>
+                              setSelectedVariantByProduct((prev) => ({
+                                ...prev,
+                                [p.id]: e.target.value,
+                              }))
+                            }
+                            className="rounded-lg border border-[var(--input)] bg-[var(--surface-subtle)] px-1.5 py-0.5 text-[10.5px] font-semibold text-foreground outline-none"
+                          >
+                            {p.variants.map((v) => (
+                              <option key={v.id} value={v.id}>
+                                {v.size}/{v.color} ({v.stock})
+                              </option>
+                            ))}
+                          </select>
+                        )}
+                        <span className="font-black text-foreground tabular-nums">
+                          {formatINR(activePrice)}
                         </span>
                         <button
                           type="button"
+                          disabled={activeStock <= 0}
                           onClick={(e) => {
                             e.stopPropagation();
-                            setDetailProduct(p);
+                            addCatalogItemToCart(p, selectedVar);
+                            setSearchQuery("");
                           }}
-                          aria-label={`Quick view ${p.name}`}
-                          className="absolute top-2 right-2 rounded-lg bg-zinc-950/65 p-1.5 text-white hover:bg-zinc-950/90 transition cursor-pointer"
+                          className="inline-flex items-center gap-1 rounded-lg bg-primary px-2.5 py-1 text-[11px] font-bold text-primary-foreground hover:bg-[var(--primary-hover)] disabled:opacity-40 cursor-pointer"
                         >
-                          <Eye className="size-3.5" />
+                          <Plus className="size-3" />
+                          <span>Add</span>
                         </button>
                       </div>
-
-                      <div className="mt-2.5">
-                        <p className="line-clamp-1 text-xs font-extrabold text-foreground">
-                          {p.name}
-                        </p>
-                        <p className="font-mono text-[10px] text-muted-foreground tabular-nums">
-                          {selectedVar?.sku || p.sku} · HSN {p.hsnCode}
-                        </p>
-                      </div>
-
-                      {p.variants.length > 0 && (
-                        <div className="mt-2 flex flex-wrap gap-1">
-                          {p.variants.slice(0, 4).map((v) => {
-                            const isVarSelected = selectedVar?.id === v.id;
-                            return (
-                              <button
-                                key={v.id}
-                                type="button"
-                                onClick={() =>
-                                  setSelectedVariantByProduct((prev) => ({
-                                    ...prev,
-                                    [p.id]: v.id,
-                                  }))
-                                }
-                                className={`rounded-md border px-1.5 py-0.5 text-[10px] font-bold transition cursor-pointer ${
-                                  isVarSelected
-                                    ? "border-primary bg-primary/12 text-primary"
-                                    : "border-border bg-card text-muted-foreground hover:border-[var(--border-strong)] hover:text-foreground"
-                                } ${v.stock <= 0 ? "opacity-45 line-through" : ""}`}
-                              >
-                                {v.size}/{v.color.split(" ")[0]}
-                              </button>
-                            );
-                          })}
-                        </div>
-                      )}
                     </div>
-
-                    <div className="mt-3 flex items-center justify-between gap-2 border-t border-border/80 pt-2">
-                      <div>
-                        <p className="text-sm font-black text-foreground tabular-nums">
-                          {formatINR(activePrice)}
-                        </p>
-                        {p.mrp > activePrice && (
-                          <p className="text-[10px] text-muted-foreground line-through tabular-nums">
-                            {formatINR(p.mrp)}
-                          </p>
-                        )}
-                      </div>
-                      <button
-                        type="button"
-                        disabled={activeStock <= 0}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          addCatalogItemToCart(p, selectedVar);
-                        }}
-                        className="inline-flex items-center gap-1 rounded-xl bg-primary px-3 py-1.5 text-xs font-bold text-primary-foreground shadow-2xs hover:bg-[var(--primary-hover)] disabled:opacity-40 transition cursor-pointer"
-                      >
-                        <Plus className="size-3.5" />
-                        <span>Add</span>
-                      </button>
-                    </div>
-                  </div>
-                );
-              })}
-              </div>
-              {filteredProducts.length > visibleCatalogProducts.length && (
-                <button
-                  type="button"
-                  onClick={() => setShowAllProducts(true)}
-                  className="w-full rounded-xl border border-border bg-[var(--surface-subtle)] py-2 text-xs font-bold text-primary hover:bg-[var(--surface-hover)] transition cursor-pointer"
-                >
-                  Show all {filteredProducts.length} garments ({filteredProducts.length - visibleCatalogProducts.length} more)
-                </button>
+                  );
+                })
               )}
-            </>
-          ) : (
-            <div className="divide-y divide-border/70 max-h-[640px] overflow-y-auto admin-scrollbar rounded-xl border border-border bg-card">
-              {visibleCatalogProducts.map((p) => {
-                const selectedVar =
-                  p.variants.length > 0
-                    ? p.variants.find((v) => v.id === selectedVariantByProduct[p.id]) ||
-                      p.variants[0]
-                    : undefined;
-                const activeStock = selectedVar ? selectedVar.stock : p.stock;
-                const activePrice = selectedVar?.priceOverride ?? p.price;
-
-                return (
-                  <div
-                    key={p.id}
-                    className="flex flex-wrap items-center justify-between gap-3 p-3 hover:bg-[var(--surface-hover)] transition-colors"
-                  >
-                    <div className="flex items-center gap-3 min-w-0">
-                      <ProductThumb
-                        src={p.image}
-                        name={p.name}
-                        className="size-11 rounded-xl border border-border object-cover shrink-0"
-                        iconSizeClass="size-4"
-                      />
-                      <div className="min-w-0">
-                        <p className="truncate text-xs font-extrabold text-foreground">
-                          {p.name}
-                        </p>
-                        <p className="font-mono text-[10.5px] text-muted-foreground tabular-nums">
-                          {selectedVar?.sku || p.sku} · {p.category} · Stock: {activeStock}
-                        </p>
-                      </div>
-                    </div>
-
-                    <div className="flex items-center gap-2">
-                      {p.variants.length > 0 && (
-                        <select
-                          aria-label={`Select variant for ${p.name}`}
-                          value={selectedVar?.id || ""}
-                          onChange={(e) =>
-                            setSelectedVariantByProduct((prev) => ({
-                              ...prev,
-                              [p.id]: e.target.value,
-                            }))
-                          }
-                          className="rounded-lg border border-[var(--input)] bg-[var(--surface-subtle)] px-2 py-1 text-[11px] font-semibold text-foreground outline-none focus:border-primary"
-                        >
-                          {p.variants.map((v) => (
-                            <option key={v.id} value={v.id}>
-                              {v.size} / {v.color} ({v.stock})
-                            </option>
-                          ))}
-                        </select>
-                      )}
-                      <span className="text-xs font-black text-foreground tabular-nums">
-                        {formatINR(activePrice)}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => setDetailProduct(p)}
-                        className="rounded-lg border border-[var(--border-strong)] bg-[var(--surface-subtle)] p-1.5 text-muted-foreground hover:bg-[var(--surface-hover)] hover:text-foreground transition cursor-pointer"
-                        aria-label={`Inspect ${p.name}`}
-                      >
-                        <Eye className="size-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        disabled={activeStock <= 0}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          addCatalogItemToCart(p, selectedVar);
-                        }}
-                        className="inline-flex items-center gap-1 rounded-xl bg-primary px-3 py-1.5 text-xs font-bold text-primary-foreground shadow-2xs hover:bg-[var(--primary-hover)] disabled:opacity-40 transition cursor-pointer"
-                      >
-                        <Plus className="size-3.5" />
-                        <span>Add</span>
-                      </button>
-                    </div>
-                  </div>
-                );
-              })}
-              {filteredProducts.length > visibleCatalogProducts.length && (
-                <div className="p-2.5 text-center">
-                  <button
-                    type="button"
-                    onClick={() => setShowAllProducts(true)}
-                    className="rounded-xl border border-border bg-[var(--surface-subtle)] px-4 py-1.5 text-xs font-bold text-primary hover:bg-[var(--surface-hover)] transition cursor-pointer"
-                  >
-                    Show all {filteredProducts.length} garments
-                  </button>
-                </div>
-              )}
-            </div>
-          )}
             </div>
           )}
         </div>
