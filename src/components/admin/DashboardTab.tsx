@@ -268,8 +268,10 @@ export function DashboardTab({
     };
   }, [datePreset, reportingBounds, prevPeriodMetrics.grossSales, metrics.grossSales]);
 
-  const netProfitSharePct =
-    metrics.netSales > 0 ? Math.round((metrics.netProfit / metrics.netSales) * 100) : 0;
+  const costSharePct =
+    metrics.netSales > 0 ? Math.round((metrics.totalCogs / metrics.netSales) * 100) : 0;
+  const marginDisplayPct =
+    metrics.netSales > 0 ? Math.round(metrics.profitMarginPct) : 0;
 
   const activeVouchersCount = useMemo(
     () => returnVouchers.filter((v) => v.status === "active" && v.remainingBalance > 0).length,
@@ -805,17 +807,27 @@ export function DashboardTab({
                 {loading && !db ? "…" : formatINR(metrics.grossSales)}
               </h3>
               <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[10.5px]">
-                <span className="inline-flex items-center rounded-full bg-[#E3E7DF] dark:bg-emerald-500/15 px-2 py-0.5 font-semibold text-[#354036] dark:text-emerald-300 tabular-nums">
-                  {salesTrendBadge.pill}
+                <span className="text-muted-foreground tabular-nums">
+                  {metrics.totalTransactionsCount}{" "}
+                  {metrics.totalTransactionsCount === 1 ? "sale" : "sales"}
                 </span>
-                {salesTrendBadge.compare && (
-                  <span className="text-muted-foreground">{salesTrendBadge.compare}</span>
+                {metrics.creditUsed > 0 ? (
+                  <span className="inline-flex items-center rounded-full bg-[#E3E7DF] dark:bg-emerald-500/15 px-2 py-0.5 font-semibold text-[#354036] dark:text-emerald-300 tabular-nums">
+                    Credit Used: {formatINR(metrics.creditUsed)}
+                  </span>
+                ) : (
+                  <span className="inline-flex items-center rounded-full bg-[#E3E7DF] dark:bg-emerald-500/15 px-2 py-0.5 font-semibold text-[#354036] dark:text-emerald-300 tabular-nums">
+                    {salesTrendBadge.pill}
+                  </span>
                 )}
               </div>
             </div>
           </div>
-          <div className="relative mt-2 flex justify-end">
-            <span className="inline-flex items-center gap-1 text-[10.5px] font-medium text-[#4A463F] dark:text-muted-foreground group-hover:text-foreground transition-colors">
+          <div className="relative mt-2 flex items-center justify-between gap-2">
+            <span className="text-[10.5px] font-semibold text-[#354036] dark:text-emerald-300 tabular-nums truncate">
+              Collected: {formatINR(metrics.moneyCollected)}
+            </span>
+            <span className="inline-flex items-center gap-1 text-[10.5px] font-medium text-[#4A463F] dark:text-muted-foreground group-hover:text-foreground transition-colors shrink-0">
               <span>View Details</span>
               <ArrowRight className="size-3" />
             </span>
@@ -858,9 +870,12 @@ export function DashboardTab({
               <h3 className="mt-0.5 truncate text-[22px] font-bold tracking-tight text-foreground tabular-nums leading-tight">
                 {loading && !db ? "…" : formatINR(metrics.totalCogs)}
               </h3>
-              <p className="mt-1.5 text-[10.5px] text-muted-foreground truncate">
-                Buying cost total
+              <p className="mt-1 text-[10.5px] text-muted-foreground truncate">
+                Cost of sold items
               </p>
+              <span className="mt-1 inline-flex items-center rounded-full bg-[#EFE0D8] dark:bg-rose-500/15 px-2 py-0.5 text-[10px] font-semibold text-[#7A3E3B] dark:text-rose-300 tabular-nums">
+                {costSharePct}% of sales
+              </span>
             </div>
           </div>
           <div className="relative mt-2 flex justify-end">
@@ -907,11 +922,11 @@ export function DashboardTab({
               <h3 className="mt-0.5 truncate text-[22px] font-bold tracking-tight text-foreground tabular-nums leading-tight">
                 {loading && !db ? "…" : formatINR(metrics.netProfit)}
               </h3>
-              <p className="mt-1 text-[10.5px] text-muted-foreground truncate tabular-nums">
-                Net: {netProfitSharePct}% • Cost: {formatINR(metrics.totalCogs)}
+              <p className="mt-1 text-[10.5px] text-muted-foreground truncate">
+                Sales − My Cost
               </p>
               <span className="mt-1 inline-flex items-center rounded-full bg-[#EFE0D8] dark:bg-amber-500/15 px-2 py-0.5 text-[10px] font-semibold text-[#7D4F3B] dark:text-amber-300 tabular-nums">
-                {metrics.profitMarginPct}% margin
+                {marginDisplayPct}% margin
               </span>
             </div>
           </div>
