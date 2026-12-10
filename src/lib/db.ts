@@ -89,8 +89,8 @@ export const ADMIN_SESSION_COOKIE = "teena_admin_session";
 export const ADMIN_LOGGED_OUT_COOKIE = "teena_admin_logged_out";
 
 const LEGACY_DEMO_SESSION_ID = "sess-demo-teena";
-const DEFAULT_SHEETS_CACHE_TTL_MS = 15_000;
-const DEFAULT_PRE_MUTATION_FRESHNESS_MS = 15_000;
+const DEFAULT_SHEETS_CACHE_TTL_MS = 60_000;
+const DEFAULT_PRE_MUTATION_FRESHNESS_MS = 60_000;
 
 interface GlobalStoreState {
   db: StoreDatabase | null;
