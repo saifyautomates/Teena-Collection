@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CheckCircle2, Printer, Receipt } from "lucide-react";
 import type { Order, POSSale, StoreSettings } from "@/lib/types";
 import { useAdminStore } from "@/lib/admin-store";
@@ -30,13 +30,26 @@ export interface ThermalReceiptProps {
   open: boolean;
   sale?: POSSale | null;
   order?: Order | null;
+  autoPrint?: boolean;
+  onPrintSuccess?: () => void;
+  onPrintFail?: () => void;
   onClose: () => void;
 }
 
-export function ThermalReceipt({ open, sale, order, onClose }: ThermalReceiptProps) {
+export function ThermalReceipt({
+  open,
+  sale,
+  order,
+  autoPrint = false,
+  onPrintSuccess,
+  onPrintFail,
+  onClose,
+}: ThermalReceiptProps) {
   const { db } = useAdminStore();
   const { toast } = useToast();
   const [printing, setPrinting] = useState(false);
+  const [printStatus, setPrintStatus] = useState<"idle" | "printing" | "success" | "failed">("idle");
+  const autoPrintedKeyRef = useRef<string | null>(null);
 
   const settings = db?.settings || FALLBACK_SETTINGS;
   const docNumber = sale?.invoiceNumber || order?.orderNumber || "POS-000";
@@ -76,10 +89,9 @@ export function ThermalReceipt({ open, sale, order, onClose }: ThermalReceiptPro
 
   const encodedBarcode = useMemo(() => encodeCode128B(docNumber), [docNumber]);
 
-  if (!open || (!sale && !order)) return null;
-
-  const handlePrint = async () => {
+  const handlePrint = useCallback(async () => {
     setPrinting(true);
+    setPrintStatus("printing");
     try {
       const html = buildThermalReceiptHtml({ sale, order, settings });
       const ok = await printHtmlDocument(html, {
@@ -87,14 +99,36 @@ export function ThermalReceipt({ open, sale, order, onClose }: ThermalReceiptPro
         title: `Thermal Receipt ${docNumber}`,
       });
       if (ok) {
+        setPrintStatus("success");
         toast.success(`Thermal receipt ${docNumber} sent to printer`);
+        onPrintSuccess?.();
       } else {
+        setPrintStatus("failed");
         toast.warning("Unable to open print frame. Please check popup/print permissions.");
+        onPrintFail?.();
       }
     } finally {
       setPrinting(false);
     }
-  };
+  }, [docNumber, onPrintFail, onPrintSuccess, order, sale, settings, toast]);
+
+  useEffect(() => {
+    if (!open || !autoPrint || (!sale && !order)) {
+      if (!open) {
+        autoPrintedKeyRef.current = null;
+        setPrintStatus("idle");
+      }
+      return;
+    }
+    if (autoPrintedKeyRef.current === docNumber) return;
+    autoPrintedKeyRef.current = docNumber;
+    const t = window.setTimeout(() => {
+      void handlePrint();
+    }, 120);
+    return () => window.clearTimeout(t);
+  }, [autoPrint, docNumber, handlePrint, open, order, sale]);
+
+  if (!open || (!sale && !order)) return null;
 
   return (
     <Modal
@@ -125,11 +159,29 @@ export function ThermalReceipt({ open, sale, order, onClose }: ThermalReceiptPro
             className="inline-flex items-center gap-1.5 rounded-full bg-primary px-5 py-2 text-xs font-bold text-primary-foreground shadow-xs hover:bg-[var(--primary-hover)] disabled:opacity-60 transition cursor-pointer"
           >
             <Printer className="size-3.5" />
-            <span>{printing ? "Preparing Print…" : "Print Thermal Receipt"}</span>
+            <span>
+              {printing
+                ? "Preparing Print…"
+                : printStatus === "failed"
+                  ? "Retry Print"
+                  : "Print Thermal Receipt"}
+            </span>
           </button>
         </div>
       }
     >
+      {printStatus === "failed" && (
+        <div className="mb-3 flex items-center justify-between gap-2 rounded-xl border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-700 dark:text-rose-300">
+          <span>Print frame blocked or failed. Click Retry Print.</span>
+          <button
+            type="button"
+            onClick={handlePrint}
+            className="rounded-lg bg-rose-600 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-rose-700 cursor-pointer shrink-0"
+          >
+            Retry Print
+          </button>
+        </div>
+      )}
       <div className="mx-auto w-full max-w-[320px] rounded-2xl border border-stone-300 bg-white p-4 font-mono text-[11px] leading-relaxed text-stone-900 shadow-inner">
         {/* Boutique Header */}
         <div className="border-b border-dashed border-stone-400 pb-2.5 text-center">

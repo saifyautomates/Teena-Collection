@@ -152,15 +152,37 @@ export function OfflineAnalyticsTab({
     [preset, customStart, customEnd],
   );
 
+  const allPosReturns = useMemo(() => db?.posReturns || [], [db?.posReturns]);
+
+  const refundsBySaleId = useMemo(() => {
+    const map = new Map<string, { totalRefund: number; cashUpiRefund: number }>();
+    for (const r of allPosReturns) {
+      const prev = map.get(r.posSaleId) || { totalRefund: 0, cashUpiRefund: 0 };
+      const tot = round2(prev.totalRefund + Math.max(0, Number(r.totalRefund || 0)));
+      const cashUpi =
+        r.refundMethod === "Cash" || r.refundMethod === "UPI"
+          ? round2(prev.cashUpiRefund + Math.max(0, Number(r.totalRefund || 0)))
+          : prev.cashUpiRefund;
+      map.set(r.posSaleId, { totalRefund: tot, cashUpiRefund: cashUpi });
+    }
+    return map;
+  }, [allPosReturns]);
+
   const periodValidSales = useMemo(
     () =>
-      allPosSales.filter(
-        (s) => isValidPOSSale(s) && bounds.inCurrentPeriod(s.createdAt),
-      ),
-    [allPosSales, bounds],
+      allPosSales.filter((s) => {
+        if (!isValidPOSSale(s) || !bounds.inCurrentPeriod(s.createdAt)) return false;
+        const refunded = refundsBySaleId.get(s.id)?.totalRefund || 0;
+        const remainingUnits = s.items.reduce(
+          (sum, it) => sum + Math.max(0, it.quantity - (it.returnedQty || 0)),
+          0,
+        );
+        return remainingUnits > 0 || round2(s.total - refunded) > 0;
+      }),
+    [allPosSales, bounds, refundsBySaleId],
   );
 
-  // Analytics KPIs
+  // Analytics KPIs (net of POS returns)
   const analytics = useMemo(() => {
     let grossRevenue = 0;
     let moneyCollected = 0;
@@ -181,15 +203,21 @@ export function OfflineAnalyticsTab({
     >();
 
     for (const s of periodValidSales) {
-      grossRevenue = round2(grossRevenue + s.total);
-      moneyCollected = round2(moneyCollected + s.moneyCollected);
+      const refInfo = refundsBySaleId.get(s.id);
+      const netSaleTotal = Math.max(0, round2(s.total - (refInfo?.totalRefund || 0)));
+      const netCollected = Math.max(
+        0,
+        round2(s.moneyCollected - (refInfo?.cashUpiRefund || 0)),
+      );
+      grossRevenue = round2(grossRevenue + netSaleTotal);
+      moneyCollected = round2(moneyCollected + netCollected);
       creditUsed = round2(creditUsed + (s.creditApplied || 0));
       totalDiscount = round2(totalDiscount + (s.discountAmount || 0));
 
       const pm = methodMap[s.paymentMethod];
       if (pm) {
         pm.count += 1;
-        pm.amount = round2(pm.amount + s.moneyCollected);
+        pm.amount = round2(pm.amount + netCollected);
       }
 
       for (const item of s.items) {
@@ -227,7 +255,7 @@ export function OfflineAnalyticsTab({
       methodMap,
       topProducts,
     };
-  }, [periodValidSales]);
+  }, [periodValidSales, refundsBySaleId]);
 
   // Hourly footfall chart data
   const hourlyBuckets = useMemo(

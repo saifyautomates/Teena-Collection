@@ -57,6 +57,8 @@ export interface BillingCenterTabProps {
   onSubtabChange?: (s: string) => void;
 }
 
+const BILLING_SUBTAB_STORAGE_KEY = "teena_billing_active_subtab";
+
 export function BillingCenterTab({
   initialSubtab,
   initialEntityId,
@@ -64,9 +66,18 @@ export function BillingCenterTab({
   deepLinkToken,
   onSubtabChange,
 }: BillingCenterTabProps) {
-  const [activeSubtab, setActiveSubtab] = useState<BillingSubtab>(() =>
-    normalizeSubtab(initialSubtab),
-  );
+  const [activeSubtab, setActiveSubtab] = useState<BillingSubtab>(() => {
+    if (initialSubtab) return normalizeSubtab(initialSubtab);
+    if (typeof window !== "undefined") {
+      try {
+        const saved = window.localStorage.getItem(BILLING_SUBTAB_STORAGE_KEY);
+        if (saved) return normalizeSubtab(saved);
+      } catch {
+        // ignore storage errors
+      }
+    }
+    return "pos";
+  });
   const [handoffVoucherCode, setHandoffVoucherCode] = useState<string | undefined>(
     initialVoucherCode,
   );
@@ -86,6 +97,13 @@ export function BillingCenterTab({
   const switchSubtab = useCallback(
     (next: BillingSubtab) => {
       setActiveSubtab(next);
+      if (typeof window !== "undefined") {
+        try {
+          window.localStorage.setItem(BILLING_SUBTAB_STORAGE_KEY, next);
+        } catch {
+          // ignore storage errors
+        }
+      }
       onSubtabChange?.(next);
     },
     [onSubtabChange],

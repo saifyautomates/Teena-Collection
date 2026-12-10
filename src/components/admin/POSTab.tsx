@@ -495,9 +495,11 @@ export function POSTab({
   // 1-Step Exchange Modal state
   const [exchangeModalOpen, setExchangeModalOpen] = useState(false);
 
-  // Tab inline rename state
+  // Tab inline rename & search keyboard navigation state
   const [editingTabId, setEditingTabId] = useState<string | null>(null);
   const [editingTabName, setEditingTabName] = useState("");
+  const [activeSuggestionIndex, setActiveSuggestionIndex] = useState(0);
+  const searchInputRef = useRef<HTMLInputElement>(null);
 
   // Modals & Drawers
   const [cameraOpen, setCameraOpen] = useState(false);
@@ -1856,21 +1858,55 @@ export function POSTab({
                 if (exactHit) {
                   handleBarcodeLookup(searchQuery);
                   setSearchQuery("");
-                } else if (filteredProducts.length === 1) {
-                  const only = filteredProducts[0];
-                  const selectedVar = only.variants.find((v) => v.stock > 0) || only.variants[0];
-                  addCatalogItemToCart(only, selectedVar);
-                  setSearchQuery("");
+                  setActiveSuggestionIndex(0);
+                } else {
+                  const visible = filteredProducts.slice(0, 10);
+                  const target =
+                    visible[Math.min(activeSuggestionIndex, Math.max(0, visible.length - 1))] ||
+                    (filteredProducts.length === 1 ? filteredProducts[0] : undefined);
+                  if (target) {
+                    const selectedVar =
+                      target.variants.length > 0
+                        ? target.variants.find((v) => v.id === selectedVariantByProduct[target.id]) ||
+                          target.variants.find((v) => v.stock > 0) ||
+                          target.variants[0]
+                        : undefined;
+                    const activeStock = selectedVar ? selectedVar.stock : target.stock;
+                    if (activeStock > 0) {
+                      addCatalogItemToCart(target, selectedVar);
+                      setSearchQuery("");
+                      setActiveSuggestionIndex(0);
+                    }
+                  }
                 }
               }}
               className="relative flex-1 min-w-[200px] flex items-center"
             >
               <Scan className="absolute left-1.5 top-1/2 -translate-y-1/2 size-4 text-primary pointer-events-none" />
               <input
+                ref={searchInputRef}
                 type="text"
                 value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Scan barcode, or search by product name, SKU, variant, color (Enter to add)..."
+                onChange={(e) => {
+                  setSearchQuery(e.target.value);
+                  setActiveSuggestionIndex(0);
+                }}
+                onKeyDown={(e) => {
+                  const count = Math.min(10, filteredProducts.length);
+                  if (e.key === "ArrowDown" && count > 0) {
+                    e.preventDefault();
+                    setActiveSuggestionIndex((prev) => (prev + 1) % count);
+                  } else if (e.key === "ArrowUp" && count > 0) {
+                    e.preventDefault();
+                    setActiveSuggestionIndex((prev) => (prev - 1 + count) % count);
+                  } else if (e.key === "Escape") {
+                    e.preventDefault();
+                    setSearchQuery("");
+                    setActiveSuggestionIndex(0);
+                    searchInputRef.current?.focus();
+                  }
+                }}
+                placeholder="Scan barcode, or search by product name, SKU, variant, color (↑↓ Enter)..."
                 className="w-full bg-transparent pl-8 pr-7 py-1 text-xs sm:text-sm font-medium text-foreground placeholder:text-muted-foreground outline-none"
               />
               {searchQuery && (
@@ -1924,7 +1960,7 @@ export function POSTab({
                   </button>
                 </div>
               ) : (
-                filteredProducts.slice(0, 10).map((p) => {
+                filteredProducts.slice(0, 10).map((p, sIdx) => {
                   const selectedVar =
                     p.variants.length > 0
                       ? p.variants.find((v) => v.id === selectedVariantByProduct[p.id]) ||
@@ -1932,18 +1968,23 @@ export function POSTab({
                       : undefined;
                   const activeStock = selectedVar ? selectedVar.stock : p.stock;
                   const activePrice = selectedVar?.priceOverride ?? p.price;
+                  const isHighlighted = sIdx === activeSuggestionIndex;
                   return (
                     <div
                       key={p.id}
+                      onMouseEnter={() => setActiveSuggestionIndex(sIdx)}
                       onClick={() => {
                         if (activeStock > 0) {
                           addCatalogItemToCart(p, selectedVar);
                           setSearchQuery("");
+                          setActiveSuggestionIndex(0);
                         }
                       }}
                       className={`flex items-center justify-between gap-3 px-3 py-2 text-xs transition ${
                         activeStock > 0
-                          ? "hover:bg-[var(--surface-hover)] cursor-pointer"
+                          ? isHighlighted
+                            ? "bg-[var(--surface-hover)] cursor-pointer"
+                            : "hover:bg-[var(--surface-hover)] cursor-pointer"
                           : "opacity-50"
                       }`}
                     >
@@ -2498,8 +2539,13 @@ export function POSTab({
                     { label: "5%", type: "percentage" as const, val: 5 },
                     { label: "10%", type: "percentage" as const, val: 10 },
                     { label: "15%", type: "percentage" as const, val: 15 },
-                    { label: "₹100", type: "fixed" as const, val: 100 },
-                    { label: "₹500", type: "fixed" as const, val: 500 },
+                    { label: "20%", type: "percentage" as const, val: 20 },
+                    { label: "25%", type: "percentage" as const, val: 25 },
+                    { label: "50%", type: "percentage" as const, val: 50 },
+                    { label: "−₹50", type: "fixed" as const, val: 50 },
+                    { label: "−₹100", type: "fixed" as const, val: 100 },
+                    { label: "−₹200", type: "fixed" as const, val: 200 },
+                    { label: "−₹500", type: "fixed" as const, val: 500 },
                   ].map((preset) => (
                     <button
                       key={preset.label}
@@ -2663,6 +2709,67 @@ export function POSTab({
                     <span className="font-mono tabular-nums shrink-0">{activeTab.customerPhone}</span>
                   )}
                 </div>
+
+                {/* Customer Intelligence Panel when customer is identified */}
+                {(() => {
+                  const matchedCustomer = activeTab.customerId
+                    ? customers.find((c) => c.id === activeTab.customerId)
+                    : phoneDigitsOnly(activeTab.customerPhone).length >= 8
+                      ? customers.find(
+                          (c) => phoneDigitsOnly(c.phone) === phoneDigitsOnly(activeTab.customerPhone),
+                        )
+                      : undefined;
+                  if (!matchedCustomer) return null;
+                  const activeCreditTotal = customerActiveVouchers.reduce(
+                    (sum, v) => sum + Math.max(0, v.remainingBalance),
+                    0,
+                  );
+                  const recentBills = (db?.posSales || [])
+                    .filter(
+                      (s) =>
+                        s.status !== "voided" &&
+                        (s.customerId === matchedCustomer.id ||
+                          (phoneDigitsOnly(matchedCustomer.phone || "").length >= 8 &&
+                            phoneDigitsOnly(s.customerPhone || "") ===
+                              phoneDigitsOnly(matchedCustomer.phone || ""))),
+                    )
+                    .slice(0, 3);
+                  return (
+                    <div className="rounded-xl border border-border bg-[var(--surface-subtle)]/70 p-2.5 space-y-1.5 text-[11px]">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="font-extrabold text-foreground">
+                          Customer Intelligence
+                        </span>
+                        <div className="flex flex-wrap items-center gap-2 tabular-nums">
+                          <span className="rounded-md bg-card px-2 py-0.5 font-bold border border-border">
+                            Orders: {matchedCustomer.totalOrders}
+                          </span>
+                          <span className="rounded-md bg-card px-2 py-0.5 font-bold border border-border">
+                            Spend: {formatINR(matchedCustomer.totalSpent)}
+                          </span>
+                          {activeCreditTotal > 0 && (
+                            <span className="rounded-md bg-emerald-500/12 border border-emerald-500/30 px-2 py-0.5 font-bold text-emerald-700 dark:text-emerald-300">
+                              Credit: {formatINR(activeCreditTotal)}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                      {recentBills.length > 0 && (
+                        <div className="flex flex-wrap items-center gap-1.5 text-[10px] text-muted-foreground">
+                          <span className="font-semibold">Recent:</span>
+                          {recentBills.map((rb) => (
+                            <span
+                              key={rb.id}
+                              className="rounded border border-border bg-card px-1.5 py-0.5 font-mono tabular-nums"
+                            >
+                              {rb.invoiceNumber} ({formatINR(rb.total)})
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })()}
 
                 <div>
                   <div className="mb-1 flex items-center justify-between text-[10.5px]">
@@ -2913,10 +3020,13 @@ export function POSTab({
                       <div className="flex flex-wrap items-center gap-1.5">
                         {[
                           { label: `Exact (${formatINR(pricing.moneyCollected)})`, val: pricing.moneyCollected },
+                          { label: "₹500", val: 500 },
                           { label: "₹1000", val: 1000 },
                           { label: "₹2000", val: 2000 },
                           { label: "₹5000", val: 5000 },
-                        ].map((q) => (
+                        ]
+                          .filter((q, idx) => idx === 0 || q.val >= pricing.moneyCollected)
+                          .map((q) => (
                           <button
                             key={q.label}
                             type="button"
@@ -2940,12 +3050,32 @@ export function POSTab({
                       }
                       className="w-full rounded-xl border border-[var(--input)] bg-card px-3 py-2 text-xs font-bold tabular-nums outline-none focus:border-primary"
                     />
-                    {activeTab.cashTendered.trim() !== "" && (
-                      <div className="flex justify-between text-xs font-bold text-emerald-700 dark:text-emerald-400">
-                        <span>Change Due:</span>
-                        <span className="tabular-nums">{formatINR(cashChangeDue)}</span>
-                      </div>
-                    )}
+                    {activeTab.cashTendered.trim() !== "" && (() => {
+                      const tendered = Math.max(0, Number.parseFloat(activeTab.cashTendered) || 0);
+                      const diff = round2(tendered - pricing.moneyCollected);
+                      if (Math.abs(diff) <= 0.01) {
+                        return (
+                          <div className="flex justify-between rounded-lg bg-emerald-500/12 px-2.5 py-1.5 text-xs font-extrabold text-emerald-700 dark:text-emerald-300">
+                            <span>PAID IN FULL</span>
+                            <span className="tabular-nums">{formatINR(tendered)}</span>
+                          </div>
+                        );
+                      }
+                      if (diff > 0) {
+                        return (
+                          <div className="flex justify-between rounded-lg bg-emerald-500/12 px-2.5 py-1.5 text-xs font-extrabold text-emerald-700 dark:text-emerald-300">
+                            <span>Change to Return:</span>
+                            <span className="tabular-nums">{formatINR(cashChangeDue)}</span>
+                          </div>
+                        );
+                      }
+                      return (
+                        <div className="flex justify-between rounded-lg bg-amber-500/15 px-2.5 py-1.5 text-xs font-extrabold text-amber-800 dark:text-amber-300">
+                          <span>Amount Due:</span>
+                          <span className="tabular-nums">{formatINR(Math.abs(diff))}</span>
+                        </div>
+                      );
+                    })()}
                   </div>
                 )}
 

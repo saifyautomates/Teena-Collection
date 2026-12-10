@@ -4,6 +4,7 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useR
 import dynamic from "next/dynamic";
 import { useSearchParams } from "next/navigation";
 import { AdminDataProvider, useAdminStore } from "@/lib/admin-store";
+import type { DatePreset } from "@/lib/types";
 import { ToastProvider } from "@/components/admin/ui/Toast";
 import { ChunkErrorBoundary } from "@/components/admin/ui/ChunkErrorBoundary";
 import {
@@ -276,6 +277,11 @@ function AdminWorkspaceInner({
   }, [activeTab, ensureFullBootstrap, hasFullData]);
 
   const [drillDown, setDrillDown] = useState<string | null>(null);
+  const [dashboardDateState, setDashboardDateState] = useState<{
+    preset: DatePreset;
+    customStart?: string;
+    customEnd?: string;
+  }>({ preset: "7d" });
   const [deepLinkToken, setDeepLinkToken] = useState(0);
   const activeDrillDown = activeTab === "dashboard" ? drillDown : null;
 
@@ -375,6 +381,9 @@ function AdminWorkspaceInner({
         return (
           <DashboardDrillDown
             type={activeDrillDown}
+            initialDatePreset={dashboardDateState.preset}
+            initialCustomStart={dashboardDateState.customStart}
+            initialCustomEnd={dashboardDateState.customEnd}
             onBack={() => setDrillDown(null)}
             onNavigate={handleNavigate}
           />
@@ -384,6 +393,7 @@ function AdminWorkspaceInner({
         <DashboardTab
           onNavigate={handleNavigate}
           onDrillDown={handleDrillDown}
+          onDateFilterChange={setDashboardDateState}
         />
       );
     }

@@ -59,6 +59,7 @@ interface RevenueLineRow {
 const DRILLDOWN_DATE_PRESETS: Array<{ key: DatePreset; label: string }> = [
   { key: "all", label: "All Time" },
   { key: "today", label: "Today" },
+  { key: "yesterday", label: "Yesterday" },
   { key: "7d", label: "7 Days" },
   { key: "30d", label: "30 Days" },
   { key: "this_month", label: "This Month" },
@@ -66,10 +67,16 @@ const DRILLDOWN_DATE_PRESETS: Array<{ key: DatePreset; label: string }> = [
 
 export function DashboardDrillDown({
   type,
+  initialDatePreset = "all",
+  initialCustomStart,
+  initialCustomEnd,
   onBack,
   onNavigate,
 }: {
   type: string;
+  initialDatePreset?: DatePreset;
+  initialCustomStart?: string;
+  initialCustomEnd?: string;
   onBack: () => void;
   onNavigate: (tab: string, subtab?: string, filter?: string, entityId?: string) => void;
 }) {
@@ -85,9 +92,12 @@ export function DashboardDrillDown({
     }
   }, [type, hasFullData, ensureFullBootstrap]);
 
-  // Period filter for transactional drilldowns
-  const [datePreset, setDatePreset] = useState<DatePreset>("all");
-  const bounds = useMemo(() => calculateISTDateBounds(datePreset), [datePreset]);
+  // Period filter for transactional drilldowns (inherited from Dashboard)
+  const [datePreset, setDatePreset] = useState<DatePreset>(initialDatePreset);
+  const bounds = useMemo(
+    () => calculateISTDateBounds(datePreset, initialCustomStart, initialCustomEnd),
+    [datePreset, initialCustomEnd, initialCustomStart],
+  );
 
   // Shared Search & Filter States
   const [search, setSearch] = useState("");

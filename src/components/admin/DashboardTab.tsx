@@ -144,9 +144,15 @@ function getActivityMeta(type: ActivityLog["type"]) {
 export function DashboardTab({
   onNavigate,
   onDrillDown,
+  onDateFilterChange,
 }: {
   onNavigate: (tab: string, subtab?: string, filter?: string, entityId?: string) => void;
   onDrillDown: (type: string) => void;
+  onDateFilterChange?: (next: {
+    preset: DatePreset;
+    customStart: string;
+    customEnd: string;
+  }) => void;
 }) {
   const { db, currentAdmin, loading, refreshing, error, refresh, apiFetch, ensureFullBootstrap, hasFullData } =
     useAdminStore();
@@ -156,6 +162,10 @@ export function DashboardTab({
   const [datePreset, setDatePreset] = useState<DatePreset>("7d");
   const [customStart, setCustomStart] = useState<string>(() => getISTDateKey());
   const [customEnd, setCustomEnd] = useState<string>(() => getISTDateKey());
+
+  useEffect(() => {
+    onDateFilterChange?.({ preset: datePreset, customStart, customEnd });
+  }, [customEnd, customStart, datePreset, onDateFilterChange]);
   const [customStartInput, setCustomStartInput] = useState<string>(() => getISTDateKey());
   const [customEndInput, setCustomEndInput] = useState<string>(() => getISTDateKey());
   const [isDateDropdownOpen, setIsDateDropdownOpen] = useState(false);
@@ -291,38 +301,78 @@ export function DashboardTab({
   }, [orders, posSales, salesOverviewWindow]);
 
   const channelSummary = useMemo(() => {
-    const breakdown = buildChannelBreakdown(orders, posSales, reportingBounds.inCurrentPeriod);
-    const pos = breakdown.find((b) => b.channel === "Offline POS");
-    const online = breakdown.find((b) => b.channel === "Online");
-    const whatsapp = breakdown.find((b) => b.channel === "WhatsApp");
+    const periodPosSales = posSales.filter(
+      (s) => s.status !== "voided" && reportingBounds.inCurrentPeriod(s.createdAt),
+    );
+    const refundsBySale = new Map<string, number>();
+    for (const r of posReturns) {
+      refundsBySale.set(
+        r.posSaleId,
+        round2((refundsBySale.get(r.posSaleId) || 0) + Math.max(0, Number(r.totalRefund || 0))),
+      );
+    }
 
-    const posRev = pos?.revenue || 0;
-    const posCount = pos?.count || 0;
-    const onlineRev = round2((online?.revenue || 0) + (whatsapp?.revenue || 0));
-    const onlineCount = (online?.count || 0) + (whatsapp?.count || 0);
-    const total = round2(posRev + onlineRev);
+    let cashRev = 0;
+    let upiRev = 0;
+    let cardRev = 0;
+    let creditRev = 0;
+    let posCount = 0;
+    let cashCount = 0;
+    let upiCount = 0;
+    let cardCount = 0;
+
+    for (const s of periodPosSales) {
+      const refunded = refundsBySale.get(s.id) || 0;
+      const netSale = Math.max(0, round2(Number(s.total || 0) - refunded));
+      if (netSale <= 0) continue;
+      posCount++;
+      const creditUsed = Math.min(netSale, Math.max(0, Number(s.creditApplied || 0)));
+      const collected = Math.max(0, round2(netSale - creditUsed));
+      creditRev = round2(creditRev + creditUsed);
+
+      if (s.paymentMethod === "Split" && s.splitBreakdown) {
+        const splitSum = Math.max(
+          1,
+          (s.splitBreakdown.cash || 0) + (s.splitBreakdown.upi || 0) + (s.splitBreakdown.card || 0),
+        );
+        cashRev = round2(cashRev + (collected * (s.splitBreakdown.cash || 0)) / splitSum);
+        upiRev = round2(upiRev + (collected * (s.splitBreakdown.upi || 0)) / splitSum);
+        cardRev = round2(cardRev + (collected * (s.splitBreakdown.card || 0)) / splitSum);
+        if ((s.splitBreakdown.cash || 0) > 0) cashCount++;
+        if ((s.splitBreakdown.upi || 0) > 0) upiCount++;
+        if ((s.splitBreakdown.card || 0) > 0) cardCount++;
+      } else if (s.paymentMethod === "UPI") {
+        upiRev = round2(upiRev + collected);
+        upiCount++;
+      } else if (s.paymentMethod === "Card") {
+        cardRev = round2(cardRev + collected);
+        cardCount++;
+      } else {
+        cashRev = round2(cashRev + collected);
+        cashCount++;
+      }
+    }
+
+    const onlineValid = orders.filter(
+      (o) => o.status !== "cancelled" && reportingBounds.inCurrentPeriod(o.createdAt),
+    );
+    const onlineRev = round2(onlineValid.reduce((sum, o) => sum + Math.max(0, Number(o.total || 0)), 0));
+    const onlineCount = onlineValid.length;
+
+    const total = round2(cashRev + upiRev + cardRev + creditRev + onlineRev);
     const pct = (val: number) => (total > 0 ? round2((val / total) * 100) : 0);
 
     const segments = [
-      {
-        label: "Store POS",
-        value: posRev,
-        count: posCount,
-        percentage: pct(posRev),
-        color: "#2D362E",
-      },
-      ...(onlineRev > 0 || onlineCount > 0
-        ? [
-            {
-              label: "Online / WhatsApp",
-              value: onlineRev,
-              count: onlineCount,
-              percentage: pct(onlineRev),
-              color: "#8B6F4E",
-            },
-          ]
+      { label: "Cash", value: cashRev, count: cashCount, percentage: pct(cashRev), color: "#2D362E" },
+      { label: "UPI / QR", value: upiRev, count: upiCount, percentage: pct(upiRev), color: "#0F766E" },
+      { label: "Card / POS", value: cardRev, count: cardCount, percentage: pct(cardRev), color: "#8B6F4E" },
+      ...(creditRev > 0
+        ? [{ label: "Store Credit", value: creditRev, count: posCount, percentage: pct(creditRev), color: "#6D28D9" }]
         : []),
-    ];
+      ...(onlineRev > 0
+        ? [{ label: "Online / WA", value: onlineRev, count: onlineCount, percentage: pct(onlineRev), color: "#B45309" }]
+        : []),
+    ].filter((seg) => seg.value > 0 || (seg.label === "Cash" && total === 0));
 
     return {
       posCount,
@@ -330,47 +380,68 @@ export function DashboardTab({
       total,
       segments,
     };
-  }, [orders, posSales, reportingBounds]);
+  }, [orders, posReturns, posSales, reportingBounds]);
 
-  // Unified Omnichannel Sales History
+  // Unified Omnichannel Sales History (period-filtered & net of returns)
   const allSalesHistory = useMemo<UnifiedSaleRow[]>(() => {
-    const onlineRows: UnifiedSaleRow[] = orders.map((o) => ({
-      key: `online-${o.id}`,
-      refNumber: o.orderNumber,
-      rawId: o.id,
-      customer: o.customerName || "Online Customer",
-      phone: o.customerPhone || "",
-      amount: Number(o.total || 0),
-      paymentMethod: o.paymentMethod,
-      status: o.status,
-      source: "Online",
-      channelLabel: o.channel === "WhatsApp" ? "WhatsApp" : "Online Store",
-      createdAt: o.createdAt,
-      itemCount: (o.items || []).reduce((s, it) => s + Math.max(0, Number(it.quantity || 0)), 0),
-      itemsSummary:
-        (o.items || [])
-          .map((i) => `${i.name}${i.quantity > 1 ? ` ×${i.quantity}` : ""}`)
-          .join(", ") || "Order items",
-    }));
+    const refundsBySale = new Map<string, number>();
+    for (const r of posReturns) {
+      refundsBySale.set(
+        r.posSaleId,
+        round2((refundsBySale.get(r.posSaleId) || 0) + Math.max(0, Number(r.totalRefund || 0))),
+      );
+    }
 
-    const posRows: UnifiedSaleRow[] = posSales.map((s) => ({
-      key: `pos-${s.id}`,
-      refNumber: s.invoiceNumber,
-      rawId: s.id,
-      customer: s.customerName || "Walk-in Customer",
-      phone: s.customerPhone || "",
-      amount: Number(s.total || 0),
-      paymentMethod: s.paymentMethod,
-      status: s.status,
-      source: "POS",
-      channelLabel: "POS Register",
-      createdAt: s.createdAt,
-      itemCount: (s.items || []).reduce((sum, it) => sum + Math.max(0, Number(it.quantity || 0)), 0),
-      itemsSummary:
-        (s.items || [])
-          .map((i) => `${i.name}${i.quantity > 1 ? ` ×${i.quantity}` : ""}`)
-          .join(", ") || "POS items",
-    }));
+    const onlineRows: UnifiedSaleRow[] = orders
+      .filter((o) => o.status !== "cancelled" && reportingBounds.inCurrentPeriod(o.createdAt))
+      .map((o) => ({
+        key: `online-${o.id}`,
+        refNumber: o.orderNumber,
+        rawId: o.id,
+        customer: o.customerName || "Online Customer",
+        phone: o.customerPhone || "",
+        amount: Number(o.total || 0),
+        paymentMethod: o.paymentMethod,
+        status: o.status,
+        source: "Online",
+        channelLabel: o.channel === "WhatsApp" ? "WhatsApp" : "Online Store",
+        createdAt: o.createdAt,
+        itemCount: (o.items || []).reduce((s, it) => s + Math.max(0, Number(it.quantity || 0)), 0),
+        itemsSummary:
+          (o.items || [])
+            .map((i) => `${i.name}${i.quantity > 1 ? ` ×${i.quantity}` : ""}`)
+            .join(", ") || "Order items",
+      }));
+
+    const posRows: UnifiedSaleRow[] = posSales
+      .filter((s) => s.status !== "voided" && reportingBounds.inCurrentPeriod(s.createdAt))
+      .map((s) => {
+        const netAmount = Math.max(0, round2(Number(s.total || 0) - (refundsBySale.get(s.id) || 0)));
+        const remainingUnits = (s.items || []).reduce(
+          (sum, it) => sum + Math.max(0, Number(it.quantity || 0) - Number(it.returnedQty || 0)),
+          0,
+        );
+        return { s, netAmount, remainingUnits };
+      })
+      .filter(({ netAmount, remainingUnits }) => netAmount > 0 || remainingUnits > 0)
+      .map(({ s, netAmount, remainingUnits }) => ({
+        key: `pos-${s.id}`,
+        refNumber: s.invoiceNumber,
+        rawId: s.id,
+        customer: s.customerName || "Walk-in Customer",
+        phone: s.customerPhone || "",
+        amount: netAmount,
+        paymentMethod: s.paymentMethod,
+        status: s.status,
+        source: "POS",
+        channelLabel: "POS Register",
+        createdAt: s.createdAt,
+        itemCount: remainingUnits,
+        itemsSummary:
+          (s.items || [])
+            .map((i) => `${i.name}${i.quantity > 1 ? ` ×${i.quantity}` : ""}`)
+            .join(", ") || "POS items",
+      }));
 
     let combined = [...onlineRows, ...posRows].sort(
       (a, b) => toEpochMs(b.createdAt) - toEpochMs(a.createdAt),

@@ -187,6 +187,8 @@ export function LabelPrintEngine({
   const [showSku, setShowSku] = useState(true);
   const [showBrand, setShowBrand] = useState(true);
   const [showCategory, setShowCategory] = useState(false);
+  const [barcodeOnly, setBarcodeOnly] = useState(false);
+  const [rotationDeg, setRotationDeg] = useState<0 | 90 | 180 | 270>(0);
   const [printing, setPrinting] = useState(false);
 
   const [selectedQtyMap, setSelectedQtyMap] = useState<Record<string, number>>(() => {
@@ -298,22 +300,40 @@ export function LabelPrintEngine({
     toast.info("Label quantities matched to current in-stock counts");
   };
 
-  const handlePrint = async () => {
+  const handlePrint = async (openInNewTab = false) => {
     if (selectedItems.length === 0) {
       toast.warning("Select at least one SKU to print barcode labels.");
       return;
     }
     setPrinting(true);
     try {
-      const html = buildBarcodeLabelsHtml({
+      let html = buildBarcodeLabelsHtml({
         items: selectedItems,
         preset,
-        showPrice,
-        showMrp,
-        showSku,
-        showBrand,
-        showCategory,
+        showPrice: barcodeOnly ? false : showPrice,
+        showMrp: barcodeOnly ? false : showMrp,
+        showSku: barcodeOnly ? false : showSku,
+        showBrand: barcodeOnly ? false : showBrand,
+        showCategory: barcodeOnly ? false : showCategory,
       });
+      if (rotationDeg !== 0) {
+        html = html.replace(
+          "</style>",
+          `.label-card,.sticker{transform:rotate(${rotationDeg}deg);transform-origin:center center;}</style>`,
+        );
+      }
+      if (openInNewTab) {
+        const win = window.open("", "_blank", "noopener,noreferrer");
+        if (win) {
+          win.document.open();
+          win.document.write(html);
+          win.document.close();
+          toast.success(`Opened ${totalLabels} label(s) in new tab`);
+        } else {
+          toast.warning("Popup blocked — allow popups to open labels in a new tab.");
+        }
+        return;
+      }
       const presetMeta = LABEL_PRESETS.find((p) => p.id === preset);
       const ok = await printHtmlDocument(html, {
         pageSize: presetMeta?.pageSize || "label-50x25",
@@ -374,7 +394,15 @@ export function LabelPrintEngine({
             )}
             <button
               type="button"
-              onClick={handlePrint}
+              onClick={() => void handlePrint(true)}
+              disabled={selectedItems.length === 0 || printing}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-strong)] bg-[var(--surface-subtle)] px-3 py-2 text-xs font-bold text-foreground hover:bg-[var(--surface-hover)] disabled:opacity-50 transition cursor-pointer"
+            >
+              <span>Open in Tab</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => void handlePrint(false)}
               disabled={selectedItems.length === 0 || printing}
               className="inline-flex items-center gap-1.5 rounded-xl bg-primary px-4 py-2 text-xs font-bold text-primary-foreground shadow-xs hover:bg-[var(--primary-hover)] disabled:opacity-50 transition cursor-pointer"
             >
@@ -416,6 +444,7 @@ export function LabelPrintEngine({
 
           <div className="flex flex-wrap items-center gap-3 text-xs font-semibold">
             {[
+              { id: "barcodeOnly", label: "Barcode Only", checked: barcodeOnly, set: setBarcodeOnly },
               { id: "brand", label: "Brand", checked: showBrand, set: setShowBrand },
               { id: "price", label: "Sell Price", checked: showPrice, set: setShowPrice },
               { id: "mrp", label: "MRP", checked: showMrp, set: setShowMrp },
@@ -435,6 +464,22 @@ export function LabelPrintEngine({
                 <span>{toggle.label}</span>
               </label>
             ))}
+            <div className="inline-flex items-center gap-1 rounded-lg border border-border bg-[var(--surface-subtle)] p-0.5 text-[11px]">
+              {([0, 90, 180, 270] as const).map((deg) => (
+                <button
+                  key={deg}
+                  type="button"
+                  onClick={() => setRotationDeg(deg)}
+                  className={`rounded-md px-1.5 py-0.5 font-bold cursor-pointer transition ${
+                    rotationDeg === deg
+                      ? "bg-primary text-primary-foreground"
+                      : "text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  {deg}°
+                </button>
+              ))}
+            </div>
           </div>
         </div>
       </div>

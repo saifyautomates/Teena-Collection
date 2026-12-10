@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useDeferredValue, useMemo, useState } from "react";
+import React, { useDeferredValue, useEffect, useMemo, useState } from "react";
 import {
   ArrowLeftRight,
   ArrowRight,
@@ -116,6 +116,44 @@ export function POSReturnsTab({ onUseCreditInPOS }: POSReturnsTabProps) {
   const [processingReturn, setProcessingReturn] = useState(false);
   const [receiptReturn, setReceiptReturn] = useState<POSReturn | null>(null);
   const [exchangeModalOpen, setExchangeModalOpen] = useState(false);
+
+  // Global HID hardware barcode scanner inside Returns tab
+  useEffect(() => {
+    if (view !== "process" || confirmReturnOpen || exchangeModalOpen) return;
+    let buffer = "";
+    let lastKeyAt = 0;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.isComposing) return;
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName?.toLowerCase();
+      if (tag === "input" || tag === "textarea" || tag === "select" || target?.isContentEditable) {
+        return;
+      }
+      const now = Date.now();
+      if (now - lastKeyAt > 120) buffer = "";
+      lastKeyAt = now;
+      if (e.key === "Enter") {
+        const code = buffer.trim();
+        buffer = "";
+        if (code.length >= 4) {
+          e.preventDefault();
+          if (/^POS-/i.test(code)) {
+            setDiscoveryMode("invoice");
+            setInvoiceQuery(code);
+          } else {
+            setDiscoveryMode("barcode");
+            setBarcodeQuery(code);
+          }
+        }
+        return;
+      }
+      if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        buffer += e.key;
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [confirmReturnOpen, exchangeModalOpen, view]);
 
   // History State
   const [historySearch, setHistorySearch] = useState("");
@@ -1306,10 +1344,23 @@ export function POSReturnsTab({ onUseCreditInPOS }: POSReturnsTabProps) {
                               {ret.refundMethod}
                             </span>
                             {ret.voucherCode && (
-                              <p className="mt-0.5 font-mono text-[10.5px] font-bold text-emerald-700 dark:text-emerald-400 tabular-nums">
-                                {ret.voucherCode}
-                                {voucher ? ` (${formatINR(voucher.remainingBalance)} left)` : ""}
-                              </p>
+                              <div className="mt-0.5 space-y-0.5 text-[10.5px] tabular-nums">
+                                <p className="font-mono font-bold text-emerald-700 dark:text-emerald-400">
+                                  {ret.voucherCode}
+                                  {voucher ? ` (${formatINR(voucher.remainingBalance)} left)` : ""}
+                                </p>
+                                {voucher && voucher.originalAmount > voucher.remainingBalance && (
+                                  <p className="text-[10px] text-muted-foreground">
+                                    Used: {formatINR(round2(voucher.originalAmount - voucher.remainingBalance))}
+                                    {(() => {
+                                      const usedRefs = voucher.ledger
+                                        .filter((l) => l.type === "CREDIT_USED" && l.reference)
+                                        .map((l) => l.reference);
+                                      return usedRefs.length > 0 ? ` · ${usedRefs.join(", ")}` : "";
+                                    })()}
+                                  </p>
+                                )}
+                              </div>
                             )}
                           </td>
                           <td className="px-4 py-3 text-right font-black text-primary tabular-nums">

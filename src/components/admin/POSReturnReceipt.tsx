@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowRight, Check, Copy, Printer, RotateCcw, Sparkles } from "lucide-react";
 import type { POSReturn, StoreSettings } from "@/lib/types";
 import { useAdminStore } from "@/lib/admin-store";
@@ -23,6 +23,7 @@ const FALLBACK_SETTINGS = {
 export interface POSReturnReceiptProps {
   open: boolean;
   posReturn?: POSReturn | null;
+  autoPrint?: boolean;
   onClose: () => void;
   onUseCreditInPOS?: (voucherCode: string) => void;
 }
@@ -30,6 +31,7 @@ export interface POSReturnReceiptProps {
 export function POSReturnReceipt({
   open,
   posReturn,
+  autoPrint = false,
   onClose,
   onUseCreditInPOS,
 }: POSReturnReceiptProps) {
@@ -37,6 +39,7 @@ export function POSReturnReceipt({
   const { toast } = useToast();
   const [printing, setPrinting] = useState(false);
   const [copied, setCopied] = useState(false);
+  const autoPrintedKeyRef = useRef<string | null>(null);
 
   const settings = db?.settings || FALLBACK_SETTINGS;
   const voucherCode = posReturn?.voucherCode || "";
@@ -45,23 +48,8 @@ export function POSReturnReceipt({
     [voucherCode, posReturn?.returnNumber],
   );
 
-  if (!open || !posReturn) return null;
-
-  const isStoreCredit = posReturn.refundMethod === "StoreCredit" && Boolean(posReturn.voucherCode);
-
-  const handleCopy = async () => {
-    if (!voucherCode) return;
-    try {
-      await navigator.clipboard.writeText(voucherCode);
-      setCopied(true);
-      toast.success(`Copied voucher token: ${voucherCode}`);
-      setTimeout(() => setCopied(false), 1800);
-    } catch {
-      toast.info(`Voucher Token: ${voucherCode}`);
-    }
-  };
-
-  const handlePrint = async () => {
+  const handlePrint = useCallback(async () => {
+    if (!posReturn) return;
     setPrinting(true);
     try {
       const html = buildPosReturnReceiptHtml({ posReturn, settings });
@@ -76,6 +64,35 @@ export function POSReturnReceipt({
       }
     } finally {
       setPrinting(false);
+    }
+  }, [posReturn, settings, toast]);
+
+  useEffect(() => {
+    if (!open || !autoPrint || !posReturn) {
+      if (!open) autoPrintedKeyRef.current = null;
+      return;
+    }
+    if (autoPrintedKeyRef.current === posReturn.returnNumber) return;
+    autoPrintedKeyRef.current = posReturn.returnNumber;
+    const t = window.setTimeout(() => {
+      void handlePrint();
+    }, 120);
+    return () => window.clearTimeout(t);
+  }, [autoPrint, handlePrint, open, posReturn]);
+
+  if (!open || !posReturn) return null;
+
+  const isStoreCredit = posReturn.refundMethod === "StoreCredit" && Boolean(posReturn.voucherCode);
+
+  const handleCopy = async () => {
+    if (!voucherCode) return;
+    try {
+      await navigator.clipboard.writeText(voucherCode);
+      setCopied(true);
+      toast.success(`Copied voucher token: ${voucherCode}`);
+      setTimeout(() => setCopied(false), 1800);
+    } catch {
+      toast.info(`Voucher Token: ${voucherCode}`);
     }
   };
 

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { FileText, Printer } from "lucide-react";
 import type { Order, POSSale, StoreSettings } from "@/lib/types";
 import { useAdminStore } from "@/lib/admin-store";
@@ -30,13 +30,26 @@ export interface A4InvoiceProps {
   open: boolean;
   order?: Order | null;
   posSale?: POSSale | null;
+  autoPrint?: boolean;
+  onPrintSuccess?: () => void;
+  onPrintFail?: () => void;
   onClose: () => void;
 }
 
-export function A4Invoice({ open, order, posSale, onClose }: A4InvoiceProps) {
+export function A4Invoice({
+  open,
+  order,
+  posSale,
+  autoPrint = false,
+  onPrintSuccess,
+  onPrintFail,
+  onClose,
+}: A4InvoiceProps) {
   const { db } = useAdminStore();
   const { toast } = useToast();
   const [printing, setPrinting] = useState(false);
+  const [printStatus, setPrintStatus] = useState<"idle" | "printing" | "success" | "failed">("idle");
+  const autoPrintedKeyRef = useRef<string | null>(null);
 
   const settings = db?.settings || FALLBACK_SETTINGS;
   const docNumber = order?.orderNumber || posSale?.invoiceNumber || "INV-000";
@@ -93,10 +106,9 @@ export function A4Invoice({ open, order, posSale, onClose }: A4InvoiceProps) {
     };
   }, [items, order?.gstTotal, posSale, total, roundOff, subtotal, discountAmount]);
 
-  if (!open || (!order && !posSale)) return null;
-
-  const handlePrint = async () => {
+  const handlePrint = useCallback(async () => {
     setPrinting(true);
+    setPrintStatus("printing");
     try {
       const html = buildA4InvoiceHtml({ order, posSale, settings });
       const ok = await printHtmlDocument(html, {
@@ -104,14 +116,36 @@ export function A4Invoice({ open, order, posSale, onClose }: A4InvoiceProps) {
         title: `Tax Invoice ${docNumber}`,
       });
       if (ok) {
+        setPrintStatus("success");
         toast.success(`A4 Invoice ${docNumber} sent to printer`);
+        onPrintSuccess?.();
       } else {
+        setPrintStatus("failed");
         toast.warning("Unable to open print frame. Please check print permissions.");
+        onPrintFail?.();
       }
     } finally {
       setPrinting(false);
     }
-  };
+  }, [docNumber, onPrintFail, onPrintSuccess, order, posSale, settings, toast]);
+
+  useEffect(() => {
+    if (!open || !autoPrint || (!order && !posSale)) {
+      if (!open) {
+        autoPrintedKeyRef.current = null;
+        setPrintStatus("idle");
+      }
+      return;
+    }
+    if (autoPrintedKeyRef.current === docNumber) return;
+    autoPrintedKeyRef.current = docNumber;
+    const t = window.setTimeout(() => {
+      void handlePrint();
+    }, 120);
+    return () => window.clearTimeout(t);
+  }, [autoPrint, docNumber, handlePrint, open, order, posSale]);
+
+  if (!open || (!order && !posSale)) return null;
 
   return (
     <Modal
@@ -142,7 +176,13 @@ export function A4Invoice({ open, order, posSale, onClose }: A4InvoiceProps) {
             className="inline-flex items-center gap-1.5 rounded-full bg-primary px-5 py-2 text-xs font-bold text-primary-foreground shadow-xs hover:bg-[var(--primary-hover)] disabled:opacity-60 transition cursor-pointer"
           >
             <Printer className="size-3.5" />
-            <span>{printing ? "Preparing A4…" : "Print A4 Invoice"}</span>
+            <span>
+              {printing
+                ? "Preparing A4…"
+                : printStatus === "failed"
+                  ? "Retry A4 Print"
+                  : "Print A4 Invoice"}
+            </span>
           </button>
         </div>
       }
