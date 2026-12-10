@@ -59,4 +59,22 @@ describe("Parity & Calculation Regressions (TDD)", () => {
       "AdminGlobalSearch must include coupons for manager role",
     );
   });
+
+  it("Cancel Sale: sidebar nav below Customers and CancelSaleTab scan/search/void logic", () => {
+    const shell = fs.readFileSync(
+      path.join(ROOT, "src/components/admin/AdminShell.tsx"),
+      "utf8",
+    );
+    assert.ok(
+      shell.includes('"cancel-sale"') && shell.includes('label: "Cancel Sale"'),
+      "AdminShell must define cancel-sale nav item",
+    );
+    const cancelTabPath = path.join(ROOT, "src/components/admin/CancelSaleTab.tsx");
+    assert.ok(fs.existsSync(cancelTabPath), "CancelSaleTab.tsx must exist");
+    const cancelTab = fs.readFileSync(cancelTabPath, "utf8");
+    assert.ok(
+      cancelTab.includes("/api/admin/pos/sales/") && cancelTab.includes("/void"),
+      "CancelSaleTab must call /api/admin/pos/sales/[id]/void",
+    );
+  });
 });

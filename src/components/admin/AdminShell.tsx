@@ -47,6 +47,7 @@ export type AdminTabId =
   | "categories"
   | "coupons"
   | "customers"
+  | "cancel-sale"
   | "settings"
   | "admins";
 
@@ -58,6 +59,7 @@ export const VALID_ADMIN_TABS: readonly AdminTabId[] = [
   "categories",
   "coupons",
   "customers",
+  "cancel-sale",
   "settings",
   "admins",
 ];
@@ -114,6 +116,13 @@ export const ADMIN_NAV_ITEMS: NavItemConfig[] = [
     icon: Users,
   },
   {
+    key: "cancel-sale",
+    label: "Cancel Sale",
+    description: "Scan QR/barcode or search customer to cancel POS sale",
+    group: "Inventory",
+    icon: X,
+  },
+  {
     key: "settings",
     label: "Settings",
     description: "Store identity, address, contact & store hours",
@@ -163,10 +172,17 @@ export function canRoleAccessTab(
         tab === "products" ||
         tab === "categories" ||
         tab === "coupons" ||
-        tab === "customers"
+        tab === "customers" ||
+        tab === "cancel-sale"
       );
     case "cashier":
-      return tab === "billing" || tab === "sales" || tab === "products" || tab === "customers";
+      return (
+        tab === "billing" ||
+        tab === "sales" ||
+        tab === "products" ||
+        tab === "customers" ||
+        tab === "cancel-sale"
+      );
     default:
       return false;
   }

@@ -28,6 +28,10 @@ const loadBillingCenterTab = () =>
   import("@/components/admin/BillingCenterTab").then((m) => m.BillingCenterTab);
 const loadOfflineAnalyticsTab = () =>
   import("@/components/admin/OfflineAnalyticsTab").then((m) => m.OfflineAnalyticsTab);
+const CancelSaleTab = dynamic(
+  () => import("@/components/admin/CancelSaleTab").then((m) => m.CancelSaleTab),
+  { loading: TabLoader },
+);
 const loadProductsTab = () =>
   import("@/components/admin/ProductsTab").then((m) => m.ProductsTab);
 const loadCategoriesManager = () =>
@@ -446,6 +450,8 @@ function AdminWorkspaceInner({
             deepLinkToken={deepLinkToken}
           />
         );
+      case "cancel-sale":
+        return <CancelSaleTab />;
       case "settings":
         return <SettingsTab />;
       case "admins":
