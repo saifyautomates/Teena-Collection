@@ -146,4 +146,22 @@ describe("Parity & Calculation Regressions (TDD)", () => {
       "supabase-db.ts must sync held carts, settings, and prune deleted rows",
     );
   });
+
+  it("POS Checkout Flow: 1. Discount & Offers matches Zerahbaby 3-mode flow and removes POS Coupon input", () => {
+    const posSrc = fs.readFileSync(
+      path.join(ROOT, "src/components/admin/POSTab.tsx"),
+      "utf8",
+    );
+    assert.ok(
+      posSrc.includes("Final Pay (₹)") &&
+        posSrc.includes("Clear discount") &&
+        posSrc.includes("Enter discount % (e.g. 10)") &&
+        posSrc.includes("Enter final pay amount (e.g. 700)"),
+      "POSTab must use Zerahbaby 3-mode Discount & Offers flow",
+    );
+    assert.ok(
+      !posSrc.includes('placeholder="POS Coupon (e.g. TEENA10)"'),
+      "POSTab must remove POS Coupon (e.g. TEENA10) input",
+    );
+  });
 });
