@@ -2119,20 +2119,11 @@ export function POSTab({
           {/* 3-Step Header (hidden in Checkout so it matches clean Checkout & Billing layout) */}
           {activeTab.step !== "checkout" && (
           <div className="flex items-center justify-between border-b border-border bg-[var(--surface-subtle)] px-4 py-3">
-            <div className="flex items-center gap-2 flex-wrap">
+            <div className="flex items-center gap-2">
               <ShoppingBag className="size-4 text-primary" />
               <span className="text-sm font-extrabold text-foreground">
                 {activeTab.name}
               </span>
-              <button
-                type="button"
-                onClick={() => setHeldDrawerOpen(true)}
-                className="inline-flex items-center gap-1 rounded-full border border-border bg-background px-2 py-0.5 text-[10.5px] font-bold text-foreground hover:bg-muted transition cursor-pointer"
-                title="View held bills"
-              >
-                <PauseCircle className="size-3 text-amber-600" />
-                Held ({heldCarts.length})
-              </button>
             </div>
             <div className="flex items-center gap-1.5 text-[10.5px] font-bold">
               {(["cart", "checkout", "success"] as CheckoutStep[]).map((stepKey, idx) => (

@@ -33,14 +33,10 @@ describe("Parity & Calculation Regressions (TDD)", () => {
     );
   });
 
-  it("POSTab: wires Held Orders drawer, Product Detail drawer, Exchange modal, and Step 3 success screen", () => {
+  it("POSTab: wires Product Detail drawer and Step 3 success screen", () => {
     const source = fs.readFileSync(
       path.join(ROOT, "src/components/admin/POSTab.tsx"),
       "utf8",
-    );
-    assert.ok(
-      source.includes("setHeldDrawerOpen(true)"),
-      "POSTab must have a button that opens the Held Orders drawer",
     );
     assert.ok(
       source.includes("setDetailProduct("),
