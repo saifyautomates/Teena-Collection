@@ -210,7 +210,7 @@ export interface POSSale {
   roundOff?: number;
   total: number;          // Final billed amount after discounts
   moneyCollected: number; // Cash/UPI/Card collected (excl. store credit)
-  paymentMethod: "Cash" | "UPI" | "Card" | "Split";
+  paymentMethod: "Cash" | "UPI" | "Card" | "Split" | "Other" | "Due";
   splitBreakdown?: { cash: number; upi: number; card: number };
   cashTendered?: number;
   changeDue?: number;

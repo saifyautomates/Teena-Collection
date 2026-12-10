@@ -16,6 +16,7 @@ import {
   Check,
   CheckCircle2,
   ChevronRight,
+  Clock,
   CloudOff,
   CreditCard,
   Eye,
@@ -110,7 +111,7 @@ interface POSCartTab {
   customerGstin: string;
   creditVoucherCode: string;
   creditDismissed: boolean;
-  paymentMethod: "Cash" | "UPI" | "Card" | "Split";
+  paymentMethod: POSSale["paymentMethod"];
   splitCash: string;
   splitUpi: string;
   splitCard: string;
@@ -275,7 +276,7 @@ function sanitizeStoredTab(raw: unknown, index: number): POSCartTab | null {
   const obj = raw as Partial<POSCartTab>;
   const base = createEmptyTab(index + 1);
   const validSteps: CheckoutStep[] = ["cart", "checkout", "success"];
-  const validPayments: POSCartTab["paymentMethod"][] = ["Cash", "UPI", "Card", "Split"];
+  const validPayments: POSCartTab["paymentMethod"][] = ["Cash", "UPI", "Card", "Split", "Other", "Due"];
   const validDiscounts: POSCartTab["discountType"][] = ["none", "percentage", "fixed"];
 
   return {
@@ -2963,7 +2964,7 @@ export function POSTab({
                   <Wallet className="size-3.5 text-primary" /> 4. Payment Tender
                 </span>
 
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
                   {(
                     [
                       {
@@ -2989,6 +2990,18 @@ export function POSTab({
                         label: "Split",
                         icon: Sparkles,
                         activeClass: "border-primary bg-primary text-primary-foreground shadow-xs",
+                      },
+                      {
+                        id: "Other",
+                        label: "Other Tender",
+                        icon: Wallet,
+                        activeClass: "border-primary bg-primary text-primary-foreground shadow-xs",
+                      },
+                      {
+                        id: "Due",
+                        label: "Due / Credit",
+                        icon: Clock,
+                        activeClass: "border-amber-600 bg-amber-600 text-white shadow-xs",
                       },
                     ] as const
                   ).map((pm) => {

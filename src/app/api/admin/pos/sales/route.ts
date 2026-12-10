@@ -55,7 +55,7 @@ export async function POST(req: Request) {
         rawPaymentMethod !== undefined &&
         rawPaymentMethod !== null &&
         rawPaymentMethod !== "" &&
-        !["Cash", "UPI", "Card", "Split"].includes(String(rawPaymentMethod))
+        !["Cash", "UPI", "Card", "Split", "Other", "Due"].includes(String(rawPaymentMethod))
       ) {
         return {
           error: `Invalid payment method "${String(rawPaymentMethod)}".`,
@@ -67,6 +67,8 @@ export async function POST(req: Request) {
         "UPI",
         "Card",
         "Split",
+        "Other",
+        "Due",
       ].includes(String(rawPaymentMethod))
         ? (String(rawPaymentMethod) as POSSale["paymentMethod"])
         : "Cash";

@@ -192,11 +192,13 @@ export function OfflineAnalyticsTab({
     let totalDiscount = 0;
     let unitsSold = 0;
 
-    const methodMap: Record<"Cash" | "UPI" | "Card" | "Split", { count: number; amount: number }> = {
+    const methodMap: Record<"Cash" | "UPI" | "Card" | "Split" | "Other" | "Due", { count: number; amount: number }> = {
       Cash: { count: 0, amount: 0 },
       UPI: { count: 0, amount: 0 },
       Card: { count: 0, amount: 0 },
       Split: { count: 0, amount: 0 },
+      Other: { count: 0, amount: 0 },
+      Due: { count: 0, amount: 0 },
     };
 
     const topProductMap = new Map<

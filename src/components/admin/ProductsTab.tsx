@@ -3,6 +3,7 @@
 import React, { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import {
   Archive,
+  Camera,
   Check,
   ChevronLeft,
   ChevronRight,
@@ -33,6 +34,7 @@ import { ProductForm } from "@/components/admin/ProductForm";
 import { QuickVariantStockModal } from "@/components/admin/QuickVariantStockModal";
 import { BulkImportTab } from "@/components/admin/BulkImportTab";
 import { PrintLabelsModal } from "@/components/admin/PrintLabelsModal";
+import { ProductPhotosModal } from "@/components/admin/ProductPhotosModal";
 import { calculateProfitAndMargin, formatINR } from "@/lib/pricing";
 
 export interface ProductsTabProps {
@@ -125,6 +127,7 @@ export function ProductsTab({
   }>({ open: false, product: null, mode: "create" });
 
   const [variantModalProduct, setVariantModalProduct] = useState<Product | null>(null);
+  const [photosModalProduct, setPhotosModalProduct] = useState<Product | null>(null);
   const [printLabelIds, setPrintLabelIds] = useState<string[] | null>(null);
   const [currentPage, setCurrentPage] = useState(1);
 
@@ -1233,6 +1236,15 @@ export function ProductsTab({
                           <>
                             <button
                               type="button"
+                              onClick={() => setPhotosModalProduct(p)}
+                              title="Manage Photos"
+                              aria-label={`Photos for ${p.name}`}
+                              className="flex size-8 items-center justify-center rounded-lg border border-border bg-background text-muted-foreground hover:bg-muted hover:text-foreground transition cursor-pointer"
+                            >
+                              <Camera className="size-3.5" />
+                            </button>
+                            <button
+                              type="button"
                               onClick={() =>
                                 setFormState({ open: true, product: p, mode: "edit" })
                               }
@@ -1401,6 +1413,13 @@ export function ProductsTab({
         loading={busyAction}
         onCancel={() => setDeleteSelectedOpen(false)}
         onConfirm={() => void handleBulkAction("delete")}
+      />
+
+      {/* Product Photos Modal */}
+      <ProductPhotosModal
+        open={Boolean(photosModalProduct)}
+        product={photosModalProduct}
+        onClose={() => setPhotosModalProduct(null)}
       />
 
       {/* Delete All Prompt (requires typing DELETE ALL) */}

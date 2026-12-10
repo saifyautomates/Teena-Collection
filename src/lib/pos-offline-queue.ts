@@ -21,7 +21,7 @@ export interface QueuedPosSalePayload {
   customerName: string;
   customerPhone?: string;
   customerGstin?: string;
-  paymentMethod: "Cash" | "UPI" | "Card" | "Split";
+  paymentMethod: "Cash" | "UPI" | "Card" | "Split" | "Other" | "Due";
   splitBreakdown?: { cash: number; upi: number; card: number };
   discountType?: "none" | "percentage" | "fixed";
   discountValue?: number;
