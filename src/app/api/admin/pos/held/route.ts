@@ -102,6 +102,7 @@ export async function POST(req: Request) {
         appliedCouponCode,
         creditVoucherCode,
         finalPaidOverride: parsedFinalPaidOverride,
+        autoRoundOff: Boolean(body?.autoRoundOff),
         notes: body?.notes ? String(body.notes).trim() || undefined : undefined,
         heldAt: nowISO(),
       };

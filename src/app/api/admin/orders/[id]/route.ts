@@ -3,6 +3,7 @@ import {
   requireAdminPermission,
   jsonOk,
   jsonError,
+  adjustCustomerForOrderChange,
   generateId,
   restoreOrderRemainingStock,
   validateAndDecrementCatalogStock,
@@ -70,6 +71,12 @@ export async function PATCH(
         }
 
         order.status = nextStatus;
+
+        if (!wasInactiveStatus && isInactiveStatus) {
+          adjustCustomerForOrderChange(db, order, -1);
+        } else if (wasInactiveStatus && !isInactiveStatus) {
+          adjustCustomerForOrderChange(db, order, 1);
+        }
 
         if (isInactiveStatus && !order.stockRestored) {
           restoreOrderRemainingStock(db, order);
@@ -218,8 +225,9 @@ export async function PATCH(
         }
 
         order.paymentStatus = "refunded";
-        if (order.status !== "cancelled") {
+        if (order.status !== "cancelled" && order.status !== "refunded") {
           order.status = "refunded";
+          adjustCustomerForOrderChange(db, order, -1);
         }
         if (!order.stockRestored) {
           restoreOrderRemainingStock(db, order);
@@ -282,6 +290,9 @@ export async function DELETE(
     if (!target) return false;
     if (!target.stockRestored && target.status !== "cancelled" && target.status !== "refunded") {
       restoreOrderRemainingStock(db, target);
+    }
+    if (target.status !== "cancelled" && target.status !== "refunded") {
+      adjustCustomerForOrderChange(db, target, -1);
     }
     db.orders = db.orders.filter((o) => o.id !== id);
     return true;

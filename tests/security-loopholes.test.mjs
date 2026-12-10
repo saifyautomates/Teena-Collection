@@ -1,10 +1,43 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import path from "node:path";
+import { register } from "node:module";
+import { pathToFileURL } from "node:url";
 import {
   ensureBootstrapAdmins,
   getSessionSigningSecret,
 } from "../src/lib/auth-utils.ts";
 import { calculatePosTotals, calculateProfitAndMargin } from "../src/lib/pricing.ts";
+
+const tsLoaderSource = `
+import fs from "node:fs";
+import path from "node:path";
+import { pathToFileURL } from "node:url";
+const ROOT = ${JSON.stringify(process.cwd())};
+function resolveTsTarget(candidate) {
+  for (const p of [candidate, candidate + ".ts", candidate + ".tsx", path.join(candidate, "index.ts")]) {
+    if (fs.existsSync(p) && fs.statSync(p).isFile()) return pathToFileURL(p).href;
+  }
+  return null;
+}
+export async function resolve(specifier, context, nextResolve) {
+  if (specifier.startsWith("@/")) {
+    const url = resolveTsTarget(path.join(ROOT, "src", specifier.slice(2)));
+    if (url) return { url, shortCircuit: true };
+  }
+  if (specifier === "next/server") {
+    const target = path.join(ROOT, "node_modules", "next", "server.js");
+    if (fs.existsSync(target)) return { url: pathToFileURL(target).href, shortCircuit: true };
+  }
+  if ((specifier.startsWith("./") || specifier.startsWith("../")) && context.parentURL?.startsWith("file:")) {
+    const parentDir = path.dirname(new URL(context.parentURL).pathname.replace(/^\\/([A-Za-z]:)/, "$1"));
+    const url = resolveTsTarget(path.resolve(parentDir, specifier));
+    if (url) return { url, shortCircuit: true };
+  }
+  return nextResolve(specifier, context);
+}
+`;
+register("data:text/javascript," + encodeURIComponent(tsLoaderSource), pathToFileURL(path.join(process.cwd(), "tests", "security-loopholes.test.mjs")));
 
 test("Loophole #13: getSessionSigningSecret throws in strict production when no strong secret is configured", () => {
   const saved = {
@@ -124,4 +157,185 @@ test("Calculation Logic: calculatePosTotals clamps finalPaidOverride <= subtotal
   assert.equal(margin.profit, 500);
   assert.equal(margin.marginPct, 50);
   assert.equal(margin.markupPct, 100);
+});
+
+test("Calculation Logic: calculatePosTotals enforces maximumDiscount cap on percentage coupons", () => {
+  const totals = calculatePosTotals({
+    items: [
+      {
+        productId: "p1",
+        isCustom: false,
+        name: "Bridal Lehenga",
+        sku: "BL-1",
+        quantity: 1,
+        unitPrice: 5000,
+        unitCost: 2500,
+        gstRate: 0,
+        hsnCode: "6204",
+      },
+    ],
+    coupon: {
+      discountType: "percentage",
+      discountValue: 50,
+      minimumOrderValue: 0,
+      maximumDiscount: 600,
+    },
+  });
+  assert.equal(totals.couponDiscount, 600);
+  assert.equal(totals.total, 4400);
+});
+
+test("Calculation Logic: Due POS bill return offsets due cleanly without creating phantom credit or cash outstanding", async () => {
+  const { calculateFinancialMetrics } = await import("../src/lib/financial-reporting.ts");
+  const metrics = calculateFinancialMetrics({
+    orders: [],
+    posSales: [
+      {
+        id: "pos-1",
+        invoiceNumber: "POS-2026-001",
+        tokenNumber: 1,
+        customerName: "Ananya",
+        customerPhone: "+91 98765 43210",
+        items: [
+          {
+            productId: "p1",
+            name: "Silk Saree",
+            sku: "SS-1",
+            quantity: 1,
+            returnedQty: 1,
+            unitPrice: 2000,
+            unitCost: 1200,
+            gstRate: 0,
+            hsnCode: "5007",
+          },
+        ],
+        subtotal: 2000,
+        discountType: "none",
+        discountValue: 0,
+        discountAmount: 0,
+        creditApplied: 0,
+        gstTotal: 0,
+        total: 2000,
+        moneyCollected: 0,
+        paymentMethod: "Due",
+        status: "completed",
+        printerTarget: "thermal",
+        createdAt: "2026-12-10T10:00:00.000Z",
+      },
+    ],
+    posReturns: [
+      {
+        id: "ret-1",
+        returnNumber: "RET-POS-101",
+        posSaleId: "pos-1",
+        invoiceNumber: "POS-2026-001",
+        customerName: "Ananya",
+        items: [
+          {
+            productId: "p1",
+            name: "Silk Saree",
+            sku: "SS-1",
+            quantity: 1,
+            unitPaidPrice: 2000,
+            unitCost: 1200,
+            saleItemIndex: 0,
+            lineRefund: 2000,
+          },
+        ],
+        totalRefund: 2000,
+        dueOffsetAmount: 2000,
+        reason: "Size / Fit",
+        refundMethod: "StoreCredit",
+        restockItems: true,
+        createdAt: "2026-12-10T11:00:00.000Z",
+      },
+    ],
+    onlineReturns: [],
+    returnVouchers: [],
+    products: [],
+    filterDate: () => true,
+  });
+
+  assert.equal(metrics.netSales, 0);
+  assert.equal(metrics.posCogs, 0);
+  assert.equal(metrics.totalCogs, 0);
+  assert.equal(metrics.cashOutstanding, 0);
+  assert.equal(metrics.pendingCodCount, 0);
+  assert.equal(metrics.creditIssued, 0);
+  assert.equal(metrics.moneyCollected, 0);
+});
+
+test("Calculation Logic: preserveExchangeCreditOnSaleReversal restores credit into existing remainder voucher", async () => {
+  const { preserveExchangeCreditOnSaleReversal } = await import("../src/app/api/admin/pos/returns/_helpers.ts");
+  const mockDb = {
+    posReturns: [
+      {
+        id: "ret-ex-1",
+        returnNumber: "RET-POS-102",
+        posSaleId: "pos-orig",
+        invoiceNumber: "POS-2026-010",
+        customerName: "Meera",
+        customerPhone: "+91 98765 00001",
+        items: [],
+        totalRefund: 2000,
+        reason: "Exchange",
+        refundMethod: "StoreCredit",
+        voucherCode: "TC-CR-REM1",
+        restockItems: true,
+        exchangeSaleId: "pos-ex-1",
+        exchangeCreditApplied: 1200,
+        createdAt: "2026-12-10T10:00:00.000Z",
+      },
+    ],
+    returnVouchers: [
+      {
+        id: "v-1",
+        code: "TC-CR-REM1",
+        customerName: "Meera",
+        customerPhone: "+91 98765 00001",
+        sourceInvoiceNumber: "POS-2026-010",
+        originalAmount: 800,
+        remainingBalance: 800,
+        status: "active",
+        ledger: [],
+        createdAt: "2026-12-10T10:00:00.000Z",
+        updatedAt: "2026-12-10T10:00:00.000Z",
+      },
+    ],
+  };
+
+  const exchangeSale = {
+    id: "pos-ex-1",
+    invoiceNumber: "POS-2026-011",
+    tokenNumber: 2,
+    customerName: "Meera",
+    items: [],
+    subtotal: 1200,
+    discountType: "none",
+    discountValue: 0,
+    discountAmount: 0,
+    creditApplied: 1200,
+    gstTotal: 0,
+    total: 1200,
+    moneyCollected: 0,
+    paymentMethod: "Cash",
+    status: "voided",
+    printerTarget: "thermal",
+    exchangeReturnId: "ret-ex-1",
+    exchangeCreditApplied: 1200,
+    createdAt: "2026-12-10T10:05:00.000Z",
+  };
+
+  const res = preserveExchangeCreditOnSaleReversal(
+    mockDb,
+    exchangeSale,
+    "2026-12-10T10:10:00.000Z",
+    "void",
+  );
+
+  assert.equal(mockDb.returnVouchers[0].remainingBalance, 2000);
+  assert.equal(mockDb.returnVouchers[0].status, "active");
+  assert.equal(mockDb.posReturns[0].exchangeSaleId, undefined);
+  assert.equal(mockDb.posReturns[0].exchangeCreditApplied, 0);
+  assert.equal(res.voucher?.remainingBalance, 2000);
 });

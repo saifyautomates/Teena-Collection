@@ -166,18 +166,34 @@ export function DashboardDrillDown({
     const rows: RevenueLineRow[] = [];
 
     const periodOnlineRefundByOrder = new Map<string, number>();
+    const periodOnlineReturnedUnits = new Map<string, number>();
     for (const r of onlineReturns) {
       if (r.status !== "refunded") continue;
-      if (!bounds.inCurrentPeriod(r.createdAt)) continue;
+      if (!bounds.inCurrentPeriod(r.updatedAt || r.createdAt)) continue;
       periodOnlineRefundByOrder.set(
         r.orderId,
         round2((periodOnlineRefundByOrder.get(r.orderId) || 0) + Math.max(0, Number(r.refundAmount || 0))),
       );
+      for (const ri of r.items || []) {
+        if (ri.qcStatus === "rejected") continue;
+        const retQty = Math.max(
+          0,
+          Number(ri.qcInspectedQty !== undefined ? ri.qcInspectedQty : ri.quantity || 0),
+        );
+        if (retQty <= 0) continue;
+        const key = `${r.orderId}::${ri.productId}::${ri.variantId || ""}`;
+        periodOnlineReturnedUnits.set(key, (periodOnlineReturnedUnits.get(key) || 0) + retQty);
+      }
     }
 
     const periodPosReturnedBySaleItem = new Map<string, number>();
+    const priorSalePeriodReturns: typeof posReturns = [];
+    const validPosIdSet = new Set(validPosSales.map((s) => s.id));
     for (const r of posReturns) {
       if (!bounds.inCurrentPeriod(r.createdAt)) continue;
+      if (!validPosIdSet.has(r.posSaleId)) {
+        priorSalePeriodReturns.push(r);
+      }
       for (const ri of r.items) {
         const qty = Math.max(0, Number(ri.quantity || 0));
         if (qty <= 0) continue;
@@ -186,6 +202,7 @@ export function DashboardDrillDown({
       }
     }
 
+    const remainingOnlineRetMap = new Map(periodOnlineReturnedUnits);
     for (const o of validOrders) {
       const itemsSubtotal = Math.max(
         1,
@@ -193,17 +210,21 @@ export function DashboardDrillDown({
       );
       const orderRefunded = periodOnlineRefundByOrder.get(o.id) || 0;
       const netOrderTotal = Math.max(0, round2(o.total - orderRefunded));
-      const costRatio = o.total > 0 ? netOrderTotal / o.total : 1;
       o.items.forEach((it, idx) => {
-        const qty = Math.max(0, Number(it.quantity || 0));
-        if (qty <= 0) return;
-        const rawLine = it.unitPrice * qty;
+        const origQty = Math.max(0, Number(it.quantity || 0));
+        if (origQty <= 0) return;
+        const key = `${o.id}::${it.productId}::${it.variantId || ""}`;
+        const availRet = remainingOnlineRetMap.get(key) || 0;
+        const takeRet = Math.min(origQty, availRet);
+        if (takeRet > 0) remainingOnlineRetMap.set(key, availRet - takeRet);
+        const netQty = Math.max(0, origQty - takeRet);
+        const rawLine = it.unitPrice * origQty;
         const lineTotal = round2((rawLine / itemsSubtotal) * netOrderTotal);
         const unitCost =
           Number(it.unitCost || 0) > 0
             ? Number(it.unitCost)
             : productById.get(it.productId)?.costPrice || 0;
-        const lineCost = round2(unitCost * qty * costRatio);
+        const lineCost = round2(unitCost * netQty);
         rows.push({
           rowKey: `ord-${o.id}-${idx}`,
           entityId: o.id,
@@ -213,7 +234,7 @@ export function DashboardDrillDown({
           sku: it.sku,
           customer: o.customerName,
           source: "Online",
-          qty,
+          qty: netQty,
           unitPrice: it.unitPrice,
           lineTotal,
           unitCost,
@@ -254,6 +275,15 @@ export function DashboardDrillDown({
       );
       const netSaleTotal = Math.max(0, round2(s.total));
       const totalCredit = Math.min(netSaleTotal, Math.max(0, Number(s.creditApplied || 0)));
+      const expectedAfterCredit = Math.max(0, round2(netSaleTotal - totalCredit));
+      const totalCashCollected =
+        s.paymentMethod === "Due"
+          ? s.moneyCollected !== undefined && Number.isFinite(Number(s.moneyCollected))
+            ? Math.min(expectedAfterCredit, Math.max(0, round2(Number(s.moneyCollected))))
+            : 0
+          : s.moneyCollected !== undefined && Number.isFinite(Number(s.moneyCollected))
+            ? Math.min(expectedAfterCredit, Math.max(0, round2(Number(s.moneyCollected))))
+            : expectedAfterCredit;
 
       activeItems.forEach(({ it, idx, netQty }) => {
         const rawLine = it.unitPrice * netQty;
@@ -264,9 +294,12 @@ export function DashboardDrillDown({
         const creditForLine =
           netSaleTotal > 0 ? round2((lineTotal / netSaleTotal) * totalCredit) : 0;
         const cashForLine =
-          s.paymentMethod === "Due"
-            ? 0
-            : Math.max(0, round2(lineTotal - creditForLine));
+          expectedAfterCredit > 0
+            ? round2(
+                (Math.max(0, lineTotal - creditForLine) / expectedAfterCredit) *
+                  totalCashCollected,
+              )
+            : 0;
         const unitCost =
           Number(it.unitCost || 0) > 0
             ? Number(it.unitCost)
@@ -291,6 +324,44 @@ export function DashboardDrillDown({
           creditAllocated: round2(creditForLine),
           cashAllocated: cashForLine,
         });
+      });
+    }
+
+    for (const ret of priorSalePeriodReturns) {
+      const retVal = Math.max(0, Number(ret.totalRefund || 0));
+      if (retVal <= 0) continue;
+      let retCost = 0;
+      let retUnits = 0;
+      for (const ri of ret.items || []) {
+        const q = Math.max(0, Number(ri.quantity || 0));
+        retUnits += q;
+        const uCost =
+          Number(ri.unitCost || 0) > 0
+            ? Number(ri.unitCost)
+            : productById.get(ri.productId)?.costPrice || 0;
+        retCost = round2(retCost + uCost * q);
+      }
+      const cashDelta =
+        ret.refundMethod === "Cash" || ret.refundMethod === "UPI"
+          ? -Math.max(0, round2(retVal - Number(ret.dueOffsetAmount || 0)))
+          : 0;
+      rows.push({
+        rowKey: `pos-ret-${ret.id}`,
+        entityId: ret.posSaleId,
+        refNumber: `${ret.returnNumber} (vs ${ret.invoiceNumber})`,
+        date: ret.createdAt,
+        productName: ret.items.map((ri) => ri.name).join(", ") || "POS Return Adjustment",
+        sku: ret.items[0]?.sku || "RETURN",
+        customer: ret.customerName || "Walk-in Customer",
+        source: "POS",
+        qty: -retUnits,
+        unitPrice: retUnits > 0 ? round2(retVal / retUnits) : retVal,
+        lineTotal: -retVal,
+        unitCost: retUnits > 0 ? round2(retCost / retUnits) : retCost,
+        lineCost: -retCost,
+        lineProfit: round2(-retVal + retCost),
+        creditAllocated: 0,
+        cashAllocated: cashDelta,
       });
     }
 
@@ -463,7 +534,7 @@ export function DashboardDrillDown({
   }, [type]);
 
   const HeaderIcon = headerMeta.icon;
-  const supportsDateFilter = ["revenue", "profit", "orders", "unpaid"].includes(type);
+  const supportsDateFilter = ["revenue", "profit", "orders", "cash", "unpaid"].includes(type);
 
   // -------------------------------------------------------------------------
   // Renderers per Drilldown Type
@@ -1061,29 +1132,65 @@ export function DashboardDrillDown({
       })
       .sort((a, b) => toEpochMs(b.createdAt) - toEpochMs(a.createdAt));
 
+    const returnedBySale = new Map<string, number>();
+    const cashRefundedBySale = new Map<string, number>();
+    if (mode === "cash") {
+      for (const r of posReturns) {
+        if (!r.posSaleId) continue;
+        returnedBySale.set(
+          r.posSaleId,
+          round2((returnedBySale.get(r.posSaleId) || 0) + Math.max(0, Number(r.totalRefund || 0))),
+        );
+        if (r.refundMethod !== "StoreCredit") {
+          const cashRef = Math.max(
+            0,
+            round2(Number(r.totalRefund || 0) - Number(r.dueOffsetAmount || 0)),
+          );
+          if (cashRef > 0) {
+            cashRefundedBySale.set(
+              r.posSaleId,
+              round2((cashRefundedBySale.get(r.posSaleId) || 0) + cashRef),
+            );
+          }
+        }
+      }
+    }
+
     const filteredPosDue =
       mode === "cash"
         ? validPosSales
             .map((s) => {
-              const expectedAfterCredit = Math.max(
+              const netSaleAfterReturns = Math.max(
                 0,
-                round2(s.total - Math.min(s.total, s.creditApplied || 0)),
+                round2(s.total - (returnedBySale.get(s.id) || 0)),
               );
+              const saleCredit = Math.min(s.total, Math.max(0, s.creditApplied || 0));
+              const expectedBeforeReturns = Math.max(0, round2(s.total - saleCredit));
               const saleCollected =
                 s.paymentMethod === "Due"
-                  ? 0
+                  ? s.moneyCollected !== undefined && Number.isFinite(Number(s.moneyCollected))
+                    ? Math.min(expectedBeforeReturns, Math.max(0, round2(Number(s.moneyCollected))))
+                    : 0
                   : Math.min(
-                      expectedAfterCredit,
+                      expectedBeforeReturns,
                       Math.max(
                         0,
                         round2(
                           s.moneyCollected !== undefined && Number.isFinite(Number(s.moneyCollected))
                             ? s.moneyCollected
-                            : expectedAfterCredit,
+                            : expectedBeforeReturns,
                         ),
                       ),
                     );
-              const saleDue = round2(expectedAfterCredit - saleCollected);
+              const netCollected = Math.max(
+                0,
+                round2(saleCollected - (cashRefundedBySale.get(s.id) || 0)),
+              );
+              const expectedNetAfterCredit = Math.max(
+                0,
+                round2(netSaleAfterReturns - Math.min(netSaleAfterReturns, saleCredit)),
+              );
+              const saleDue = Math.max(0, round2(expectedNetAfterCredit - netCollected));
               return { sale: s, saleDue };
             })
             .filter(({ sale, saleDue }) => {
@@ -1129,7 +1236,7 @@ export function DashboardDrillDown({
               Order Count
             </p>
             <p className="mt-1 text-xl font-black text-foreground tabular-nums">
-              {filtered.length} orders
+              {filtered.length + (mode === "cash" ? filteredPosDue.length : 0)} orders
             </p>
           </div>
           <div className="relative overflow-hidden rounded-2xl border border-border bg-[var(--surface-subtle)] p-4 shadow-xs">

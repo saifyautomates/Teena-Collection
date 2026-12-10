@@ -343,8 +343,8 @@ export function BulkImportTab({ onBack }: BulkImportTabProps) {
               </span>
             </div>
             <p className="text-xs text-muted-foreground mt-0.5">
-              Import or update Teena Collection products, variants, HSN/GST &amp; cost pricing via
-              CSV, Excel XML, or JSON
+              Import or update Teena Collection products, variants &amp; cost pricing via CSV, Excel
+              XML, or JSON
             </p>
           </div>
         </div>
@@ -405,7 +405,7 @@ export function BulkImportTab({ onBack }: BulkImportTabProps) {
                   </div>
                   <p className="mt-1 text-xs sm:text-sm text-muted-foreground max-w-2xl leading-relaxed">
                     Includes all Teena Collection boutique fields: SKU, barcode, category, selling
-                    price, MRP, cost price, HSN/GST, highlights, and multi-row variant matrix support.
+                    price, MRP, cost price, highlights, and multi-row variant matrix support.
                   </p>
                 </div>
               </div>
@@ -447,11 +447,11 @@ export function BulkImportTab({ onBack }: BulkImportTabProps) {
             <div className="rounded-2xl border border-border bg-card p-5 shadow-[var(--shadow-card)]">
               <div className="flex items-center gap-2 text-indigo-700 dark:text-indigo-300 font-bold text-xs mb-2">
                 <Package className="size-4" />
-                <span>Smart HSN &amp; GST Resolution</span>
+                <span>Instant Barcode &amp; SKU Setup</span>
               </div>
               <p className="text-xs text-muted-foreground leading-relaxed">
-                Leave GST Rate blank to auto-apply Indian boutique slab rates from HSN codes (e.g.{" "}
-                <code>5007</code> 5%, <code>6204</code> 5%/12%, <code>7117</code> 3%).
+                Leave Barcode blank to auto-generate a unique scannable 13-digit boutique code for
+                POS checkout and thermal sticker printing.
               </p>
             </div>
             <div className="rounded-2xl border border-border bg-card p-5 shadow-[var(--shadow-card)]">
@@ -823,8 +823,7 @@ export function BulkImportTab({ onBack }: BulkImportTabProps) {
                             <td className="px-3 py-3 max-w-[240px]">
                               <p className="font-bold text-foreground truncate">{g.name}</p>
                               <p className="text-[10px] text-muted-foreground">
-                                Row{g.rowIndices.length > 1 ? "s" : ""}: {g.rowIndices.join(", ")} ·
-                                HSN {g.row.hsnCode} ({g.row.gstRate}%)
+                                Row{g.rowIndices.length > 1 ? "s" : ""}: {g.rowIndices.join(", ")}
                               </p>
                             </td>
                             <td className="px-3 py-3 font-mono font-bold text-foreground">

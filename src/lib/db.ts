@@ -1620,8 +1620,12 @@ export function restoreCatalogStockForItems(
     if (qty <= 0) continue;
     const prod = products.find((p) => p.id === item.productId);
     if (!prod) continue;
-    if (item.variantId && prod.variants.length > 0) {
-      const variant = prod.variants.find((v) => v.id === item.variantId);
+    if (prod.variants.length > 0) {
+      const itemSku = (item as { sku?: string }).sku;
+      const variant =
+        (item.variantId ? prod.variants.find((v) => v.id === item.variantId) : undefined) ||
+        (itemSku ? prod.variants.find((v) => v.sku === itemSku) : undefined) ||
+        prod.variants[0];
       if (variant) {
         variant.stock += qty;
       }
@@ -1667,6 +1671,40 @@ export function restoreOrderRemainingStock(
   });
 
   restoreCatalogStockForItems(db.products, remainingItems);
+}
+
+/**
+ * Adjusts a customer's totalOrders and totalSpent when an online order is
+ * cancelled/refunded/deleted (-1) or reactivated (+1).
+ */
+export function adjustCustomerForOrderChange(
+  db: Pick<StoreDatabase, "customers">,
+  order: Pick<StoreDatabase["orders"][number], "customerId" | "customerPhone" | "total">,
+  direction: 1 | -1,
+): void {
+  const digits = phoneDigits(order.customerPhone || "");
+  const customer = order.customerId
+    ? db.customers.find((c) => c.id === order.customerId)
+    : digits.length >= 10
+      ? db.customers.find((c) => phoneDigits(c.phone) === digits)
+      : undefined;
+  if (!customer) return;
+
+  if (direction === -1) {
+    customer.totalOrders = Math.max(0, customer.totalOrders - 1);
+    customer.totalSpent = Math.max(
+      0,
+      Math.round((customer.totalSpent - Math.max(0, Number(order.total || 0)) + Number.EPSILON) * 100) /
+        100,
+    );
+  } else {
+    customer.totalOrders += 1;
+    customer.totalSpent = Math.max(
+      0,
+      Math.round((customer.totalSpent + Math.max(0, Number(order.total || 0)) + Number.EPSILON) * 100) /
+        100,
+    );
+  }
 }
 
 export function generateBarcode13(): string {

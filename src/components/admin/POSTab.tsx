@@ -66,7 +66,6 @@ import { ConfirmDialog, Modal, SlideDrawer } from "@/components/admin/ui/Overlay
 import { encodeCode128B } from "@/lib/barcode-svg";
 import { formatISTDateTime } from "@/lib/date-utils";
 import {
-  HSN_PRESET_LIST,
   calculatePosTotals,
   formatINR,
   isValidGstin,
@@ -528,7 +527,6 @@ export function POSTab({
   const [newCustPhone, setNewCustPhone] = useState("");
   const [newCustEmail, setNewCustEmail] = useState("");
   const [newCustCity, setNewCustCity] = useState("Kota");
-  const [newCustGstin, setNewCustGstin] = useState("");
   const [creatingCustomer, setCreatingCustomer] = useState(false);
   const [customerFormError, setCustomerFormError] = useState<string | null>(null);
   const [showAllProducts, setShowAllProducts] = useState(false);
@@ -538,13 +536,8 @@ export function POSTab({
   const [customPrice, setCustomPrice] = useState("");
   const [customCost, setCustomCost] = useState("");
   const [customQty, setCustomQty] = useState("1");
-  const [customHsn, setCustomHsn] = useState("6204");
-  const [customGst, setCustomGst] = useState("5");
   const [customSize, setCustomSize] = useState("");
   const [customColor, setCustomColor] = useState("");
-
-  // Inline GST/HSN editor per cart line
-  const [editingLineIdx, setEditingLineIdx] = useState<number | null>(null);
 
   // Checkout submit lock
   const [submittingSale, setSubmittingSale] = useState(false);
@@ -753,10 +746,6 @@ export function POSTab({
         return;
       }
 
-      if (activeTab.step === "success") {
-        setEditingLineIdx(null);
-      }
-
       toast.success(
         `Added ${product.name}${targetVariant ? ` (${targetVariant.size}/${targetVariant.color})` : ""}`,
       );
@@ -860,10 +849,6 @@ export function POSTab({
     }
     const qty = Math.max(1, Math.floor(Number(customQty || 1)));
     const cost = Math.max(0, Number.parseFloat(customCost) || 0);
-    const parsedGst = Number.parseFloat(customGst);
-    const gstRate =
-      Number.isFinite(parsedGst) && parsedGst >= 0 ? Math.min(100, parsedGst) : 5;
-
     const customItem: OrderItem = {
       productId: `custom-${Date.now()}`,
       isCustom: true,
@@ -874,13 +859,9 @@ export function POSTab({
       quantity: qty,
       unitPrice: round2(price),
       unitCost: round2(cost),
-      gstRate,
-      hsnCode: customHsn.trim() || "6204",
+      gstRate: 0,
+      hsnCode: "6204",
     };
-
-    if (activeTab.step === "success") {
-      setEditingLineIdx(null);
-    }
 
     updateActiveTab((tab) => {
       const baseTab = tab.step === "success" ? resetTabForNewSale(tab) : tab;
@@ -1187,6 +1168,7 @@ export function POSTab({
           appliedCouponCode: activeTab.appliedCoupon?.code,
           creditVoucherCode: activeTab.creditDismissed ? undefined : resolvedVoucherCode,
           finalPaidOverride: hasOverride ? round2(overrideVal) : undefined,
+          autoRoundOff: activeTab.autoRoundOff,
           notes: activeTab.notes.trim() || undefined,
         }),
       });
@@ -1205,6 +1187,23 @@ export function POSTab({
 
   const handleResumeHeldCart = async (held: HeldPOSCart) => {
     try {
+      const stockWarnings: string[] = [];
+      const validatedItems = held.items.map((item) => {
+        if (item.isCustom) return item;
+        const prod = products.find((p) => p.id === item.productId);
+        if (!prod) return item;
+        const v = item.variantId ? prod.variants.find((vr) => vr.id === item.variantId) : undefined;
+        const avail = v ? v.stock : prod.stock;
+        if (avail > 0 && item.quantity > avail) {
+          stockWarnings.push(`${item.name}: qty adjusted ${item.quantity} → ${avail}`);
+          return { ...item, quantity: avail };
+        }
+        if (avail <= 0) {
+          stockWarnings.push(`${item.name}: currently out of stock`);
+        }
+        return item;
+      });
+
       await apiFetch(`/api/admin/pos/held/${held.id}`, { method: "DELETE" });
       const resumedCoupon = held.appliedCouponCode
         ? coupons.find(
@@ -1225,7 +1224,7 @@ export function POSTab({
       updateActiveTab((tab) => ({
         ...tab,
         name: held.tabName || tab.name,
-        items: held.items,
+        items: validatedItems,
         customerId: held.customerId || resumedCustomer?.id,
         customerName: held.customerName || resumedCustomer?.name || "Walk-in Customer",
         customerPhone: held.customerPhone || resumedCustomer?.phone || "",
@@ -1241,6 +1240,13 @@ export function POSTab({
           Number.isFinite(Number(held.finalPaidOverride))
             ? String(held.finalPaidOverride)
             : "",
+        autoRoundOff: Boolean(held.autoRoundOff),
+        paymentMethod: "Cash",
+        splitCash: "",
+        splitUpi: "",
+        splitCard: "",
+        cashTendered: "",
+        printerTarget: "thermal",
         notes: held.notes || "",
         step: "cart",
         idempotencyKey: makeIdempotencyKey(),
@@ -1248,6 +1254,9 @@ export function POSTab({
       }));
       setHeldDrawerOpen(false);
       toast.success(`Resumed "${held.tabName}"`);
+      if (stockWarnings.length > 0) {
+        toast.warning(stockWarnings.slice(0, 2).join(" · "));
+      }
     } catch {
       // handled
     }
@@ -1281,14 +1290,6 @@ export function POSTab({
       return;
     }
 
-    const normalizedGstin = normalizeGstin(newCustGstin);
-    if (normalizedGstin && !isValidGstin(normalizedGstin)) {
-      const msg = "Invalid 15-character GSTIN format (e.g. 08AABCT1234F1Z5).";
-      setCustomerFormError(msg);
-      toast.error(msg);
-      return;
-    }
-
     // Quick local duplicate check before network round-trip
     const localMatch = customers.find(
       (c) => phoneDigitsOnly(c.phone) === phoneCheck.digits10,
@@ -1299,13 +1300,12 @@ export function POSTab({
         customerId: localMatch.id,
         customerName: localMatch.name,
         customerPhone: localMatch.phone,
-        customerGstin: localMatch.customerGstin || normalizedGstin || tab.customerGstin,
+        customerGstin: localMatch.customerGstin || tab.customerGstin,
         creditDismissed: false,
       }));
       setNewCustName("");
       setNewCustPhone("");
       setNewCustEmail("");
-      setNewCustGstin("");
       setCustomerFormError(null);
       setCustomerModalOpen(false);
       toast.info(`Linked existing customer ${localMatch.name} (${localMatch.phone})`);
@@ -1324,7 +1324,6 @@ export function POSTab({
             phone: trimmedPhone,
             email: newCustEmail.trim(),
             city: newCustCity.trim() || "Kota",
-            customerGstin: normalizedGstin || undefined,
             channel: "POS",
           }),
         },
@@ -1335,13 +1334,12 @@ export function POSTab({
         customerId: cust.id,
         customerName: cust.name,
         customerPhone: cust.phone,
-        customerGstin: cust.customerGstin || normalizedGstin || "",
+        customerGstin: cust.customerGstin || "",
         creditDismissed: false,
       }));
       setNewCustName("");
       setNewCustPhone("");
       setNewCustEmail("");
-      setNewCustGstin("");
       setCustomerFormError(null);
       setCustomerModalOpen(false);
       toast.success(
@@ -1375,13 +1373,12 @@ export function POSTab({
             customerId: matched.id,
             customerName: matched.name,
             customerPhone: matched.phone,
-            customerGstin: matched.customerGstin || normalizedGstin || tab.customerGstin,
+            customerGstin: matched.customerGstin || tab.customerGstin,
             creditDismissed: false,
           }));
           setNewCustName("");
           setNewCustPhone("");
           setNewCustEmail("");
-          setNewCustGstin("");
           setCustomerFormError(null);
           setCustomerModalOpen(false);
           toast.info(`Linked existing customer ${matched.name} (${matched.phone})`);
@@ -1435,20 +1432,39 @@ export function POSTab({
 
     let splitBreakdown: { cash: number; upi: number; card: number } | undefined;
     if (activeTab.paymentMethod === "Split") {
-      const cash = round2(Math.max(0, Number.parseFloat(activeTab.splitCash) || 0));
-      const upi = round2(Math.max(0, Number.parseFloat(activeTab.splitUpi) || 0));
-      const card = round2(Math.max(0, Number.parseFloat(activeTab.splitCard) || 0));
-      const splitSum = round2(cash + upi + card);
-      if (
-        pricing.moneyCollected > 0 &&
-        Math.abs(splitSum - pricing.moneyCollected) > 0.05
-      ) {
-        toast.warning(
-          `Split total (${formatINR(splitSum)}) must match payable (${formatINR(pricing.moneyCollected)}) within ₹0.05.`,
-        );
-        return;
+      if (pricing.moneyCollected <= 0) {
+        splitBreakdown = { cash: 0, upi: 0, card: 0 };
+      } else {
+        const cash = round2(Math.max(0, Number.parseFloat(activeTab.splitCash) || 0));
+        const upi = round2(Math.max(0, Number.parseFloat(activeTab.splitUpi) || 0));
+        const card = round2(Math.max(0, Number.parseFloat(activeTab.splitCard) || 0));
+        const splitSum = round2(cash + upi + card);
+        if (Math.abs(splitSum - pricing.moneyCollected) > 0.05) {
+          toast.warning(
+            `Split total (${formatINR(splitSum)}) must match payable (${formatINR(pricing.moneyCollected)}) within ₹0.05.`,
+          );
+          return;
+        }
+        splitBreakdown = { cash, upi, card };
       }
-      splitBreakdown = { cash, upi, card };
+    }
+
+    const parsedTenderedCheck =
+      activeTab.cashTendered.trim() !== "" ? Number.parseFloat(activeTab.cashTendered) : undefined;
+    const isDueOrPartial =
+      activeTab.paymentMethod === "Due" ||
+      (activeTab.paymentMethod === "Cash" &&
+        parsedTenderedCheck !== undefined &&
+        Number.isFinite(parsedTenderedCheck) &&
+        parsedTenderedCheck < pricing.moneyCollected - 0.01);
+    if (
+      isDueOrPartial &&
+      !activeTab.customerId &&
+      phoneDigitsOnly(activeTab.customerPhone).length < 10 &&
+      activeTab.customerName.trim().toLowerCase() === "walk-in customer"
+    ) {
+      toast.warning("Select a customer or enter a 10-digit phone number for a Due / partial bill.");
+      return;
     }
 
     const overrideVal = Number.parseFloat(activeTab.finalPaidOverride);
@@ -1613,7 +1629,6 @@ export function POSTab({
   };
 
   const handleStartNewSale = () => {
-    setEditingLineIdx(null);
     updateActiveTab((tab) => ({
       ...createEmptyTab(1),
       id: tab.id,
@@ -1678,7 +1693,6 @@ export function POSTab({
               <div
                 key={tab.id}
                 onClick={() => {
-                  setEditingLineIdx(null);
                   setActiveTabId(tab.id);
                 }}
                 onDoubleClick={() => {
@@ -2371,80 +2385,6 @@ export function POSTab({
                                   </button>
                                 </td>
                               </tr>
-                              {editingLineIdx === idx && (
-                                <tr>
-                                  <td colSpan={7} className="px-3 pb-3">
-                                    <div className="flex flex-wrap items-center gap-2 rounded-xl border border-border bg-[var(--surface-subtle)] p-2 text-[11px]">
-                                      <select
-                                        aria-label="HSN Preset"
-                                        value={item.hsnCode}
-                                        onChange={(e) => {
-                                          const code = e.target.value;
-                                          const preset = HSN_PRESET_LIST.find((h) => h.hsnCode === code);
-                                          updateActiveTab((tab) => ({
-                                            ...tab,
-                                            items: tab.items.map((it, i) =>
-                                              i === idx
-                                                ? {
-                                                    ...it,
-                                                    hsnCode: code,
-                                                    gstRate: preset
-                                                      ? preset.thresholdAmount &&
-                                                        item.unitPrice > preset.thresholdAmount &&
-                                                        preset.aboveThresholdGstRate
-                                                        ? preset.aboveThresholdGstRate
-                                                        : preset.defaultGstRate
-                                                      : it.gstRate,
-                                                  }
-                                                : it,
-                                            ),
-                                          }));
-                                        }}
-                                        className="rounded-lg border border-[var(--input)] bg-card px-2 py-1 text-[11px] font-semibold text-foreground outline-none focus:border-primary"
-                                      >
-                                        {HSN_PRESET_LIST.map((h) => (
-                                          <option key={h.hsnCode} value={h.hsnCode}>
-                                            {h.hsnCode} ({h.defaultGstRate}%)
-                                          </option>
-                                        ))}
-                                      </select>
-                                      <label className="flex items-center gap-1 font-semibold">
-                                        <span>GST %:</span>
-                                        <input
-                                          type="number"
-                                          min={0}
-                                          max={28}
-                                          value={item.gstRate}
-                                          onChange={(e) => {
-                                            const raw = e.target.value;
-                                            const parsed = Number.parseFloat(raw);
-                                            const rate =
-                                              raw.trim() === ""
-                                                ? 0
-                                                : Number.isFinite(parsed)
-                                                  ? Math.max(0, Math.min(28, parsed))
-                                                  : item.gstRate;
-                                            updateActiveTab((tab) => ({
-                                              ...tab,
-                                              items: tab.items.map((it, i) =>
-                                                i === idx ? { ...it, gstRate: rate } : it,
-                                              ),
-                                            }));
-                                          }}
-                                          className="w-14 rounded-lg border border-[var(--input)] bg-card px-2 py-0.5 text-center font-bold tabular-nums outline-none focus:border-primary"
-                                        />
-                                      </label>
-                                      <button
-                                        type="button"
-                                        onClick={() => setEditingLineIdx(null)}
-                                        className="ml-auto font-bold text-primary hover:underline cursor-pointer"
-                                      >
-                                        Done
-                                      </button>
-                                    </div>
-                                  </td>
-                                </tr>
-                              )}
                             </React.Fragment>
                           );
                         })}
@@ -2555,7 +2495,7 @@ export function POSTab({
                           : "border-[var(--border-strong)] bg-[var(--surface-subtle)] text-foreground hover:bg-[var(--surface-hover)]"
                       }`}
                     >
-                      {dtype === "none" ? "No Discount" : dtype === "percentage" ? "Percent (%)" : "Final Pay (₹)"}
+                      {dtype === "none" ? "No Discount" : dtype === "percentage" ? "Percent (%)" : "Flat Off (₹)"}
                     </button>
                   ))}
                 </div>
@@ -2633,7 +2573,11 @@ export function POSTab({
                       const clamped = Number.isFinite(num)
                         ? String(Math.max(0, Math.min(pricing.subtotal, num)))
                         : "";
-                      updateActiveTab((t) => ({ ...t, finalPaidOverride: clamped }));
+                      updateActiveTab((t) => ({
+                        ...t,
+                        finalPaidOverride: clamped,
+                        appliedCoupon: null,
+                      }));
                     }}
                     className="w-28 rounded-xl border border-[var(--input)] bg-[var(--surface-subtle)] px-2.5 py-1 text-right text-xs font-extrabold tabular-nums outline-none focus:border-primary"
                   />
@@ -2821,7 +2765,9 @@ export function POSTab({
                 {activeTab.appliedCoupon ? (
                   <div className="flex items-center justify-between rounded-lg border border-emerald-500/30 bg-emerald-500/12 px-2.5 py-1.5 text-xs">
                     <span className="font-bold text-emerald-700 dark:text-emerald-300 tabular-nums">
-                      Coupon {activeTab.appliedCoupon.code} (-{formatINR(pricing.couponDiscount)})
+                      {activeTab.finalPaidOverride.trim() !== ""
+                        ? `Coupon ${activeTab.appliedCoupon.code} (Ignored — Override Active)`
+                        : `Coupon ${activeTab.appliedCoupon.code} (-${formatINR(pricing.couponDiscount)})`}
                     </span>
                     <button
                       type="button"
@@ -3211,9 +3157,6 @@ export function POSTab({
                   <div className="max-h-48 overflow-y-auto admin-scrollbar divide-y divide-border/70 text-xs">
                     {activeTab.items.map((item, idx) => {
                       const lineGross = round2(item.unitPrice * item.quantity);
-                      const gstRate = Number(item.gstRate ?? 5);
-                      const lineTaxable = round2(lineGross / (1 + gstRate / 100));
-                      const lineGst = round2(lineGross - lineTaxable);
                       return (
                         <div key={`${item.productId}-${idx}`} className="py-2 first:pt-0 space-y-1">
                           <div className="flex items-start justify-between gap-2">
@@ -3295,7 +3238,7 @@ export function POSTab({
                     <div className="flex items-center justify-between text-xs">
                       <span className="font-bold text-foreground">Automatic Printer Target</span>
                       <span className="text-[11px] text-muted-foreground">
-                        {activeTab.printerTarget === "a4" ? "A4 Tax Invoice" : "Thermal Slip (80mm)"}
+                        {activeTab.printerTarget === "a4" ? "A4 Invoice" : "Thermal Slip (80mm)"}
                       </span>
                     </div>
                     <div className="grid grid-cols-2 gap-2">
@@ -3320,7 +3263,7 @@ export function POSTab({
                           ) : (
                             <>
                               <FileText className="size-3.5" />
-                              <span>A4 Tax Invoice</span>
+                              <span>A4 Invoice</span>
                             </>
                           )}
                         </button>
@@ -3505,38 +3448,6 @@ export function POSTab({
           </div>
           <div className="grid grid-cols-2 gap-2">
             <div>
-              <label className="mb-1 block font-bold text-muted-foreground">HSN Code</label>
-              <select
-                value={customHsn}
-                onChange={(e) => {
-                  const code = e.target.value;
-                  setCustomHsn(code);
-                  const preset = HSN_PRESET_LIST.find((h) => h.hsnCode === code);
-                  if (preset) setCustomGst(String(preset.defaultGstRate));
-                }}
-                className="w-full rounded-xl border border-[var(--input)] bg-[var(--surface-subtle)] px-3 py-2 font-semibold text-foreground outline-none focus:bg-card focus:border-primary"
-              >
-                {HSN_PRESET_LIST.map((h) => (
-                  <option key={h.hsnCode} value={h.hsnCode}>
-                    {h.label}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label className="mb-1 block font-bold text-muted-foreground">GST Rate (%)</label>
-              <input
-                type="number"
-                min={0}
-                max={28}
-                value={customGst}
-                onChange={(e) => setCustomGst(e.target.value)}
-                className="w-full rounded-xl border border-[var(--input)] bg-[var(--surface-subtle)] px-3 py-2 font-bold tabular-nums text-foreground outline-none focus:bg-card focus:border-primary"
-              />
-            </div>
-          </div>
-          <div className="grid grid-cols-2 gap-2">
-            <div>
               <label className="mb-1 block font-bold text-muted-foreground">Size (optional)</label>
               <input
                 type="text"
@@ -3683,14 +3594,6 @@ export function POSTab({
                 placeholder="City"
                 className="rounded-xl border border-[var(--input)] bg-card px-3 py-2 text-foreground outline-none focus:border-primary"
               />
-              <input
-                type="text"
-                maxLength={15}
-                value={newCustGstin}
-                onChange={(e) => setNewCustGstin(normalizeGstin(e.target.value))}
-                placeholder="B2B GSTIN (optional, 15 chars)"
-                className="sm:col-span-2 rounded-xl border border-[var(--input)] bg-card px-3 py-2 font-mono uppercase text-foreground placeholder:normal-case placeholder:font-sans outline-none focus:border-primary"
-              />
             </div>
             <div className="flex justify-end">
               <button
@@ -3825,7 +3728,7 @@ export function POSTab({
                 )}
               </div>
               <span className="rounded-full border border-primary/25 bg-primary/12 px-3 py-1 font-bold text-primary tabular-nums">
-                HSN {detailProduct.hsnCode} · {detailProduct.gstRate}% GST
+                SKU {detailProduct.sku}
               </span>
             </div>
 
@@ -4262,6 +4165,27 @@ export function OneStepExchangeModal({
   const balanceDue = exchangeTotals.moneyCollected;
   const remainderCredit = round2(Math.max(0, returnCreditAmount - exchangeTotal));
 
+  const getDynamicMaxStock = (productId: string, variantId?: string) => {
+    const product = products.find((p) => p.id === productId);
+    if (!product) return 0;
+    const targetVar = variantId ? product.variants.find((v) => v.id === variantId) : undefined;
+    const baseStock = targetVar ? targetVar.stock : product.stock;
+    const restockBonus =
+      restockItems && selectedSale
+        ? selectedSale.items.reduce((sum, si, idx) => {
+            if (
+              !si.isCustom &&
+              si.productId === productId &&
+              (si.variantId || "") === (variantId || "")
+            ) {
+              return sum + (returnQtyByIdx[idx] || 0);
+            }
+            return sum;
+          }, 0)
+        : 0;
+    return baseStock + restockBonus;
+  };
+
   const addReplacementItem = (product: Product, variant?: ProductVariant) => {
     const targetVar =
       variant ||
@@ -4270,21 +4194,7 @@ export function OneStepExchangeModal({
           product.variants[0]
         : undefined);
 
-    const restockBonus =
-      restockItems && selectedSale
-        ? selectedSale.items.reduce((sum, si, idx) => {
-            if (
-              !si.isCustom &&
-              si.productId === product.id &&
-              (si.variantId || "") === (targetVar?.id || "")
-            ) {
-              return sum + (returnQtyByIdx[idx] || 0);
-            }
-            return sum;
-          }, 0)
-        : 0;
-
-    const maxStock = (targetVar ? targetVar.stock : product.stock) + restockBonus;
+    const maxStock = getDynamicMaxStock(product.id, targetVar?.id);
     if (maxStock <= 0) {
       toast.error(`${product.name} is out of stock.`);
       return;
@@ -4780,11 +4690,13 @@ export function OneStepExchangeModal({
                           type="button"
                           onClick={() =>
                             setReplacementItems((prev) =>
-                              prev.map((row, i) =>
-                                i === idx && row.quantity < row.maxStock
-                                  ? { ...row, quantity: row.quantity + 1 }
-                                  : row,
-                              ),
+                              prev.map((row, i) => {
+                                if (i !== idx) return row;
+                                const liveMax = getDynamicMaxStock(row.productId, row.variantId);
+                                return row.quantity < liveMax
+                                  ? { ...row, quantity: row.quantity + 1, maxStock: liveMax }
+                                  : row;
+                              }),
                             )
                           }
                           className="flex size-5 items-center justify-center rounded border border-border cursor-pointer"
@@ -4799,15 +4711,6 @@ export function OneStepExchangeModal({
                   ))}
                 </div>
               )}
-
-              <input
-                type="text"
-                maxLength={15}
-                value={customerGstin}
-                onChange={(e) => setEditedCustomerGstin(normalizeGstin(e.target.value))}
-                placeholder="Optional Customer GSTIN (15 chars)"
-                className="w-full rounded-xl border border-[var(--input)] bg-card px-3 py-1.5 font-mono text-[11px] uppercase text-foreground placeholder:normal-case placeholder:font-sans outline-none"
-              />
 
               <input
                 type="text"

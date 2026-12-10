@@ -3,6 +3,7 @@ import {
   requireAdminPermission,
   jsonOk,
   jsonError,
+  adjustCustomerForOrderChange,
   generateId,
   restoreOrderRemainingStock,
 } from "@/lib/db";
@@ -69,6 +70,9 @@ export async function POST(req: Request) {
           ) {
             restoreOrderRemainingStock(db, order);
           }
+          if (order.status !== "cancelled" && order.status !== "refunded") {
+            adjustCustomerForOrderChange(db, order, -1);
+          }
         }
         affected = toDelete.length;
         db.orders = db.orders.filter((o) => !idSet.has(o.id));
@@ -121,6 +125,7 @@ export async function POST(req: Request) {
           }
           affected++;
           order.status = "cancelled";
+          adjustCustomerForOrderChange(db, order, -1);
           if (!order.stockRestored) {
             restoreOrderRemainingStock(db, order);
             order.stockRestored = true;

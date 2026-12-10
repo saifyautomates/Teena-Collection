@@ -281,7 +281,7 @@ export function DashboardTab({
   const costSharePct =
     metrics.netSales > 0 ? Math.round((metrics.totalCogs / metrics.netSales) * 100) : 0;
   const marginDisplayPct =
-    metrics.netSales > 0 ? Math.round(metrics.profitMarginPct) : 0;
+    metrics.netSales > 0 ? metrics.profitMarginPct : 0;
 
   const activeVouchersCount = useMemo(
     () => returnVouchers.filter((v) => v.status === "active" && v.remainingBalance > 0).length,
@@ -310,19 +310,30 @@ export function DashboardTab({
     const cashRefundsTotal = round2(
       periodPosReturns
         .filter((r) => r.refundMethod === "Cash")
-        .reduce((sum, r) => sum + Math.max(0, Number(r.totalRefund || 0)), 0),
+        .reduce(
+          (sum, r) =>
+            sum + Math.max(0, round2(Number(r.totalRefund || 0) - Number(r.dueOffsetAmount || 0))),
+          0,
+        ),
     );
     const upiRefundsTotal = round2(
       periodPosReturns
         .filter((r) => r.refundMethod === "UPI")
-        .reduce((sum, r) => sum + Math.max(0, Number(r.totalRefund || 0)), 0),
+        .reduce(
+          (sum, r) =>
+            sum + Math.max(0, round2(Number(r.totalRefund || 0) - Number(r.dueOffsetAmount || 0))),
+          0,
+        ),
     );
     const creditRefundsBySale = new Map<string, number>();
     for (const r of periodPosReturns) {
       if (r.refundMethod === "StoreCredit") {
         creditRefundsBySale.set(
           r.posSaleId,
-          round2((creditRefundsBySale.get(r.posSaleId) || 0) + Math.max(0, Number(r.totalRefund || 0))),
+          round2(
+            (creditRefundsBySale.get(r.posSaleId) || 0) +
+              Math.max(0, round2(Number(r.totalRefund || 0) - Number(r.dueOffsetAmount || 0))),
+          ),
         );
       }
     }
@@ -424,26 +435,47 @@ export function DashboardTab({
       );
     }
 
+    const onlineRefundsByOrder = new Map<string, number>();
+    for (const r of db?.onlineReturns || []) {
+      if (r.status !== "refunded") continue;
+      onlineRefundsByOrder.set(
+        r.orderId,
+        round2((onlineRefundsByOrder.get(r.orderId) || 0) + Math.max(0, Number(r.refundAmount || 0))),
+      );
+    }
+
     const onlineRows: UnifiedSaleRow[] = orders
-      .filter((o) => o.status !== "cancelled" && reportingBounds.inCurrentPeriod(o.createdAt))
-      .map((o) => ({
-        key: `online-${o.id}`,
-        refNumber: o.orderNumber,
-        rawId: o.id,
-        customer: o.customerName || "Online Customer",
-        phone: o.customerPhone || "",
-        amount: Number(o.total || 0),
-        paymentMethod: o.paymentMethod,
-        status: o.status,
-        source: "Online",
-        channelLabel: o.channel === "WhatsApp" ? "WhatsApp" : "Online Store",
-        createdAt: o.createdAt,
-        itemCount: (o.items || []).reduce((s, it) => s + Math.max(0, Number(it.quantity || 0)), 0),
-        itemsSummary:
-          (o.items || [])
-            .map((i) => `${i.name}${i.quantity > 1 ? ` ×${i.quantity}` : ""}`)
-            .join(", ") || "Order items",
-      }));
+      .filter(
+        (o) =>
+          o.status !== "cancelled" &&
+          o.status !== "refunded" &&
+          o.paymentStatus !== "refunded" &&
+          reportingBounds.inCurrentPeriod(o.createdAt),
+      )
+      .map((o) => {
+        const netOrderAmt = Math.max(
+          0,
+          round2(Number(o.total || 0) - (onlineRefundsByOrder.get(o.id) || 0)),
+        );
+        return {
+          key: `online-${o.id}`,
+          refNumber: o.orderNumber,
+          rawId: o.id,
+          customer: o.customerName || "Online Customer",
+          phone: o.customerPhone || "",
+          amount: netOrderAmt,
+          paymentMethod: o.paymentMethod,
+          status: o.status,
+          source: "Online",
+          channelLabel: o.channel === "WhatsApp" ? "WhatsApp" : "Online Store",
+          createdAt: o.createdAt,
+          itemCount: (o.items || []).reduce((s, it) => s + Math.max(0, Number(it.quantity || 0)), 0),
+          itemsSummary:
+            (o.items || [])
+              .map((i) => `${i.name}${i.quantity > 1 ? ` ×${i.quantity}` : ""}`)
+              .join(", ") || "Order items",
+        };
+      });
 
     const posRows: UnifiedSaleRow[] = posSales
       .filter((s) => s.status !== "voided" && reportingBounds.inCurrentPeriod(s.createdAt))
@@ -1454,7 +1486,7 @@ export function DashboardTab({
               <span>POS Sales &amp; Transactions History</span>
             </h3>
             <p className="text-xs text-muted-foreground mt-0.5">
-              Click any transaction row to inspect items, GST breakdown, and print Thermal / A4 receipts.
+              Click any transaction row to inspect items and print Thermal / A4 receipts.
             </p>
           </div>
 

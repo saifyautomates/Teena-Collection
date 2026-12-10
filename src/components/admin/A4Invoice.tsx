@@ -139,7 +139,7 @@ export function A4Invoice({
 
       const ok = await printHtmlDocument(html, {
         pageSize: "a4",
-        title: `Tax Invoice ${docNumber}`,
+        title: `Invoice ${docNumber}`,
       });
       if (ok) {
         setPrintStatus("success");

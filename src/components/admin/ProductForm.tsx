@@ -88,7 +88,7 @@ const ETHNIC_TEMPLATES: EthnicTemplate[] = [
   {
     id: "banarasi-saree",
     label: "Banarasi Silk Saree",
-    badge: "5007 · 5%",
+    badge: "Handloom",
     categorySlug: "handloom-sarees",
     collectionTag: "Heritage Weaves",
     hsnCode: "5007",
@@ -109,7 +109,7 @@ const ETHNIC_TEMPLATES: EthnicTemplate[] = [
   {
     id: "anarkali-suit",
     label: "Anarkali Suit Set",
-    badge: "6204 · 12%",
+    badge: "Suit Set",
     categorySlug: "designer-suits",
     collectionTag: "Festive Edit",
     hsnCode: "6204",
@@ -130,7 +130,7 @@ const ETHNIC_TEMPLATES: EthnicTemplate[] = [
   {
     id: "bridal-lehenga",
     label: "Bridal Lehenga",
-    badge: "6204 · 12%",
+    badge: "Bridal",
     categorySlug: "festive-bridal",
     collectionTag: "Bridal Trousseau",
     hsnCode: "6204",
@@ -151,7 +151,7 @@ const ETHNIC_TEMPLATES: EthnicTemplate[] = [
   {
     id: "cotton-kurti",
     label: "Cotton Kurti Set",
-    badge: "5208 · 5%",
+    badge: "Daily Wear",
     categorySlug: "everyday-ethnic",
     collectionTag: "Daily Grace",
     hsnCode: "5208",
@@ -514,7 +514,6 @@ function ProductFormInner({
       ...prev,
       categoryId: matchedCat?.id || prev.categoryId,
       hsnCode: matchedTpl.hsnCode,
-      gstRate: resolveGstRateForHsn(matchedTpl.hsnCode, prev.price || matchedTpl.price),
       description:
         prev.description.trim() ||
         `Crafted for Teena Collection, this ${title} showcases refined handloom artistry, rich colour depth, and comfortable boutique tailoring.`,
@@ -527,7 +526,7 @@ function ProductFormInner({
             ? Math.round(prev.price * 1.35)
             : matchedTpl.mrp,
     }));
-    toast.success("Auto-filled category, HSN/GST & boutique details.");
+    toast.success("Auto-filled category & boutique details.");
   };
 
   const handleAddColor = () => {
@@ -1025,14 +1024,7 @@ function ProductFormInner({
                   placeholder="0"
                   onChange={(e) => {
                     const nextPrice = Math.max(0, Number(e.target.value) || 0);
-                    setDraft((prev) => ({
-                      ...prev,
-                      price: nextPrice,
-                      gstRate:
-                        prev.hsnCode === "6204"
-                          ? resolveGstRateForHsn("6204", nextPrice)
-                          : prev.gstRate,
-                    }));
+                    setField("price", nextPrice);
                   }}
                 />
               </label>

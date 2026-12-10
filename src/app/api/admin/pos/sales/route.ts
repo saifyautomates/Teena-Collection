@@ -444,6 +444,22 @@ export async function POST(req: Request) {
         }
       }
 
+      const rawCustNameCheck = String(body?.customerName || "").trim();
+      const rawCustPhoneCheck = phoneDigits(String(body?.customerPhone || ""));
+      const rawCustIdCheck = body?.customerId ? String(body.customerId).trim() : "";
+      if (
+        (paymentMethod === "Due" || moneyCollected < totals.moneyCollected - 0.01) &&
+        !rawCustIdCheck &&
+        rawCustPhoneCheck.length < 10 &&
+        (!rawCustNameCheck || rawCustNameCheck.toLowerCase() === "walk-in customer")
+      ) {
+        return {
+          error:
+            "Select a named customer or enter a 10-digit phone number to record a Due or partial-payment bill.",
+          status: 400 as const,
+        };
+      }
+
       const stockCheck = validateAndDecrementCatalogStock(db.products, resolvedItems);
       if (!stockCheck.ok) {
         return { error: stockCheck.error, status: 409 as const };
@@ -578,6 +594,7 @@ export async function POST(req: Request) {
         discountValue,
         discountAmount: finalDiscountAmount,
         couponCode: coupon && totals.couponDiscount > 0 ? coupon.code : undefined,
+        couponDiscount: coupon && totals.couponDiscount > 0 ? totals.couponDiscount : 0,
         creditVoucherCode: voucher && creditApplied > 0 ? voucher.code : undefined,
         creditApplied,
         taxableSubtotal: totals.taxableSubtotal,

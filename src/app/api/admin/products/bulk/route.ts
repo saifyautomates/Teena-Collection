@@ -88,6 +88,14 @@ export async function POST(req: Request) {
             prod.isActive = false;
           } else if (action === "restore") {
             prod.isActive = true;
+            if (prod.stock <= 0) {
+              if (prod.variants.length > 0) {
+                prod.variants[0].stock = 1;
+                syncProductStockFromVariants(prod);
+              } else {
+                prod.stock = 1;
+              }
+            }
           }
           prod.updatedAt = ts;
         }

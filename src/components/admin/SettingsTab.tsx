@@ -34,7 +34,7 @@ export function SettingsTab() {
         }),
       });
       setDraft(null);
-      toast.success("Boutique settings saved for POS billing, GST invoices & receipts!");
+      toast.success("Boutique settings saved for POS billing & receipts!");
     } catch {
       // handled by apiFetch
     } finally {
@@ -53,7 +53,7 @@ export function SettingsTab() {
             Boutique &amp; System Settings
           </h2>
           <p className="text-xs text-muted-foreground mt-0.5">
-            Manage Teena Collection boutique identity, contact details, address, and GSTIN used across POS billing, A4 tax invoices, and thermal receipts.
+            Manage Teena Collection boutique identity, contact details, and address used across POS billing, A4 invoices, and thermal receipts.
           </p>
         </div>
 

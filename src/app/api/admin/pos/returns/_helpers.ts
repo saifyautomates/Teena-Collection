@@ -241,13 +241,14 @@ export function preserveExchangeCreditOnSaleReversal(
   sale: POSSale,
   ts: string,
   actionLabel: "void" | "deletion",
-): void {
-  if (!sale.exchangeReturnId) return;
+): { linkedReturn?: POSReturn; voucher?: ReturnVoucher } {
+  if (!sale.exchangeReturnId) return {};
   const linkedReturn = db.posReturns.find(
     (r) => r.id === sale.exchangeReturnId || r.exchangeSaleId === sale.id,
   );
-  if (!linkedReturn) return;
+  if (!linkedReturn) return {};
 
+  let affectedVoucher: ReturnVoucher | undefined;
   const creditToPreserve = round2(
     sale.exchangeCreditApplied || linkedReturn.exchangeCreditApplied || 0,
   );
@@ -270,10 +271,11 @@ export function preserveExchangeCreditOnSaleReversal(
         note: `Restored exchange credit on ${actionLabel} of 1-step exchange bill ${sale.invoiceNumber}`,
         createdAt: ts,
       });
+      affectedVoucher = existingVoucher;
     } else {
       const code = generateUniqueVoucherCode(db);
       if (code) {
-        db.returnVouchers.unshift({
+        const createdVoucher: ReturnVoucher = {
           id: generateId("vch"),
           code,
           customerId: linkedReturn.customerId,
@@ -295,12 +297,15 @@ export function preserveExchangeCreditOnSaleReversal(
           ],
           createdAt: ts,
           updatedAt: ts,
-        });
+        };
+        db.returnVouchers.unshift(createdVoucher);
         linkedReturn.voucherCode = code;
+        affectedVoucher = createdVoucher;
       }
     }
   }
 
   linkedReturn.exchangeSaleId = undefined;
   linkedReturn.exchangeCreditApplied = 0;
+  return { linkedReturn, voucher: affectedVoucher };
 }

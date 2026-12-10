@@ -150,8 +150,33 @@ export async function POST(req: Request) {
         (sum, r) => round2(sum + r.totalRefund),
         0,
       );
+      const priorCashRefunds = priorReturnsForSale
+        .filter((r) => r.refundMethod !== "StoreCredit")
+        .reduce(
+          (sum, r) =>
+            round2(sum + Math.max(0, round2(r.totalRefund - Number(r.dueOffsetAmount || 0)))),
+          0,
+        );
       const maxRemainingRefund = round2(
         Math.max(0, originalSale.total - priorRefunds),
+      );
+      const origCashCollected =
+        originalSale.paymentMethod === "Due"
+          ? typeof originalSale.moneyCollected === "number" &&
+            Number.isFinite(originalSale.moneyCollected)
+            ? originalSale.moneyCollected
+            : 0
+          : typeof originalSale.moneyCollected === "number" &&
+              Number.isFinite(originalSale.moneyCollected)
+            ? originalSale.moneyCollected
+            : round2(Math.max(0, originalSale.total - (originalSale.creditApplied || 0)));
+      const origPaidNet = round2(
+        Math.min(originalSale.total, Math.max(0, Number(originalSale.creditApplied || 0))) +
+          Math.max(0, round2(origCashCollected - priorCashRefunds)),
+      );
+      const unpaidDueBeforeExchange = Math.max(
+        0,
+        round2(Math.max(0, originalSale.total - priorRefunds) - origPaidNet),
       );
       if (originalSale.total > 0 && maxRemainingRefund <= 0) {
         return {
@@ -250,13 +275,7 @@ export async function POST(req: Request) {
             }
           }
 
-          const resolvedUnitCost =
-            reqItem?.unitCost !== undefined &&
-            reqItem.unitCost !== null &&
-            Number.isFinite(Number(reqItem.unitCost)) &&
-            Number(reqItem.unitCost) >= 0
-              ? round2(Number(reqItem.unitCost))
-              : round2(Number(saleItem.unitCost || 0));
+          const resolvedUnitCost = round2(Number(saleItem.unitCost || 0));
 
           const isCustom = Boolean(saleItem.isCustom || reqItem?.isCustom);
 
@@ -475,12 +494,17 @@ export async function POST(req: Request) {
         });
       }
 
+      const exchangeDueOffset = Math.min(returnCreditAmount, unpaidDueBeforeExchange);
+      const usableReturnCredit = round2(
+        Math.max(0, returnCreditAmount - exchangeDueOffset),
+      );
+
       // 5. Compute Exchange Totals & Split Validation
       const exchangeTotals =
         resolvedExchangeItems.length > 0
           ? calculatePosTotals({
               items: resolvedExchangeItems,
-              creditApplied: returnCreditAmount,
+              creditApplied: usableReturnCredit,
             })
           : null;
 
@@ -488,11 +512,14 @@ export async function POST(req: Request) {
       const appliedCredit = exchangeTotals
         ? exchangeTotals.creditApplied
         : 0;
-      const balanceDue = exchangeTotals
-        ? exchangeTotals.moneyCollected
-        : 0;
+      const balanceDue =
+        paymentMethod === "Due"
+          ? 0
+          : exchangeTotals
+            ? exchangeTotals.moneyCollected
+            : 0;
       const remainingCredit = round2(
-        Math.max(0, returnCreditAmount - exchangeTotal),
+        Math.max(0, usableReturnCredit - exchangeTotal),
       );
 
       let splitBreakdown: POSSale["splitBreakdown"] = undefined;
@@ -700,6 +727,7 @@ export async function POST(req: Request) {
         customerPhone,
         items: returnItems,
         totalRefund: returnCreditAmount,
+        dueOffsetAmount: exchangeDueOffset > 0 ? exchangeDueOffset : undefined,
         reason,
         notes,
         refundMethod: "StoreCredit",

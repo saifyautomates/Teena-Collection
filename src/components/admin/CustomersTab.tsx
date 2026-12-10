@@ -21,7 +21,7 @@ import {
 } from "lucide-react";
 import { useAdminStore } from "@/lib/admin-store";
 import type { Customer, Order, POSSale, POSReturn } from "@/lib/types";
-import { formatINR, isValidGstin, normalizeGstin, round2 } from "@/lib/pricing";
+import { formatINR, round2 } from "@/lib/pricing";
 import { formatISTDate, formatISTDateTime, toEpochMs } from "@/lib/date-utils";
 import { useToast } from "@/components/admin/ui/Toast";
 import { ConfirmDialog, Modal } from "@/components/admin/ui/Overlays";
@@ -477,13 +477,8 @@ export function CustomersTab({ initialCustomerId, deepLinkToken }: CustomersTabP
 
     const trimmedName = formName.trim();
     const trimmedPhone = formPhone.trim();
-    const normalizedGstin = normalizeGstin(formGstin);
     if (!trimmedName || !trimmedPhone) {
       setFormError("Customer name and mobile phone are required.");
-      return;
-    }
-    if (normalizedGstin && !isValidGstin(normalizedGstin)) {
-      setFormError("Invalid 15-character GSTIN format (e.g. 08AABCT1234F1Z5).");
       return;
     }
 
@@ -495,7 +490,6 @@ export function CustomersTab({ initialCustomerId, deepLinkToken }: CustomersTabP
         email: formEmail.trim(),
         city: formCity.trim() || "Kota",
         address: formAddress.trim(),
-        customerGstin: normalizedGstin,
         channel: editingCustomer?.channel || "POS",
       };
       if (editingCustomer) {
@@ -663,7 +657,7 @@ export function CustomersTab({ initialCustomerId, deepLinkToken }: CustomersTabP
                     setSearch(e.target.value);
                     setCurrentPage(1);
                   }}
-                  placeholder="Search name, phone, email, city, GSTIN…"
+                  placeholder="Search name, phone, email, city…"
                   aria-label="Search customers"
                   className="w-full rounded-full border border-[var(--input)] bg-[var(--surface-subtle)] py-2 pl-10 pr-8 text-xs text-foreground outline-none focus:bg-card focus:border-primary focus:ring-2 focus:ring-primary/15 transition"
                 />
@@ -869,7 +863,7 @@ export function CustomersTab({ initialCustomerId, deepLinkToken }: CustomersTabP
                                 type="button"
                                 onClick={() => openEditCustomerModal(c)}
                                 aria-label={`Edit ${c.name}`}
-                                title="Edit Customer & GSTIN"
+                                title="Edit Customer"
                                 className="inline-flex items-center justify-center rounded-xl border border-border bg-card p-1.5 text-foreground hover:bg-[var(--surface-hover)] transition cursor-pointer"
                               >
                                 <Pencil className="size-3.5 text-primary" />
@@ -1040,12 +1034,6 @@ export function CustomersTab({ initialCustomerId, deepLinkToken }: CustomersTabP
                       <span>{activeDetailCustomer.email}</span>
                     </p>
                   )}
-                  {activeDetailCustomer.customerGstin && (
-                    <p className="flex items-center gap-1.5 font-mono font-bold text-amber-800 dark:text-amber-300">
-                      <Building2 className="size-3.5" />
-                      <span>GSTIN: {activeDetailCustomer.customerGstin}</span>
-                    </p>
-                  )}
                 </div>
               </div>
 
@@ -1208,13 +1196,13 @@ export function CustomersTab({ initialCustomerId, deepLinkToken }: CustomersTabP
         onConfirm={() => void handleBulkDelete()}
       />
 
-      {/* Add / Edit Customer Modal (with B2B GSTIN) */}
+      {/* Add / Edit Customer Modal */}
       <Modal
         open={formModalOpen}
         onClose={() => !savingCustomer && setFormModalOpen(false)}
         maxWidthClass="max-w-lg"
         title={editingCustomer ? `Edit Customer — ${editingCustomer.name}` : "Add New Customer"}
-        subtitle="Store walk-in contact details and optional 15-character B2B GSTIN"
+        subtitle="Store walk-in contact details and city"
       >
         <form onSubmit={handleSaveCustomerForm} className="space-y-3 text-xs">
           {formError && (

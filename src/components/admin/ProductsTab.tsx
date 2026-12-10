@@ -536,9 +536,15 @@ export function ProductsTab({
           if (action === "restore") {
             return {
               ...prev,
-              products: prev.products.map((p) =>
-                idSet.has(p.id) ? { ...p, isActive: true } : p,
-              ),
+              products: prev.products.map((p) => {
+                if (!idSet.has(p.id)) return p;
+                if (p.stock > 0) return { ...p, isActive: true };
+                if (p.variants.length > 0) {
+                  const nextVars = p.variants.map((v, i) => (i === 0 ? { ...v, stock: 1 } : v));
+                  return { ...p, isActive: true, stock: 1, variants: nextVars };
+                }
+                return { ...p, isActive: true, stock: 1 };
+              }),
             };
           }
           if (action === "set_stock") {

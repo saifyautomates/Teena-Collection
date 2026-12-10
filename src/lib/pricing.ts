@@ -285,7 +285,11 @@ export function calculateCartTotals({
   codFee = 0,
 }: {
   items: PricingLineInput[];
-  coupon?: Pick<Coupon, "discountType" | "discountValue" | "minimumOrderValue"> | null;
+  coupon?:
+    | (Pick<Coupon, "discountType" | "discountValue" | "minimumOrderValue"> & {
+        maximumDiscount?: number;
+      })
+    | null;
   freeDeliveryEnabled?: boolean;
   freeDeliveryThreshold?: number;
   standardShippingCharge?: number;
@@ -344,7 +348,11 @@ export function calculatePosTotals({
   items: PricingLineInput[];
   discountType?: "none" | "percentage" | "fixed";
   discountValue?: number;
-  coupon?: Pick<Coupon, "discountType" | "discountValue" | "minimumOrderValue"> | null;
+  coupon?:
+    | (Pick<Coupon, "discountType" | "discountValue" | "minimumOrderValue"> & {
+        maximumDiscount?: number;
+      })
+    | null;
   creditApplied?: number;
   finalPaidOverride?: number;
   autoRoundOff?: boolean;

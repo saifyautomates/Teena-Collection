@@ -104,7 +104,7 @@ export async function POST(
         }
       }
 
-      preserveExchangeCreditOnSaleReversal(db, sale, ts, "void");
+      const exchangeReversal = preserveExchangeCreditOnSaleReversal(db, sale, ts, "void");
 
       if (sale.couponCode) {
         const coupon = db.coupons.find(
@@ -113,10 +113,13 @@ export async function POST(
         if (coupon) {
           coupon.usageCount = Math.max(0, coupon.usageCount - 1);
           coupon.totalRevenue = Math.max(0, round2(coupon.totalRevenue - sale.total));
-          const couponSavings = Math.min(
-            Math.max(0, sale.discountAmount),
-            calculateCouponDiscount(sale.subtotal, coupon),
-          );
+          const couponSavings =
+            sale.couponDiscount !== undefined
+              ? Math.max(0, sale.couponDiscount)
+              : Math.min(
+                  Math.max(0, sale.discountAmount),
+                  calculateCouponDiscount(sale.subtotal, coupon),
+                );
           coupon.totalSavings = Math.max(0, round2(coupon.totalSavings - couponSavings));
         }
       }
@@ -158,6 +161,8 @@ export async function POST(
 
       return {
         sale,
+        voucher: exchangeReversal.voucher,
+        linkedReturn: exchangeReversal.linkedReturn,
         alreadyVoided: false,
         notifications: db.notifications.slice(0, 30),
         status: 200 as const,
@@ -169,6 +174,8 @@ export async function POST(
     }
     return jsonOk({
       sale: result.sale,
+      voucher: result.voucher,
+      linkedReturn: result.linkedReturn,
       alreadyVoided: result.alreadyVoided,
       notifications: result.notifications,
     });

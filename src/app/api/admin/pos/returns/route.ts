@@ -105,13 +105,30 @@ export async function POST(req: Request) {
       );
       const priorCashRefunds = priorReturnsForSale
         .filter((r) => r.refundMethod !== "StoreCredit")
-        .reduce((sum, r) => round2(sum + r.totalRefund), 0);
+        .reduce(
+          (sum, r) =>
+            round2(sum + Math.max(0, round2(r.totalRefund - Number(r.dueOffsetAmount || 0)))),
+          0,
+        );
       const maxRemainingRefund = round2(Math.max(0, sale.total - priorRefunds));
       const saleCashCollected =
-        typeof sale.moneyCollected === "number" && Number.isFinite(sale.moneyCollected)
-          ? sale.moneyCollected
-          : round2(Math.max(0, sale.total - (sale.creditApplied || 0)));
+        sale.paymentMethod === "Due"
+          ? typeof sale.moneyCollected === "number" && Number.isFinite(sale.moneyCollected)
+            ? sale.moneyCollected
+            : 0
+          : typeof sale.moneyCollected === "number" && Number.isFinite(sale.moneyCollected)
+            ? sale.moneyCollected
+            : round2(Math.max(0, sale.total - (sale.creditApplied || 0)));
       const maxRemainingCashRefund = round2(Math.max(0, saleCashCollected - priorCashRefunds));
+      const netSaleValueBeforeThisReturn = Math.max(0, round2(sale.total - priorRefunds));
+      const netPaidBeforeThisReturn = round2(
+        Math.min(sale.total, Math.max(0, Number(sale.creditApplied || 0))) +
+          maxRemainingCashRefund,
+      );
+      const unpaidDueBeforeReturn = Math.max(
+        0,
+        round2(netSaleValueBeforeThisReturn - netPaidBeforeThisReturn),
+      );
       if (sale.total > 0 && maxRemainingRefund <= 0) {
         return {
           error: `POS sale ${sale.invoiceNumber} has already been fully refunded.`,
@@ -262,9 +279,12 @@ export async function POST(req: Request) {
         };
       }
 
-      if (refundMethod !== "StoreCredit" && totalRefund > maxRemainingCashRefund) {
+      const dueOffsetAmount = Math.min(totalRefund, unpaidDueBeforeReturn);
+      const netRefundAfterDue = round2(Math.max(0, totalRefund - dueOffsetAmount));
+
+      if (refundMethod !== "StoreCredit" && netRefundAfterDue > maxRemainingCashRefund) {
         return {
-          error: `${refundMethod} refund (₹${totalRefund}) exceeds remaining cash/UPI/card collected on ${sale.invoiceNumber} (₹${maxRemainingCashRefund}). Issue Store Credit for the credit-settled portion.`,
+          error: `${refundMethod} refund (₹${netRefundAfterDue}) exceeds remaining cash/UPI/card collected on ${sale.invoiceNumber} (₹${maxRemainingCashRefund}). Issue Store Credit for the credit-settled portion.`,
           status: 409 as const,
         };
       }
@@ -276,15 +296,25 @@ export async function POST(req: Request) {
       }, 100);
       const returnNumber = `RET-POS-${maxRetNum + 1}`;
 
+      const saleHasNamedCustomer =
+        Boolean(sale.customerId) ||
+        Boolean(sale.customerPhone && phoneDigits(sale.customerPhone).length >= 10);
       const customerName = String(
-        body?.customerName || sale.customerName || "Walk-in Customer",
+        sale.customerName || body?.customerName || "Walk-in Customer",
       ).trim();
-      let customerPhone = overrideCustomerPhone;
+      let customerPhone = saleHasNamedCustomer ? sale.customerPhone : overrideCustomerPhone;
       if (!customerPhone && sale.customerPhone) {
         const salePhoneCheck = parseIndianPhone(sale.customerPhone);
         customerPhone = salePhoneCheck.ok ? salePhoneCheck.normalized : sale.customerPhone;
+      } else if (customerPhone) {
+        const salePhoneCheck = parseIndianPhone(customerPhone);
+        customerPhone = salePhoneCheck.ok ? salePhoneCheck.normalized : customerPhone;
       }
-      let customerId = body?.customerId ? String(body.customerId).trim() || undefined : sale.customerId;
+      let customerId = saleHasNamedCustomer
+        ? sale.customerId
+        : body?.customerId
+          ? String(body.customerId).trim() || undefined
+          : undefined;
 
       const phone10 = customerPhone ? phoneDigits(customerPhone) : "";
       const linkedCustomer = customerId
@@ -297,7 +327,7 @@ export async function POST(req: Request) {
       }
 
       let voucher: ReturnVoucher | undefined;
-      if (refundMethod === "StoreCredit" && totalRefund > 0) {
+      if (refundMethod === "StoreCredit" && netRefundAfterDue > 0) {
         const code = generateUniqueVoucherCode(db);
         if (!code) {
           return {
@@ -313,16 +343,19 @@ export async function POST(req: Request) {
           customerName,
           customerPhone: customerPhone || "",
           sourceInvoiceNumber: sale.invoiceNumber,
-          originalAmount: totalRefund,
-          remainingBalance: totalRefund,
+          originalAmount: netRefundAfterDue,
+          remainingBalance: netRefundAfterDue,
           status: "active",
           ledger: [
             {
               id: generateId("led"),
               type: "CREDIT_ISSUED",
-              amount: totalRefund,
+              amount: netRefundAfterDue,
               reference: returnNumber,
-              note: `Issued on POS return (${reason})`,
+              note:
+                dueOffsetAmount > 0
+                  ? `Issued on POS return (${reason}) · ₹${dueOffsetAmount} cleared unpaid due`
+                  : `Issued on POS return (${reason})`,
               createdAt: ts,
             },
           ],
@@ -369,6 +402,7 @@ export async function POST(req: Request) {
         customerPhone,
         items: returnItems,
         totalRefund,
+        dueOffsetAmount: dueOffsetAmount > 0 ? dueOffsetAmount : undefined,
         reason,
         notes,
         refundMethod,
@@ -387,7 +421,7 @@ export async function POST(req: Request) {
           recipientPhone: customerPhone,
           recipientName: customerName,
           message: voucher
-            ? `Teena Collection: Return ${returnNumber} processed. Store Credit Voucher ${voucher.code} (₹${totalRefund.toLocaleString("en-IN")}) issued.`
+            ? `Teena Collection: Return ${returnNumber} processed. Store Credit Voucher ${voucher.code} (₹${netRefundAfterDue.toLocaleString("en-IN")}) issued.`
             : `Teena Collection: Return ${returnNumber} processed for ₹${totalRefund.toLocaleString("en-IN")} via ${refundMethod}.`,
           referenceNumber: returnNumber,
           status: "SENT",

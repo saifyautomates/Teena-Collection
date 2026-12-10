@@ -553,11 +553,18 @@ function applyMutationPatch(
         });
       }
       if (sale.exchangeReturnId) {
-        nextReturns = nextReturns.map((r) =>
-          r.id === sale.exchangeReturnId || r.exchangeSaleId === sale.id
-            ? { ...r, exchangeCreditApplied: 0 }
-            : r,
-        );
+        const returnedLinked = data.linkedReturn as POSReturn | undefined;
+        nextReturns = returnedLinked
+          ? upsertById(nextReturns, returnedLinked, false)
+          : nextReturns.map((r) =>
+              r.id === sale.exchangeReturnId || r.exchangeSaleId === sale.id
+                ? { ...r, exchangeCreditApplied: 0, exchangeSaleId: undefined }
+                : r,
+            );
+      }
+      const returnedVoucher = data.voucher as ReturnVoucher | undefined;
+      if (returnedVoucher) {
+        nextVouchers = upsertById(nextVouchers, returnedVoucher, true);
       }
       nextCustomers = updateCustomerOnList(
         nextCustomers,
@@ -611,11 +618,18 @@ function applyMutationPatch(
         });
       }
       if (prevSale.exchangeReturnId) {
-        nextReturns = nextReturns.map((r) =>
-          r.id === prevSale.exchangeReturnId || r.exchangeSaleId === prevSale.id
-            ? { ...r, exchangeSaleId: undefined, exchangeCreditApplied: 0 }
-            : r,
-        );
+        const returnedLinked = data.linkedReturn as POSReturn | undefined;
+        nextReturns = returnedLinked
+          ? upsertById(nextReturns, returnedLinked, false)
+          : nextReturns.map((r) =>
+              r.id === prevSale.exchangeReturnId || r.exchangeSaleId === prevSale.id
+                ? { ...r, exchangeSaleId: undefined, exchangeCreditApplied: 0 }
+                : r,
+            );
+      }
+      const returnedVoucher = data.voucher as ReturnVoucher | undefined;
+      if (returnedVoucher) {
+        nextVouchers = upsertById(nextVouchers, returnedVoucher, true);
       }
       nextCustomers = updateCustomerOnList(
         nextCustomers,
@@ -975,17 +989,7 @@ export function AdminDataProvider({ children }: { children: React.ReactNode }) {
         setDemoBootstrapEnabled(false);
       }
     } catch {
-      if (typeof window !== "undefined") {
-      try {
-        window.localStorage.removeItem("teena_pos_tabs_v1");
-        window.localStorage.removeItem("teena_pos_active_tab_v1");
-        window.localStorage.removeItem("teena_pos_offline_sync_lock_v1");
-        window.sessionStorage.removeItem("teena_pending_pos_scan");
-      } catch {
-        // ignore storage errors
-      }
-    }
-    if (mountedRef.current) {
+      if (mountedRef.current) {
         setDemoBootstrapEnabled(false);
       }
     }
@@ -1124,17 +1128,7 @@ export function AdminDataProvider({ children }: { children: React.ReactNode }) {
           return true;
         } catch (err) {
           const msg = (err as Error).message || "Failed to load admin data.";
-          if (typeof window !== "undefined") {
-      try {
-        window.localStorage.removeItem("teena_pos_tabs_v1");
-        window.localStorage.removeItem("teena_pos_active_tab_v1");
-        window.localStorage.removeItem("teena_pos_offline_sync_lock_v1");
-        window.sessionStorage.removeItem("teena_pending_pos_scan");
-      } catch {
-        // ignore storage errors
-      }
-    }
-    if (mountedRef.current) {
+          if (mountedRef.current) {
             setError(msg);
             if (!silent) {
               toast.error(msg);
@@ -1145,17 +1139,7 @@ export function AdminDataProvider({ children }: { children: React.ReactNode }) {
           if (promise && targetRef.current?.promise === promise) {
             targetRef.current = null;
           }
-          if (typeof window !== "undefined") {
-      try {
-        window.localStorage.removeItem("teena_pos_tabs_v1");
-        window.localStorage.removeItem("teena_pos_active_tab_v1");
-        window.localStorage.removeItem("teena_pos_offline_sync_lock_v1");
-        window.sessionStorage.removeItem("teena_pending_pos_scan");
-      } catch {
-        // ignore storage errors
-      }
-    }
-    if (mountedRef.current) {
+          if (mountedRef.current) {
             setLoading(false);
             setRefreshing(false);
           }
@@ -1471,17 +1455,7 @@ export function AdminDataProvider({ children }: { children: React.ReactNode }) {
             parsed.data,
             rest.body,
           );
-        if (typeof window !== "undefined") {
-      try {
-        window.localStorage.removeItem("teena_pos_tabs_v1");
-        window.localStorage.removeItem("teena_pos_active_tab_v1");
-        window.localStorage.removeItem("teena_pos_offline_sync_lock_v1");
-        window.sessionStorage.removeItem("teena_pending_pos_scan");
-      } catch {
-        // ignore storage errors
-      }
-    }
-    if (mountedRef.current) {
+        if (mountedRef.current) {
           setDb((prev) => {
             if (!prev) return prev;
             let next = optimisticPatch

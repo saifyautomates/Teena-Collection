@@ -94,10 +94,13 @@ export async function DELETE(
         if (coupon) {
           coupon.usageCount = Math.max(0, coupon.usageCount - 1);
           coupon.totalRevenue = Math.max(0, round2(coupon.totalRevenue - sale.total));
-          const couponSavings = Math.min(
-            Math.max(0, sale.discountAmount),
-            calculateCouponDiscount(sale.subtotal, coupon),
-          );
+          const couponSavings =
+            sale.couponDiscount !== undefined
+              ? Math.max(0, sale.couponDiscount)
+              : Math.min(
+                  Math.max(0, sale.discountAmount),
+                  calculateCouponDiscount(sale.subtotal, coupon),
+                );
           coupon.totalSavings = Math.max(0, round2(coupon.totalSavings - couponSavings));
         }
       }
@@ -107,7 +110,7 @@ export async function DELETE(
         : sale.customerPhone
           ? db.customers.find(
               (c) =>
-                phoneDigits(sale.customerPhone!).length >= 8 &&
+                phoneDigits(sale.customerPhone!).length >= 10 &&
                 phoneDigits(c.phone) === phoneDigits(sale.customerPhone!),
             )
           : undefined;
@@ -115,7 +118,22 @@ export async function DELETE(
         customer.totalOrders = Math.max(0, customer.totalOrders - 1);
         customer.totalSpent = Math.max(0, round2(customer.totalSpent - sale.total));
       }
-      preserveExchangeCreditOnSaleReversal(db, sale, ts, "deletion");
+      const exchangeReversal = preserveExchangeCreditOnSaleReversal(db, sale, ts, "deletion");
+      db.posSales = db.posSales.filter((s) => s.id !== id);
+      db.activities.unshift({
+        id: generateId("act"),
+        type: "pos_sale",
+        title: `Deleted POS Invoice ${sale.invoiceNumber}`,
+        detail: "Removed POS invoice & reversed stock/credit/stats.",
+        actor: auth.admin.name,
+        createdAt: ts,
+      });
+      return {
+        deletedId: id,
+        voucher: exchangeReversal.voucher,
+        linkedReturn: exchangeReversal.linkedReturn,
+        status: 200 as const,
+      };
     }
 
     db.posSales = db.posSales.filter((s) => s.id !== id);
@@ -124,7 +142,7 @@ export async function DELETE(
       id: generateId("act"),
       type: "pos_sale",
       title: `Deleted POS Invoice ${sale.invoiceNumber}`,
-      detail: `Removed POS invoice${sale.status !== "voided" ? " & reversed stock/credit/stats" : ""}.`,
+      detail: "Removed POS invoice.",
       actor: auth.admin.name,
       createdAt: ts,
     });
@@ -135,5 +153,9 @@ export async function DELETE(
   if ("error" in result && result.error) {
     return jsonError(result.error, result.status);
   }
-  return jsonOk({ deletedId: result.deletedId });
+  return jsonOk({
+    deletedId: result.deletedId,
+    voucher: "voucher" in result ? result.voucher : undefined,
+    linkedReturn: "linkedReturn" in result ? result.linkedReturn : undefined,
+  });
 }

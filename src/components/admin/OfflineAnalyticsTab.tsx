@@ -45,17 +45,11 @@ import { BarChartSVG } from "@/components/admin/ui/Charts";
 import { AdminOrderItemsList } from "@/components/admin/AdminOrderItemsList";
 import { SmartSelectionSummary } from "@/components/admin/SmartSelectionSummary";
 import {
-  buildGstr1Summary,
   buildHourlyFootfall,
   calculateISTDateBounds,
   isValidPOSSale,
 } from "@/lib/financial-reporting";
-import {
-  generateGstr1B2BCsv,
-  generateGstr1HsnCsv,
-  generateGstr1JsonReport,
-} from "@/lib/csv-utils";
-import { formatISTDateTime, getISTDateKey } from "@/lib/date-utils";
+import { formatISTDateTime } from "@/lib/date-utils";
 import { formatINR, round2 } from "@/lib/pricing";
 import { ThermalReceipt } from "@/components/admin/ThermalReceipt";
 import { A4Invoice } from "@/components/admin/A4Invoice";
@@ -316,18 +310,23 @@ export function OfflineAnalyticsTab({
       }
     }
 
-    const totalPeriodReturns = round2(
-      periodReturns.reduce((sum, r) => sum + Math.max(0, Number(r.totalRefund || 0)), 0),
-    );
     const periodCashRefunds = round2(
       periodReturns
         .filter((r) => r.refundMethod === "Cash")
-        .reduce((sum, r) => sum + Math.max(0, Number(r.totalRefund || 0)), 0),
+        .reduce(
+          (sum, r) =>
+            sum + Math.max(0, round2(Number(r.totalRefund || 0) - Number(r.dueOffsetAmount || 0))),
+          0,
+        ),
     );
     const periodUpiRefunds = round2(
       periodReturns
         .filter((r) => r.refundMethod === "UPI")
-        .reduce((sum, r) => sum + Math.max(0, Number(r.totalRefund || 0)), 0),
+        .reduce(
+          (sum, r) =>
+            sum + Math.max(0, round2(Number(r.totalRefund || 0) - Number(r.dueOffsetAmount || 0))),
+          0,
+        ),
     );
 
     moneyCollected = Math.max(0, round2(moneyCollected - periodCashRefunds - periodUpiRefunds));
@@ -368,56 +367,6 @@ export function OfflineAnalyticsTab({
     [hourlyBuckets],
   );
 
-  // GSTR-1 HSN & B2B Tax Summary
-  const gstr1Summary = useMemo(
-    () => buildGstr1Summary(periodValidSales, db?.settings?.gstin),
-    [periodValidSales, db?.settings?.gstin],
-  );
-
-  const downloadFileContent = (content: string, filename: string, mimeType: string) => {
-    const blob = new Blob([content], { type: mimeType });
-    const url = window.URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = filename;
-    a.click();
-    window.URL.revokeObjectURL(url);
-  };
-
-  const handleExportGstr1HsnCsv = () => {
-    const csv = generateGstr1HsnCsv(gstr1Summary.hsnSummary);
-    downloadFileContent(
-      csv,
-      `teena-gstr1-hsn-${preset}-${getISTDateKey()}.csv`,
-      "text/csv;charset=utf-8;",
-    );
-    toast.success("GSTR-1 HSN Summary CSV downloaded");
-  };
-
-  const handleExportGstr1B2BCsv = () => {
-    const csv = generateGstr1B2BCsv(gstr1Summary.b2bInvoices);
-    downloadFileContent(
-      csv,
-      `teena-gstr1-b2b-${preset}-${getISTDateKey()}.csv`,
-      "text/csv;charset=utf-8;",
-    );
-    toast.success("GSTR-1 B2B Invoices CSV downloaded");
-  };
-
-  const handleExportGstr1Json = () => {
-    const json = generateGstr1JsonReport(gstr1Summary, {
-      brandName: db?.settings?.brandName || "Teena Collection",
-      sellerGstin: gstr1Summary.sellerGstin,
-      dateRange: bounds.dateRangeText,
-    });
-    downloadFileContent(
-      json,
-      `teena-gstr1-report-${preset}-${getISTDateKey()}.json`,
-      "application/json;charset=utf-8;",
-    );
-    toast.success("GSTR-1 JSON report downloaded");
-  };
-
   // Filtered sales table
   const filteredSales = useMemo(() => {
     const q = deferredSearch.trim().toLowerCase();
@@ -430,7 +379,6 @@ export function OfflineAnalyticsTab({
         s.invoiceNumber.toLowerCase().includes(q) ||
         s.customerName.toLowerCase().includes(q) ||
         (s.customerPhone || "").toLowerCase().includes(q) ||
-        (s.customerGstin || "").toLowerCase().includes(q) ||
         String(s.tokenNumber).includes(q) ||
         s.items.some(
           (i) =>
@@ -1086,7 +1034,7 @@ export function OfflineAnalyticsTab({
                             <button
                               type="button"
                               onClick={() => setA4Sale(sale)}
-                              title="A4 Tax Invoice"
+                              title="A4 Invoice"
                               className="inline-flex items-center gap-1 rounded-lg border border-border bg-[var(--surface-subtle)] px-2 py-1 text-[11px] font-bold text-foreground hover:bg-[var(--surface-hover)] cursor-pointer"
                             >
                               <FileText className="size-3 text-primary" />
@@ -1116,7 +1064,7 @@ export function OfflineAnalyticsTab({
 
                       {isExpanded && (
                         <tr>
-                          <td colSpan={8} className="bg-[var(--surface-subtle)] px-6 py-4">
+                          <td colSpan={9} className="bg-[var(--surface-subtle)] px-6 py-4">
                             <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                               <span className="font-bold text-foreground">
                                 Line Items · {sale.invoiceNumber}

@@ -203,6 +203,7 @@ export interface POSSale {
   discountValue: number;
   discountAmount: number;
   couponCode?: string;
+  couponDiscount?: number;
   creditVoucherCode?: string;
   creditApplied: number;
   gstTotal: number;
@@ -277,6 +278,7 @@ export interface POSReturn {
   reason: string;
   notes?: string;
   refundMethod: "StoreCredit" | "Cash" | "UPI";
+  dueOffsetAmount?: number;
   voucherCode?: string;
   restockItems: boolean;
   exchangeSaleId?: string;
@@ -611,6 +613,7 @@ export interface HeldPOSCart {
   appliedCouponCode?: string;
   creditVoucherCode?: string;
   finalPaidOverride?: number;
+  autoRoundOff?: boolean;
   notes?: string;
   heldAt: string;
 }

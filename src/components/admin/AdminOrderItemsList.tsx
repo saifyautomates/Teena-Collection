@@ -3,7 +3,7 @@
 import React, { useMemo, useState } from "react";
 import { Archive, ChevronDown, ChevronUp, Info, Layers, Package, Tag } from "lucide-react";
 import type { Order, OrderItem, POSSale, Product } from "@/lib/types";
-import { calculateProRataLineBreakdowns, formatINR, round2 } from "@/lib/pricing";
+import { formatINR, round2 } from "@/lib/pricing";
 
 function getItemInitials(name: string): string {
   const words = String(name || "").trim().split(/\s+/).filter(Boolean);
@@ -92,11 +92,6 @@ export function AdminOrderItemsList({
   const codFee = Number(order?.codFee ?? 0);
   const creditApplied = Number(posSale?.creditApplied ?? 0);
   const netGoodsTotal = Math.max(0, round2(subtotal - discountAmount));
-  const proRata = useMemo(
-    () => calculateProRataLineBreakdowns(items, netGoodsTotal),
-    [items, netGoodsTotal],
-  );
-  const gstTotal = Number(order?.gstTotal ?? posSale?.gstTotal ?? proRata.gstTotal);
   const roundOff = Number(posSale?.roundOff ?? 0);
   const grandTotal = Number(
     order?.total ??
@@ -198,7 +193,6 @@ export function AdminOrderItemsList({
                   <th className="pb-2 pr-3">Item</th>
                   <th className="pb-2 px-2 text-center">Qty</th>
                   <th className="pb-2 px-2 text-right">Unit Price</th>
-                  <th className="pb-2 px-2 text-right">GST</th>
                   <th className="pb-2 pl-2 text-right">Line Total</th>
                 </tr>
               </thead>
@@ -215,7 +209,6 @@ export function AdminOrderItemsList({
                       (item.sku && v.sku.toLowerCase() === item.sku.toLowerCase()),
                   );
                   const lineTotal = round2(item.unitPrice * item.quantity);
-                  const lineGstAmount = proRata.lines[idx]?.gstAmount ?? 0;
                   const thumb = item.image || catalogProduct?.image;
 
                   return (
@@ -285,10 +278,6 @@ export function AdminOrderItemsList({
                       <td className="py-3 px-2 text-right font-semibold tabular-nums whitespace-nowrap">
                         {formatINR(item.unitPrice)}
                       </td>
-                      <td className="py-3 px-2 text-right text-muted-foreground tabular-nums whitespace-nowrap">
-                        <div>{item.gstRate ?? 5}%</div>
-                        <div className="text-[10px]">{formatINR(lineGstAmount)}</div>
-                      </td>
                       <td className="py-3 pl-2 text-right font-extrabold text-foreground tabular-nums whitespace-nowrap">
                         {formatINR(lineTotal)}
                       </td>
@@ -334,10 +323,6 @@ export function AdminOrderItemsList({
                 <span className="tabular-nums">-{formatINR(creditApplied)}</span>
               </div>
             )}
-            <div className="flex items-center justify-between text-muted-foreground">
-              <span>Included GST (CGST + SGST)</span>
-              <span className="tabular-nums">{formatINR(gstTotal)}</span>
-            </div>
             {Math.abs(roundOff) > 0.001 && (
               <div className="flex items-center justify-between text-muted-foreground">
                 <span>Round Off</span>

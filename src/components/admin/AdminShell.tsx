@@ -88,14 +88,14 @@ export const ADMIN_NAV_ITEMS: NavItemConfig[] = [
   {
     key: "sales",
     label: "Sales & Invoices",
-    description: "POS invoices, GST breakdown, GSTR-1 exports & thermal/A4 receipts",
+    description: "POS invoices, return credits & thermal/A4 receipts",
     group: "Operations",
     icon: FileText,
   },
   {
     key: "products",
     label: "Products & Stock",
-    description: "Ethnic wear inventory, variants, HSN/GST & bulk import",
+    description: "Ethnic wear inventory, variants, barcodes & bulk import",
     group: "Inventory",
     icon: Package,
   },
@@ -123,7 +123,7 @@ export const ADMIN_NAV_ITEMS: NavItemConfig[] = [
   {
     key: "settings",
     label: "Settings",
-    description: "Store identity, GSTIN, address, contact & store hours",
+    description: "Store identity, address, contact & store hours",
     group: "System",
     icon: Settings,
   },

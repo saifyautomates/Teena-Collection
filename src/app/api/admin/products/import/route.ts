@@ -334,7 +334,7 @@ export async function POST(req: Request) {
             collectionTag: row.collectionTag,
             price,
             mrp,
-            costPrice: Math.max(0, Number(row.costPrice ?? Math.round(price * 0.55))),
+            costPrice: Math.max(0, Number(row.costPrice ?? 0)),
             gstRate,
             hsnCode,
             deliveryFee: Math.max(0, Number(row.deliveryFee ?? 0)),

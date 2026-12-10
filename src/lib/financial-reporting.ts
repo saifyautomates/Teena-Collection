@@ -207,7 +207,9 @@ export function calculateISTDateBounds(
 
 export function isValidOnlineOrder(order: Order): boolean {
   if (!order) return false;
-  return order.status !== "cancelled" && order.status !== "refunded" && order.paymentStatus !== "refunded";
+  const st = String(order.status || "").toLowerCase();
+  const pst = String(order.paymentStatus || "").toLowerCase();
+  return st !== "cancelled" && st !== "returned" && st !== "refunded" && pst !== "refunded" && pst !== "failed";
 }
 
 export function isValidPOSSale(sale: POSSale): boolean {
@@ -366,12 +368,38 @@ export function calculateFinancialMetrics({
       onlinePartialRefundsTotal,
   );
 
-  // Money collected & credit used (subtract all period Cash/UPI POS refunds even from prior-day sales)
+  // Money collected & credit used (subtract all period Cash/UPI POS refunds excl. dueOffsetAmount)
   const posCashUpiRefunds = round2(
     periodReturns
       .filter((r) => r.refundMethod === "Cash" || r.refundMethod === "UPI")
-      .reduce((sum, r) => sum + Math.max(0, Number(r.totalRefund || 0)), 0),
+      .reduce(
+        (sum, r) =>
+          sum + Math.max(0, round2(Number(r.totalRefund || 0) - Number(r.dueOffsetAmount || 0))),
+        0,
+      ),
   );
+
+  const allReturnedBySale = new Map<string, number>();
+  const cashRefundedBySale = new Map<string, number>();
+  for (const r of posReturns || []) {
+    if (!r.posSaleId) continue;
+    allReturnedBySale.set(
+      r.posSaleId,
+      round2((allReturnedBySale.get(r.posSaleId) || 0) + Math.max(0, Number(r.totalRefund || 0))),
+    );
+    if (r.refundMethod !== "StoreCredit") {
+      const cashRef = Math.max(
+        0,
+        round2(Number(r.totalRefund || 0) - Number(r.dueOffsetAmount || 0)),
+      );
+      if (cashRef > 0) {
+        cashRefundedBySale.set(
+          r.posSaleId,
+          round2((cashRefundedBySale.get(r.posSaleId) || 0) + cashRef),
+        );
+      }
+    }
+  }
 
   let posGrossCollected = 0;
   let creditUsed = 0;
@@ -379,15 +407,27 @@ export function calculateFinancialMetrics({
   let posDueCount = 0;
   for (const sale of validPos) {
     const saleTotal = Math.max(0, Number(sale.total || 0));
+    const saleReturnedTotal = allReturnedBySale.get(sale.id) || 0;
+    const netSaleAfterReturns = Math.max(0, round2(saleTotal - saleReturnedTotal));
     const saleCredit = Math.min(saleTotal, Math.max(0, Number(sale.creditApplied || 0)));
-    const expectedAfterCredit = Math.max(0, round2(saleTotal - saleCredit));
+    const expectedBeforeReturns = Math.max(0, round2(saleTotal - saleCredit));
     const saleCollected =
       sale.paymentMethod === "Due"
-        ? 0
+        ? sale.moneyCollected !== undefined && Number.isFinite(Number(sale.moneyCollected))
+          ? Math.min(expectedBeforeReturns, Math.max(0, round2(Number(sale.moneyCollected))))
+          : 0
         : sale.moneyCollected !== undefined && Number.isFinite(Number(sale.moneyCollected))
-          ? Math.min(expectedAfterCredit, Math.max(0, round2(Number(sale.moneyCollected))))
-          : expectedAfterCredit;
-    const saleDue = Math.max(0, round2(expectedAfterCredit - saleCollected));
+          ? Math.min(expectedBeforeReturns, Math.max(0, round2(Number(sale.moneyCollected))))
+          : expectedBeforeReturns;
+    const netCollectedAfterCashRefunds = Math.max(
+      0,
+      round2(saleCollected - (cashRefundedBySale.get(sale.id) || 0)),
+    );
+    const expectedNetAfterCredit = Math.max(
+      0,
+      round2(netSaleAfterReturns - Math.min(netSaleAfterReturns, saleCredit)),
+    );
+    const saleDue = Math.max(0, round2(expectedNetAfterCredit - netCollectedAfterCashRefunds));
     creditUsed = round2(creditUsed + saleCredit);
     posGrossCollected = round2(posGrossCollected + saleCollected);
     if (saleDue > 0) {
@@ -528,7 +568,9 @@ export function calculateFinancialMetrics({
     }
   }
 
-  const totalCogs = round2(onlineCogs + posCogs);
+  const clampedOnlineCogs = Math.max(0, round2(onlineCogs));
+  const clampedPosCogs = Math.max(0, round2(posCogs));
+  const totalCogs = Math.max(0, round2(clampedOnlineCogs + clampedPosCogs));
   const netProfit = round2(netSales - totalCogs);
   const profitMarginPct = netSales > 0 ? round2((netProfit / netSales) * 100) : 0;
 
@@ -538,10 +580,24 @@ export function calculateFinancialMetrics({
       posCashOutstanding,
   );
 
+  const onlineCreditIssued = round2(
+    (onlineReturns || [])
+      .filter(
+        (r) =>
+          r.status === "refunded" &&
+          r.refundMode === "StoreCredit" &&
+          inPeriod(r.updatedAt || r.createdAt),
+      )
+      .reduce((sum, r) => sum + Math.max(0, Number(r.refundAmount || 0)), 0),
+  );
   const creditIssued = round2(
     periodReturns
       .filter((r) => r.refundMethod === "StoreCredit")
-      .reduce((sum, r) => sum + Math.max(0, Number(r.totalRefund || 0)), 0),
+      .reduce(
+        (sum, r) =>
+          sum + Math.max(0, round2(Number(r.totalRefund || 0) - Number(r.dueOffsetAmount || 0))),
+        0,
+      ) + onlineCreditIssued,
   );
 
   const activeVoucherBalance = round2(
@@ -550,7 +606,10 @@ export function calculateFinancialMetrics({
       .reduce((sum, v) => sum + Math.max(0, Number(v.remainingBalance || 0)), 0),
   );
 
-  const totalTransactionsCount = validOrders.length + validPos.length;
+  const activePosSalesCount = validPos.filter(
+    (s) => Math.max(0, round2(s.total - (allReturnedBySale.get(s.id) || 0))) > 0.01,
+  ).length;
+  const totalTransactionsCount = validOrders.length + activePosSalesCount;
   const avgOrderValue =
     totalTransactionsCount > 0 ? round2(netSales / totalTransactionsCount) : 0;
 
@@ -564,8 +623,8 @@ export function calculateFinancialMetrics({
     creditUsed,
     creditIssued,
     activeVoucherBalance,
-    onlineCogs,
-    posCogs,
+    onlineCogs: clampedOnlineCogs,
+    posCogs: clampedPosCogs,
     totalCogs,
     netProfit,
     profitMarginPct,
