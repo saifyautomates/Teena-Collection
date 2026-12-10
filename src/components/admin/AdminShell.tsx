@@ -1040,7 +1040,7 @@ export function AdminShell({
       {/* Main Content Shell */}
       <div className="flex flex-1 flex-col min-w-0 overflow-hidden">
         {/* Sticky Top Navbar */}
-        <header className="sticky top-0 z-30 flex h-[60px] sm:h-[68px] shrink-0 items-center justify-between border-b border-border bg-background/90 px-3 sm:px-6 backdrop-blur-md">
+        <header className="sticky top-0 z-30 flex h-[52px] sm:h-[56px] shrink-0 items-center justify-between border-b border-border bg-background/90 px-3 sm:px-6 backdrop-blur-md">
           <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1 mr-2">
             <button
               type="button"
@@ -1052,21 +1052,20 @@ export function AdminShell({
               <Menu className="size-4" />
             </button>
 
-            <div className="min-w-0 flex-1">
-              <div className="flex items-center gap-2">
-                <h1 className="truncate font-serif text-[20px] sm:text-[28px] font-semibold tracking-tight text-foreground leading-none">
-                  {activeTab === "dashboard" ? "Dashboard" : activeNavMeta.label}
-                </h1>
-                {activeTab === "billing" && activeSubtab && (
-                  <span className="hidden sm:inline-flex rounded-full bg-primary/10 border border-primary/25 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-primary dark:text-rose-300 dark:border-rose-500/30">
-                    {activeSubtab}
-                  </span>
-                )}
+            {activeTab !== "dashboard" && (
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-2">
+                  <h1 className="truncate font-serif text-[19px] sm:text-[23px] font-semibold tracking-tight text-foreground leading-none">
+                    {activeNavMeta.label}
+                  </h1>
+                  {activeTab === "billing" && activeSubtab && (
+                    <span className="hidden sm:inline-flex rounded-full bg-primary/10 border border-primary/25 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-primary dark:text-rose-300 dark:border-rose-500/30">
+                      {activeSubtab}
+                    </span>
+                  )}
+                </div>
               </div>
-              <p className="hidden sm:block truncate text-[11.5px] font-normal text-muted-foreground mt-0.5">
-                {activeNavMeta.description}
-              </p>
-            </div>
+            )}
           </div>
 
           {/* Right Controls: Search Pill, Bell, Theme Toggle, Profile Pill */}

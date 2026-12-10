@@ -542,9 +542,9 @@ export function DashboardTab({
       )}
 
       {/* Band 1: Editorial Hero Banner (outer container unclipped so Date Range dropdown never clips) */}
-      <section className="relative rounded-3xl border border-[#E4DDD2] dark:border-border bg-[#EFE8DE] dark:bg-card min-h-[140px] sm:min-h-[168px] shadow-[var(--shadow-card)]">
+      <section className="relative rounded-2xl border border-[#E4DDD2] dark:border-border bg-[#EFE8DE] dark:bg-card min-h-[108px] sm:min-h-[116px] shadow-[var(--shadow-card)]">
         {/* Inner clipped background & photography wrapper */}
-        <div className="pointer-events-none absolute inset-0 overflow-hidden rounded-3xl">
+        <div className="pointer-events-none absolute inset-0 overflow-hidden rounded-2xl">
           <img
             src="/hero-boutique-rack.png"
             alt="Teena Collections boutique rack"
@@ -732,28 +732,28 @@ export function DashboardTab({
         </div>
 
         {/* Left Editorial Brand Block */}
-        <div className="relative z-10 px-4 sm:px-8 py-4 sm:py-5 max-w-md">
+        <div className="relative z-10 px-4 sm:px-7 py-3 sm:py-3.5 max-w-md">
           <div className="flex items-center gap-2.5">
-            <span className="sm:hidden size-9 shrink-0 overflow-hidden rounded-full border border-[#D4B475]/70 bg-[#FAF6F0] shadow-xs">
+            <span className="sm:hidden size-8 shrink-0 overflow-hidden rounded-full border border-[#D4B475]/70 bg-[#FAF6F0] shadow-xs">
               <img
                 src="/logo.jpg"
                 alt="Teena Collection"
                 className="size-full object-cover"
               />
             </span>
-            <h2 className="font-serif text-2xl sm:text-[36px] font-semibold tracking-tight text-[#1E241F] dark:text-foreground leading-none">
+            <h2 className="font-serif text-xl sm:text-[30px] font-semibold tracking-tight text-[#1E241F] dark:text-foreground leading-none">
               Teena Collections
             </h2>
           </div>
-          <p className="mt-1.5 sm:mt-2 text-[10px] sm:text-[11px] font-medium uppercase tracking-[0.2em] sm:tracking-[0.26em] text-[#4A463F] dark:text-muted-foreground">
+          <p className="mt-1 text-[9.5px] sm:text-[10.5px] font-medium uppercase tracking-[0.2em] sm:tracking-[0.24em] text-[#4A463F] dark:text-muted-foreground">
             FASHION · ELEGANCE · YOU ♡
           </p>
           <Link
             href="/"
-            className="mt-3 sm:mt-3.5 inline-flex items-center gap-2 rounded-full bg-[#2D362E] hover:bg-[#222923] dark:bg-primary dark:hover:bg-[var(--primary-hover)] px-4 sm:px-5 py-1.5 sm:py-2 text-xs font-medium text-[#FAF7F2] shadow-xs transition"
+            className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-[#2D362E] hover:bg-[#222923] dark:bg-primary dark:hover:bg-[var(--primary-hover)] px-4 py-1.5 text-[11.5px] font-medium text-[#FAF7F2] shadow-xs transition"
           >
             <span>View Store</span>
-            <ArrowRight className="size-3.5" />
+            <ArrowRight className="size-3" />
           </Link>
         </div>
       </section>
