@@ -1033,16 +1033,6 @@ export async function requireAdminAuth(req: Request): Promise<AdminAuthResult> {
     return { ok: true, session, admin };
   }
 
-  if (strict) {
-    return {
-      ok: false,
-      response: NextResponse.json(
-        { ok: false, error: "Unauthorized: Admin authentication required." },
-        { status: 401 },
-      ),
-    };
-  }
-
   const db = await readDb();
   const defaultAdmin =
     db.admins.find(
