@@ -125,4 +125,25 @@ describe("Parity & Calculation Regressions (TDD)", () => {
       "bootstrap/route.ts must filter out notifications older than 15 days",
     );
   });
+
+  it("Supabase Sync & Migrations: 005 migration and supabase-db.ts cover heldPosCarts, settings, policies, and prune deleted rows", () => {
+    const migPath = path.join(ROOT, "supabase/migrations/005_complete_schema_and_sync.sql");
+    assert.ok(fs.existsSync(migPath), "005_complete_schema_and_sync.sql must exist");
+    const migSql = fs.readFileSync(migPath, "utf8");
+    for (const tbl of [
+      "tc_held_pos_carts",
+      "tc_store_settings",
+      "tc_policies",
+      "tc_visitors",
+    ]) {
+      assert.ok(migSql.includes(tbl), `005 migration must define ${tbl}`);
+    }
+    const supaSrc = fs.readFileSync(path.join(ROOT, "src/lib/supabase-db.ts"), "utf8");
+    assert.ok(
+      supaSrc.includes("tc_held_pos_carts") &&
+        supaSrc.includes("tc_store_settings") &&
+        supaSrc.includes("pruneMissingIds"),
+      "supabase-db.ts must sync held carts, settings, and prune deleted rows",
+    );
+  });
 });

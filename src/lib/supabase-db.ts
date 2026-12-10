@@ -85,13 +85,35 @@ async function syncNormalizedTables(
     const nowIso = new Date().toISOString();
     const tasks: Array<() => Promise<void>> = [];
 
+    const pruneMissingIds = async (table: string, currentIds: string[]) => {
+      try {
+        const { data: existingRows, error: selectErr } = await client
+          .from(table)
+          .select("id");
+        if (selectErr || !Array.isArray(existingRows)) return;
+        const keep = new Set(currentIds);
+        const toDelete = existingRows
+          .map((r) => String((r as { id: string }).id))
+          .filter((id) => !keep.has(id));
+        if (toDelete.length > 0) {
+          await client.from(table).delete().in("id", toDelete);
+        }
+      } catch {
+        // Best-effort prune for relational mirror
+      }
+    };
+
     const runUpsert = async (
       key: string,
       serialized: string,
       table: string,
-      rows: unknown[],
+      rows: Array<Record<string, unknown> & { id: string }>,
+      prune = false,
     ) => {
       if (rows.length === 0) {
+        if (prune) {
+          await pruneMissingIds(table, []);
+        }
         lastSyncedSliceJson.set(key, serialized);
         return;
       }
@@ -101,6 +123,12 @@ async function syncNormalizedTables(
         return;
       }
       if (!error) {
+        if (prune) {
+          await pruneMissingIds(
+            table,
+            rows.map((r) => r.id),
+          );
+        }
         lastSyncedSliceJson.set(key, serialized);
       }
     };
@@ -120,6 +148,7 @@ async function syncNormalizedTables(
             sort_order: c.sortOrder || 0,
             updated_at: nowIso,
           })),
+          true,
         ),
       );
     }
@@ -154,6 +183,7 @@ async function syncNormalizedTables(
             created_at: p.createdAt || nowIso,
             updated_at: nowIso,
           })),
+          true,
         );
         const variantRows = db.products.flatMap((p) =>
           (p.variants || []).map((v) => ({
@@ -168,8 +198,14 @@ async function syncNormalizedTables(
             updated_at: nowIso,
           })),
         );
-        if (variantRows.length > 0 && !normalizedSyncDisabled) {
-          await client.from("tc_product_variants").upsert(variantRows, { onConflict: "id" });
+        if (!normalizedSyncDisabled) {
+          if (variantRows.length > 0) {
+            await client.from("tc_product_variants").upsert(variantRows, { onConflict: "id" });
+          }
+          await pruneMissingIds(
+            "tc_product_variants",
+            variantRows.map((v) => v.id),
+          );
         }
       });
     }
@@ -218,6 +254,14 @@ async function syncNormalizedTables(
             gst_total: s.gstTotal || 0,
             total: s.total || 0,
             money_collected: s.moneyCollected || 0,
+            balance_due:
+              (s as { balanceDue?: number }).balanceDue ??
+              (s.paymentMethod === "Due"
+                ? Math.max(0, (s.total || 0) - (s.creditApplied || 0) - (s.moneyCollected || 0))
+                : 0),
+            due_settled_at: (s as { dueSettledAt?: string }).dueSettledAt || null,
+            due_settled_method: (s as { dueSettledMethod?: string }).dueSettledMethod || null,
+            exchange_return_id: s.exchangeReturnId || null,
             payment_method: s.paymentMethod || "Cash",
             status: s.status || "completed",
             client_sale_id: s.idempotencyKey || null,
@@ -247,6 +291,8 @@ async function syncNormalizedTables(
             refund_method: r.refundMethod || "StoreCredit",
             voucher_code: r.voucherCode || null,
             exchange_sale_id: r.exchangeSaleId || null,
+            due_offset_amount: r.dueOffsetAmount || 0,
+            is_deleted: Boolean((r as { isDeleted?: boolean }).isDeleted),
             items: r.items || [],
             payload: r,
             created_at: r.createdAt || nowIso,
@@ -319,6 +365,7 @@ async function syncNormalizedTables(
             password_hash: a.passwordHash || null,
             created_at: a.createdAt || nowIso,
           })),
+          true,
         ),
       );
     }
@@ -339,6 +386,7 @@ async function syncNormalizedTables(
             payload: s,
             created_at: s.lastActiveAt || nowIso,
           })),
+          true,
         ),
       );
     }
@@ -381,6 +429,235 @@ async function syncNormalizedTables(
             actor: a.actor || "System",
             created_at: a.createdAt || nowIso,
           })),
+        ),
+      );
+    }
+
+    const held = sliceChanged("tc_held_pos_carts", db.heldPosCarts || []);
+    if (held.changed) {
+      tasks.push(() =>
+        runUpsert(
+          "tc_held_pos_carts",
+          held.serialized,
+          "tc_held_pos_carts",
+          (db.heldPosCarts || []).map((h) => ({
+            id: h.id,
+            name: h.tabName || "Held Bill",
+            customer_id: h.customerId || null,
+            customer_name: h.customerName || "",
+            customer_phone: h.customerPhone || "",
+            item_count: (h.items || []).length,
+            total: (h.items || []).reduce((sum, i) => sum + (i.unitPrice || 0) * (i.quantity || 0), 0),
+            payload: h,
+            created_at: h.heldAt || nowIso,
+            updated_at: nowIso,
+          })),
+          true,
+        ),
+      );
+    }
+
+    const settingsSlice = sliceChanged("tc_store_settings", {
+      settings: db.settings,
+      marketing: db.marketing,
+    });
+    if (settingsSlice.changed) {
+      tasks.push(() =>
+        runUpsert(
+          "tc_store_settings",
+          settingsSlice.serialized,
+          "tc_store_settings",
+          [
+            { id: "store_settings", payload: db.settings, updated_at: nowIso },
+            { id: "marketing_settings", payload: db.marketing, updated_at: nowIso },
+          ],
+        ),
+      );
+    }
+
+    const policiesSlice = sliceChanged("tc_policies", db.policies || []);
+    if (policiesSlice.changed) {
+      tasks.push(() =>
+        runUpsert(
+          "tc_policies",
+          policiesSlice.serialized,
+          "tc_policies",
+          (db.policies || []).map((p) => ({
+            id: p.slug,
+            slug: p.slug,
+            title: p.title,
+            payload: p,
+            updated_at: p.lastUpdated || nowIso,
+          })),
+          true,
+        ),
+      );
+    }
+
+    const recentVisitors = (db.visitors || []).slice(0, 200);
+    const visitorsSlice = sliceChanged("tc_visitors", recentVisitors);
+    if (visitorsSlice.changed) {
+      tasks.push(() =>
+        runUpsert(
+          "tc_visitors",
+          visitorsSlice.serialized,
+          "tc_visitors",
+          recentVisitors.map((v) => ({
+            id: v.id,
+            path: v.path || "/",
+            visitor_hash: `${v.device || ""}|${v.city || ""}`,
+            created_at: v.createdAt || nowIso,
+          })),
+        ),
+      );
+    }
+
+    const ordersSlice = sliceChanged("tc_orders", (db.orders || []).slice(0, 200));
+    if (ordersSlice.changed) {
+      tasks.push(() =>
+        runUpsert(
+          "tc_orders",
+          ordersSlice.serialized,
+          "tc_orders",
+          (db.orders || []).slice(0, 200).map((o) => ({
+            id: o.id,
+            order_number: o.orderNumber || null,
+            customer_id: o.customerId || null,
+            total: o.total || 0,
+            status: o.status || "pending",
+            payload: o,
+            created_at: o.createdAt || nowIso,
+          })),
+        ),
+      );
+    }
+
+    const onlineRetSlice = sliceChanged("tc_online_returns", (db.onlineReturns || []).slice(0, 200));
+    if (onlineRetSlice.changed) {
+      tasks.push(() =>
+        runUpsert(
+          "tc_online_returns",
+          onlineRetSlice.serialized,
+          "tc_online_returns",
+          (db.onlineReturns || []).slice(0, 200).map((r) => ({
+            id: r.id,
+            order_id: r.orderId || null,
+            status: r.status || "requested",
+            payload: r,
+            created_at: r.createdAt || nowIso,
+          })),
+        ),
+      );
+    }
+
+    const reviewsSlice = sliceChanged("tc_reviews", db.reviews || []);
+    if (reviewsSlice.changed) {
+      tasks.push(() =>
+        runUpsert(
+          "tc_reviews",
+          reviewsSlice.serialized,
+          "tc_reviews",
+          (db.reviews || []).map((r) => ({
+            id: r.id,
+            product_id: r.productId || null,
+            rating: r.rating || 5,
+            is_approved: r.status === "approved",
+            payload: r,
+            created_at: r.createdAt || nowIso,
+          })),
+        ),
+      );
+    }
+
+    const queriesSlice = sliceChanged("tc_queries", db.queries || []);
+    if (queriesSlice.changed) {
+      tasks.push(() =>
+        runUpsert(
+          "tc_queries",
+          queriesSlice.serialized,
+          "tc_queries",
+          (db.queries || []).map((q) => ({
+            id: q.id,
+            name: q.name || "",
+            phone: q.phone || "",
+            status: q.status || "open",
+            payload: q,
+            created_at: q.createdAt || nowIso,
+          })),
+        ),
+      );
+    }
+
+    const smsSlice = sliceChanged("tc_sms_logs", (db.smsLogs || []).slice(0, 200));
+    if (smsSlice.changed) {
+      tasks.push(() =>
+        runUpsert(
+          "tc_sms_logs",
+          smsSlice.serialized,
+          "tc_sms_logs",
+          (db.smsLogs || []).slice(0, 200).map((s) => ({
+            id: s.id,
+            phone: s.recipientPhone || "",
+            status: s.status || "sent",
+            payload: s,
+            created_at: s.createdAt || nowIso,
+          })),
+        ),
+      );
+    }
+
+    const heroSlice = sliceChanged("tc_hero_slides", db.heroSlides || []);
+    if (heroSlice.changed) {
+      tasks.push(() =>
+        runUpsert(
+          "tc_hero_slides",
+          heroSlice.serialized,
+          "tc_hero_slides",
+          (db.heroSlides || []).map((h, i) => ({
+            id: h.id,
+            title: h.headline || h.alt || "",
+            sort_order: h.sortOrder ?? i,
+            payload: h,
+            updated_at: nowIso,
+          })),
+          true,
+        ),
+      );
+    }
+
+    const mediaSlice = sliceChanged("tc_media_assets", db.mediaAssets || []);
+    if (mediaSlice.changed) {
+      tasks.push(() =>
+        runUpsert(
+          "tc_media_assets",
+          mediaSlice.serialized,
+          "tc_media_assets",
+          (db.mediaAssets || []).map((m) => ({
+            id: m.id,
+            url: m.url,
+            payload: m,
+            created_at: m.createdAt || nowIso,
+          })),
+          true,
+        ),
+      );
+    }
+
+    const sectionsSlice = sliceChanged("tc_homepage_sections", db.homepageSections || []);
+    if (sectionsSlice.changed) {
+      tasks.push(() =>
+        runUpsert(
+          "tc_homepage_sections",
+          sectionsSlice.serialized,
+          "tc_homepage_sections",
+          (db.homepageSections || []).map((s, i) => ({
+            id: s.id,
+            title: s.title || "",
+            sort_order: s.sortOrder ?? i,
+            payload: s,
+            updated_at: nowIso,
+          })),
+          true,
         ),
       );
     }
