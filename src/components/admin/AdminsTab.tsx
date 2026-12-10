@@ -279,105 +279,59 @@ export function AdminsTab() {
               Grant Admin Access
             </h3>
             <p className="text-xs text-muted-foreground">
-              Add a staff member by email address, 10+ digit mobile number, or both.
+              Bas Email ID daalein, Role (Admin / Super Admin) chunein aur Enter dabayein.
             </p>
           </div>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
-          <div>
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-end gap-3">
+          <div className="flex-1 min-w-0">
             <label className="block text-[11px] font-bold uppercase tracking-wider text-muted-foreground mb-1">
-              Staff Name
-            </label>
-            <input
-              type="text"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="e.g. Riya Kapoor"
-              className="w-full rounded-xl border border-[var(--input)] bg-[var(--surface-subtle)] px-3.5 py-2 text-xs font-medium text-foreground outline-none focus:bg-card focus:border-primary focus:ring-2 focus:ring-primary/15 transition"
-            />
-          </div>
-
-          <div>
-            <label className="block text-[11px] font-bold uppercase tracking-wider text-muted-foreground mb-1">
-              Email Address
+              Email ID *
             </label>
             <div className="relative">
-              <Mail className="size-3.5 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2" />
+              <Mail className="size-4 text-muted-foreground absolute left-3.5 top-1/2 -translate-y-1/2" />
               <input
                 type="email"
+                required
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                placeholder="staff@teenacollection.com"
-                className="w-full rounded-xl border border-[var(--input)] bg-[var(--surface-subtle)] pl-9 pr-3 py-2 text-xs text-foreground outline-none focus:bg-card focus:border-primary focus:ring-2 focus:ring-primary/15 transition"
+                placeholder="e.g. staff@gmail.com (Press Enter to Grant)"
+                className="w-full rounded-xl border border-[var(--input)] bg-[var(--surface-subtle)] pl-10 pr-3.5 py-2.5 text-sm font-medium text-foreground outline-none focus:bg-card focus:border-primary focus:ring-2 focus:ring-primary/15 transition"
               />
             </div>
           </div>
 
-          <div>
-            <label className="block text-[11px] font-bold uppercase tracking-wider text-muted-foreground mb-1">
-              Phone (10+ digits)
-            </label>
-            <div className="relative">
-              <Phone className="size-3.5 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2" />
-              <input
-                type="tel"
-                value={phone}
-                onChange={(e) => setPhone(e.target.value)}
-                placeholder="+91 98765 11223"
-                className="w-full rounded-xl border border-[var(--input)] bg-[var(--surface-subtle)] pl-9 pr-3 py-2 text-xs text-foreground outline-none focus:bg-card focus:border-primary focus:ring-2 focus:ring-primary/15 transition"
-              />
-            </div>
-          </div>
-
-          <div>
-            <label className="block text-[11px] font-bold uppercase tracking-wider text-muted-foreground mb-1">
-              Password (Optional for Email)
-            </label>
-            <div className="relative">
-              <Lock className="size-3.5 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2" />
-              <input
-                type="password"
-                autoComplete="new-password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="Optional (auto for Google login)"
-                className="w-full rounded-xl border border-[var(--input)] bg-[var(--surface-subtle)] pl-9 pr-3 py-2 text-xs text-foreground outline-none focus:bg-card focus:border-primary focus:ring-2 focus:ring-primary/15 transition"
-              />
-            </div>
-          </div>
-
-          <div>
+          <div className="sm:w-56">
             <label className="block text-[11px] font-bold uppercase tracking-wider text-muted-foreground mb-1">
               Role
             </label>
-            <div className="flex items-center gap-2">
-              <select
-                value={role}
-                onChange={(e) => setRole(e.target.value as AdminRole)}
-                disabled={!isSuperAdmin}
-                className="flex-1 rounded-xl border border-[var(--input)] bg-[var(--surface-subtle)] px-3 py-2 text-xs font-semibold text-foreground outline-none focus:bg-card focus:border-primary cursor-pointer transition disabled:opacity-60"
-              >
-                <option value="cashier">Cashier (POS &amp; Returns)</option>
-                <option value="manager">Manager (POS, Catalog &amp; Analytics)</option>
-                <option value="admin">Admin (Full Store except Staff)</option>
-                <option value="super_admin">Super Admin (Owner)</option>
-              </select>
-              <button
-                type="submit"
-                disabled={submitting || !isSuperAdmin}
-                title={!isSuperAdmin ? "Super Admin role required" : undefined}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-primary px-4 py-2 text-xs font-bold text-primary-foreground shadow-xs hover:bg-[var(--primary-hover)] disabled:opacity-50 cursor-pointer shrink-0 transition"
-              >
-                {submitting ? (
-                  <Loader2 className="size-3.5 animate-spin" />
-                ) : (
-                  <UserPlus className="size-3.5" />
-                )}
-                <span>Grant</span>
-              </button>
-            </div>
+            <select
+              value={role}
+              onChange={(e) => setRole(e.target.value as AdminRole)}
+              disabled={!isSuperAdmin}
+              className="w-full rounded-xl border border-[var(--input)] bg-[var(--surface-subtle)] px-3.5 py-2.5 text-sm font-semibold text-foreground outline-none focus:bg-card focus:border-primary cursor-pointer transition disabled:opacity-60"
+            >
+              <option value="admin">Admin</option>
+              <option value="super_admin">Super Admin</option>
+              <option value="manager">Manager</option>
+              <option value="cashier">Cashier</option>
+            </select>
           </div>
+
+          <button
+            type="submit"
+            disabled={submitting || !isSuperAdmin || !email.trim()}
+            title={!isSuperAdmin ? "Super Admin role required" : undefined}
+            className="inline-flex items-center justify-center gap-2 rounded-xl bg-primary px-5 py-2.5 text-sm font-bold text-primary-foreground shadow-xs hover:bg-[var(--primary-hover)] disabled:opacity-50 cursor-pointer shrink-0 transition"
+          >
+            {submitting ? (
+              <Loader2 className="size-4 animate-spin" />
+            ) : (
+              <UserPlus className="size-4" />
+            )}
+            <span>{submitting ? "Adding…" : "Make Admin ↵"}</span>
+          </button>
         </div>
         {!isSuperAdmin && (
           <p className="text-[11px] font-semibold text-amber-700 dark:text-amber-300">
