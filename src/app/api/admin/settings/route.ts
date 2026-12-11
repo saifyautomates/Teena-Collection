@@ -3,6 +3,7 @@ import {
   isMaskedSecretSentinel,
   jsonError,
   jsonOk,
+  pushAdminNotification,
   requireAdminPermission,
   sanitizeSettingsForClient,
   withDbWrite,
@@ -161,6 +162,13 @@ export async function PUT(req: Request) {
 
       db.settings = nextSettings;
 
+      pushAdminNotification(db, {
+        channel: "system",
+        title: "Store Settings Updated",
+        description: `${auth.admin.name} updated boutique settings${body.maintenanceMode !== undefined ? ` (Maintenance: ${nextSettings.maintenanceMode ? "ON" : "OFF"})` : ""}.`,
+        targetTab: "settings",
+      });
+
       db.activities.unshift({
         id: generateId("act"),
         type: "settings",
@@ -170,14 +178,18 @@ export async function PUT(req: Request) {
         createdAt: nowISO(),
       });
 
-      return { settings: sanitizeSettingsForClient(db.settings), status: 200 as const };
+      return {
+        settings: sanitizeSettingsForClient(db.settings),
+        notifications: db.notifications.slice(0, 30),
+        status: 200 as const,
+      };
     });
 
     if ("error" in result && result.error) {
       return jsonError(result.error, result.status);
     }
 
-    return jsonOk({ settings: result.settings });
+    return jsonOk({ settings: result.settings, notifications: result.notifications });
   } catch (err) {
     return jsonError((err as Error).message || "Failed to update settings", 400);
   }

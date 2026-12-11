@@ -117,12 +117,13 @@ async function syncNormalizedTables(
       serialized: string,
       table: string,
       rows: Array<Record<string, unknown> & { id: string }>,
-      prune = false,
+      prune: boolean | string[] = false,
     ): Promise<boolean> => {
       if (disabledNormalizedTables.has(table)) return false;
+      const keepIds = Array.isArray(prune) ? prune : prune ? rows.map((r) => r.id) : null;
       if (rows.length === 0) {
-        if (prune) {
-          await pruneMissingIds(table, []);
+        if (keepIds) {
+          await pruneMissingIds(table, keepIds);
         }
         lastSyncedSliceJson.set(key, serialized);
         return true;
@@ -136,11 +137,8 @@ async function syncNormalizedTables(
         console.warn(`[supabase-sync] ${table} upsert error:`, error.message);
         return false;
       }
-      if (prune) {
-        await pruneMissingIds(
-          table,
-          rows.map((r) => r.id),
-        );
+      if (keepIds) {
+        await pruneMissingIds(table, keepIds);
       }
       lastSyncedSliceJson.set(key, serialized);
       return true;
@@ -298,6 +296,7 @@ async function syncNormalizedTables(
             payload: s,
             created_at: s.createdAt || nowIso,
           })),
+          db.posSales.map((s) => s.id),
         ),
       );
     }
@@ -326,7 +325,7 @@ async function syncNormalizedTables(
             payload: r,
             created_at: r.createdAt || nowIso,
           })),
-          true,
+          db.posReturns.map((r) => r.id),
         ),
       );
     }
@@ -441,6 +440,7 @@ async function syncNormalizedTables(
             is_read: Boolean(n.isRead),
             created_at: n.createdAt || nowIso,
           })),
+          true,
         ),
       );
     }
@@ -461,6 +461,7 @@ async function syncNormalizedTables(
             actor: a.actor || "System",
             created_at: a.createdAt || nowIso,
           })),
+          true,
         ),
       );
     }
@@ -562,6 +563,7 @@ async function syncNormalizedTables(
             payload: o,
             created_at: o.createdAt || nowIso,
           })),
+          (db.orders || []).map((o) => o.id),
         ),
       );
     }
@@ -759,10 +761,10 @@ export async function saveSupabaseDb(
     }
     lastLoadedUpdatedAt =
       typeof data.updated_at === "string" ? data.updated_at : nextUpdatedAt;
-    await Promise.race([
-      scheduleNormalizedSync(client, db),
-      new Promise<void>((r) => setTimeout(r, 4000)),
-    ]);
+    const mirrorPromise = scheduleNormalizedSync(client, db);
+    if (process.env.VERCEL) {
+      await Promise.race([mirrorPromise, new Promise<void>((r) => setTimeout(r, 1500))]);
+    }
     return;
   }
 
@@ -783,10 +785,10 @@ export async function saveSupabaseDb(
   }
   lastLoadedUpdatedAt =
     typeof data?.updated_at === "string" ? data.updated_at : nextUpdatedAt;
-  await Promise.race([
-    scheduleNormalizedSync(client, db),
-    new Promise<void>((r) => setTimeout(r, 4000)),
-  ]);
+  const mirrorPromise = scheduleNormalizedSync(client, db);
+  if (process.env.VERCEL) {
+    await Promise.race([mirrorPromise, new Promise<void>((r) => setTimeout(r, 1500))]);
+  }
 }
 
 const MEDIA_BUCKET = "product-media";

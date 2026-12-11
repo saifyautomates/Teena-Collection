@@ -5,6 +5,7 @@ import {
   jsonOk,
   jsonError,
   generateId,
+  pushAdminNotification,
 } from "@/lib/db";
 import { slugify } from "@/lib/date-utils";
 import { isSafeMediaUrl } from "@/lib/url-safety";
@@ -35,7 +36,7 @@ export async function POST(req: Request) {
       }
     }
 
-    const category = await withDbWrite((db) => {
+    const result = await withDbWrite((db) => {
       const slug = slugify(body?.slug || name) || generateId("cat");
       const newCat: Category = {
         id: slug,
@@ -49,10 +50,17 @@ export async function POST(req: Request) {
       };
       db.categories.push(newCat);
       db.categories.sort((a, b) => a.sortOrder - b.sortOrder);
-      return newCat;
+      pushAdminNotification(db, {
+        channel: "system",
+        title: `Category Added: ${newCat.name}`,
+        description: `Created boutique category "${newCat.name}" by ${auth.admin.name}.`,
+        targetTab: "categories",
+        entityId: newCat.id,
+      });
+      return { category: newCat, notifications: db.notifications.slice(0, 30) };
     });
 
-    return jsonOk({ category }, 201);
+    return jsonOk({ category: result.category, notifications: result.notifications }, 201);
   } catch (err) {
     return jsonError((err as Error).message || "Failed to create category", 400);
   }
@@ -95,10 +103,17 @@ export async function PUT(req: Request) {
         if (updatedName) p.category = updatedName;
       }
 
-      return db.categories;
+      pushAdminNotification(db, {
+        channel: "system",
+        title: `Categories Updated (${db.categories.length})`,
+        description: `${auth.admin.name} reordered or saved ${db.categories.length} categories.`,
+        targetTab: "categories",
+      });
+
+      return { categories: db.categories, notifications: db.notifications.slice(0, 30) };
     });
 
-    return jsonOk({ categories });
+    return jsonOk(categories);
   } catch (err) {
     return jsonError((err as Error).message || "Failed to save categories", 400);
   }

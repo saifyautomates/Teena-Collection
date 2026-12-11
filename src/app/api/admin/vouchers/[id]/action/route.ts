@@ -1,4 +1,4 @@
-import { withDbWrite, requireAdminPermission, jsonOk, jsonError, generateId } from "@/lib/db";
+import { withDbWrite, requireAdminPermission, jsonOk, jsonError, generateId, pushAdminNotification } from "@/lib/db";
 import { nowISO } from "@/lib/date-utils";
 import { round2 } from "@/lib/pricing";
 
@@ -42,6 +42,15 @@ export async function POST(
           note: note || `Settled manually by ${auth.admin.name}`,
           createdAt: ts,
         });
+        pushAdminNotification(db, {
+          channel: "offline_pos",
+          title: `Credit Voucher Settled: ${voucher.code}`,
+          description: `${voucher.customerName} · ₹${settledAmt.toLocaleString("en-IN")} settled by ${auth.admin.name}.`,
+          targetTab: "billing",
+          targetSubtab: "returns",
+          entityId: voucher.id,
+          createdAt: ts,
+        });
       } else {
         if (voucher.status === "settled") {
           return {
@@ -62,7 +71,8 @@ export async function POST(
           };
         }
         const nextBalance = Math.max(0, round2(rawAmount));
-        const delta = round2(nextBalance - voucher.remainingBalance);
+        const prevBalance = voucher.remainingBalance;
+        const delta = round2(nextBalance - prevBalance);
         voucher.remainingBalance = nextBalance;
         voucher.status = nextBalance <= 0 ? "consumed" : "active";
         voucher.updatedAt = ts;
@@ -76,15 +86,24 @@ export async function POST(
             `Balance adjusted to ₹${nextBalance.toLocaleString("en-IN")} by ${auth.admin.name}`,
           createdAt: ts,
         });
+        pushAdminNotification(db, {
+          channel: "offline_pos",
+          title: `Voucher Balance Adjusted: ${voucher.code}`,
+          description: `${voucher.customerName} · Balance ₹${prevBalance.toLocaleString("en-IN")} → ₹${nextBalance.toLocaleString("en-IN")}`,
+          targetTab: "billing",
+          targetSubtab: "returns",
+          entityId: voucher.id,
+          createdAt: ts,
+        });
       }
 
-      return { voucher, status: 200 as const };
+      return { voucher, notifications: db.notifications.slice(0, 30), status: 200 as const };
     });
 
     if ("error" in result && result.error) {
       return jsonError(result.error, result.status);
     }
-    return jsonOk({ voucher: result.voucher });
+    return jsonOk({ voucher: result.voucher, notifications: result.notifications });
   } catch (err) {
     return jsonError((err as Error).message || "Failed to update voucher", 400);
   }

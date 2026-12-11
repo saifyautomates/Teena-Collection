@@ -252,7 +252,6 @@ const REMOVED_NOTIFICATION_TABS = new Set([
   "sections",
   "media",
   "pages",
-  "coupons",
   "marketing",
   "sms",
 ]);

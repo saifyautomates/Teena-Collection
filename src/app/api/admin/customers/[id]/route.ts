@@ -6,6 +6,7 @@ import {
   generateId,
   isValidEmail,
   phoneDigits,
+  pushAdminNotification,
 } from "@/lib/db";
 import { nowISO } from "@/lib/date-utils";
 import { isValidGstin, normalizeGstin } from "@/lib/pricing";
@@ -84,6 +85,13 @@ export async function PATCH(
       if (hasGstinUpdate) {
         target.customerGstin = nextCustomerGstin || undefined;
       }
+      pushAdminNotification(db, {
+        channel: "system",
+        title: `Customer Updated: ${target.name}`,
+        description: `${target.phone} · ${target.city} · by ${auth.admin.name}`,
+        targetTab: "customers",
+        entityId: target.id,
+      });
       db.activities.unshift({
         id: generateId("act"),
         type: "customer",
@@ -92,13 +100,13 @@ export async function PATCH(
         actor: auth.admin.name,
         createdAt: nowISO(),
       });
-      return { customer: target, status: 200 as const };
+      return { customer: target, notifications: db.notifications.slice(0, 30), status: 200 as const };
     });
 
     if ("error" in result && result.error) {
       return jsonError(result.error, result.status);
     }
-    return jsonOk({ customer: result.customer });
+    return jsonOk({ customer: result.customer, notifications: result.notifications });
   } catch (err) {
     return jsonError((err as Error).message || "Failed to update customer", 400);
   }
@@ -117,6 +125,13 @@ export async function DELETE(
     const victim = db.customers.find((c) => c.id === id);
     if (!victim) return false;
     db.customers = db.customers.filter((c) => c.id !== id);
+    pushAdminNotification(db, {
+      channel: "system",
+      title: `Customer Deleted: ${victim.name}`,
+      description: `${victim.phone} removed by ${auth.admin.name}.`,
+      targetTab: "customers",
+      entityId: victim.id,
+    });
     db.activities.unshift({
       id: generateId("act"),
       type: "customer",
@@ -125,9 +140,9 @@ export async function DELETE(
       actor: auth.admin.name,
       createdAt: nowISO(),
     });
-    return true;
+    return { notifications: db.notifications.slice(0, 30) };
   });
 
   if (!removed) return jsonError("Customer not found.", 404);
-  return jsonOk({ deletedId: id });
+  return jsonOk({ deletedId: id, notifications: removed.notifications });
 }

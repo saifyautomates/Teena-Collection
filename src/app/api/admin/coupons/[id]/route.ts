@@ -1,4 +1,4 @@
-import { withDbWrite, requireAdminPermission, jsonOk, jsonError } from "@/lib/db";
+import { withDbWrite, requireAdminPermission, jsonOk, jsonError, pushAdminNotification } from "@/lib/db";
 
 export async function PATCH(
   req: Request,
@@ -78,13 +78,20 @@ export async function PATCH(
         target.channel =
           body.channel === "online" || body.channel === "pos" ? body.channel : "all";
       }
-      return { coupon: target, status: 200 as const };
+      pushAdminNotification(db, {
+        channel: "system",
+        title: `Coupon Updated: ${target.code}`,
+        description: `${target.isActive ? "Active" : "Paused"} · ${target.discountType === "percentage" ? `${target.discountValue}%` : `₹${target.discountValue}`} off · by ${auth.admin.name}`,
+        targetTab: "coupons",
+        entityId: target.id,
+      });
+      return { coupon: target, notifications: db.notifications.slice(0, 30), status: 200 as const };
     });
 
     if ("error" in result && result.error) {
       return jsonError(result.error, result.status);
     }
-    return jsonOk({ coupon: result.coupon });
+    return jsonOk({ coupon: result.coupon, notifications: result.notifications });
   } catch (err) {
     return jsonError((err as Error).message || "Failed to update coupon", 400);
   }
@@ -100,11 +107,19 @@ export async function DELETE(
   const { id } = await params;
 
   const removed = await withDbWrite((db) => {
-    const before = db.coupons.length;
+    const victim = db.coupons.find((c) => c.id === id);
+    if (!victim) return null;
     db.coupons = db.coupons.filter((c) => c.id !== id);
-    return db.coupons.length < before;
+    pushAdminNotification(db, {
+      channel: "system",
+      title: `Coupon Deleted: ${victim.code}`,
+      description: `Removed coupon "${victim.code}" by ${auth.admin.name}.`,
+      targetTab: "coupons",
+      entityId: victim.id,
+    });
+    return { notifications: db.notifications.slice(0, 30) };
   });
 
   if (!removed) return jsonError("Coupon not found.", 404);
-  return jsonOk({ deletedId: id });
+  return jsonOk({ deletedId: id, notifications: removed.notifications });
 }

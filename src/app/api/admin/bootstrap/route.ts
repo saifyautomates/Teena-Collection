@@ -87,14 +87,9 @@ export async function GET(req: Request) {
         notifications: safeDb.notifications
           .filter((n) => {
             const age = Date.now() - new Date(n.createdAt).getTime();
-            if (Number.isFinite(age) && age > 15 * 24 * 60 * 60 * 1000) return false;
-            return (
-              n.channel === "offline_pos" ||
-              n.targetTab === "products" ||
-              n.targetTab === "billing"
-            );
+            return !Number.isFinite(age) || age <= 15 * 24 * 60 * 60 * 1000;
           })
-          .slice(0, 30),
+          .slice(0, 40),
         visitors: [],
         activities: canAnalytics ? visibleActivities.slice(0, 15) : [],
         heldPosCarts: safeDb.heldPosCarts,

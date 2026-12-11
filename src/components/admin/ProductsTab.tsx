@@ -470,6 +470,7 @@ export function ProductsTab({
 
   const handleUpdateSimpleStock = async (prod: Product, nextStock: number) => {
     const clean = Math.max(0, Math.floor(nextStock));
+    setEditingStockId(null);
     try {
       await apiFetch(`/api/admin/products/${encodeURIComponent(prod.id)}`, {
         method: "PATCH",
@@ -477,12 +478,23 @@ export function ProductsTab({
           stock: clean,
           ...(clean === 0 ? { isActive: false } : !prod.isActive ? { isActive: true } : {}),
         }),
+        optimisticPatch: (prev) => ({
+          ...prev,
+          products: prev.products.map((p) =>
+            p.id === prod.id
+              ? {
+                  ...p,
+                  stock: clean,
+                  isActive: clean === 0 ? false : !p.isActive ? true : p.isActive,
+                }
+              : p,
+          ),
+        }),
       });
-      setEditingStockId(null);
       toast.success(
         clean === 0
           ? `"${prod.name}" stock is 0 — moved to Archived / Out of Stock`
-          : `Stock updated to ${clean} for "${prod.name}"`,
+          : `Stock updated: ${prod.stock} → ${clean} for "${prod.name}"`,
       );
     } catch {
       // handled

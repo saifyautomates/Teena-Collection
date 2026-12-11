@@ -1,4 +1,4 @@
-import { withDbWrite, requireAdminPermission, jsonOk, jsonError } from "@/lib/db";
+import { withDbWrite, requireAdminPermission, jsonOk, jsonError, pushAdminNotification } from "@/lib/db";
 
 export async function POST(req: Request) {
   const auth = await requireAdminPermission(req, "customers:write");
@@ -9,7 +9,7 @@ export async function POST(req: Request) {
     const ids: string[] = Array.isArray(body?.ids) ? body.ids.map(String) : [];
     const idSet = new Set(ids);
 
-    const deletedIds = await withDbWrite((db) => {
+    const res = await withDbWrite((db) => {
       const removed: string[] = [];
       db.customers = db.customers.filter((c) => {
         if (idSet.has(c.id)) {
@@ -18,10 +18,18 @@ export async function POST(req: Request) {
         }
         return true;
       });
-      return removed;
+      if (removed.length > 0) {
+        pushAdminNotification(db, {
+          channel: "system",
+          title: `Deleted ${removed.length} Customer${removed.length > 1 ? "s" : ""}`,
+          description: `${auth.admin.name} deleted ${removed.length} customer profile(s).`,
+          targetTab: "customers",
+        });
+      }
+      return { deletedCount: removed.length, deletedIds: removed, notifications: db.notifications.slice(0, 30) };
     });
 
-    return jsonOk({ deletedCount: deletedIds.length, deletedIds });
+    return jsonOk(res);
   } catch (err) {
     return jsonError((err as Error).message || "Failed to delete customers", 400);
   }

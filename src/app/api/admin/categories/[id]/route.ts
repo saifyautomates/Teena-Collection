@@ -1,4 +1,4 @@
-import { withDbWrite, requireAdminPermission, jsonOk, jsonError } from "@/lib/db";
+import { withDbWrite, requireAdminPermission, jsonOk, jsonError, pushAdminNotification } from "@/lib/db";
 import { slugify } from "@/lib/date-utils";
 import { isSafeMediaUrl } from "@/lib/url-safety";
 
@@ -36,11 +36,18 @@ export async function PATCH(
       }
 
       db.categories.sort((a, b) => a.sortOrder - b.sortOrder);
-      return cat;
+      pushAdminNotification(db, {
+        channel: "system",
+        title: `Category Updated: ${cat.name}`,
+        description: `Updated category "${cat.name}" by ${auth.admin.name}.`,
+        targetTab: "categories",
+        entityId: cat.id,
+      });
+      return { category: cat, notifications: db.notifications.slice(0, 30) };
     });
 
     if (!result) return jsonError("Category not found.", 404);
-    return jsonOk({ category: result });
+    return jsonOk({ category: result.category, notifications: result.notifications });
   } catch (err) {
     return jsonError((err as Error).message || "Failed to update category", 400);
   }
@@ -68,11 +75,18 @@ export async function DELETE(
     }
 
     db.categories = db.categories.filter((c) => c.id !== id);
-    return { deletedId: id, status: 200 as const };
+    pushAdminNotification(db, {
+      channel: "system",
+      title: `Category Deleted: ${cat.name}`,
+      description: `Removed category "${cat.name}" by ${auth.admin.name}.`,
+      targetTab: "categories",
+      entityId: cat.id,
+    });
+    return { deletedId: id, notifications: db.notifications.slice(0, 30), status: 200 as const };
   });
 
   if ("error" in result && result.error) {
     return jsonError(result.error, result.status);
   }
-  return jsonOk({ deletedId: id });
+  return jsonOk({ deletedId: id, notifications: result.notifications });
 }

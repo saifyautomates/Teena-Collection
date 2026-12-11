@@ -7,6 +7,7 @@ import {
   generateId,
   isValidEmail,
   phoneDigits,
+  pushAdminNotification,
 } from "@/lib/db";
 import { nowISO } from "@/lib/date-utils";
 import { isValidGstin, normalizeGstin } from "@/lib/pricing";
@@ -77,6 +78,14 @@ export async function POST(req: Request) {
         createdAt: nowISO(),
       };
       db.customers.unshift(customer);
+      pushAdminNotification(db, {
+        channel: "system",
+        title: `Customer Added: ${customer.name}`,
+        description: `${customer.phone} · ${customer.city} · by ${auth.admin.name}`,
+        targetTab: "customers",
+        entityId: customer.id,
+        createdAt: customer.createdAt,
+      });
       db.activities.unshift({
         id: generateId("act"),
         type: "customer",
@@ -85,13 +94,13 @@ export async function POST(req: Request) {
         actor: auth.admin.name,
         createdAt: customer.createdAt,
       });
-      return { customer, status: 201 as const };
+      return { customer, notifications: db.notifications.slice(0, 30), status: 201 as const };
     });
 
     if ("error" in result && result.error) {
       return jsonError(result.error, result.status);
     }
-    return jsonOk({ customer: result.customer }, result.status);
+    return jsonOk({ customer: result.customer, notifications: result.notifications }, result.status);
   } catch (err) {
     return jsonError((err as Error).message || "Failed to create customer", 400);
   }

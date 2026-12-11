@@ -339,3 +339,52 @@ test("Calculation Logic: preserveExchangeCreditOnSaleReversal restores credit in
   assert.equal(mockDb.posReturns[0].exchangeCreditApplied, 0);
   assert.equal(res.voucher?.remainingBalance, 2000);
 });
+
+test("Notifications & Restock: pushAdminNotification preserves both 9->10 and 10->9 stock updates, and restoreCatalogStockForItems restores variant + parent stock", async () => {
+  const { pushAdminNotification, restoreCatalogStockForItems } = await import("../src/lib/db.ts");
+  const mockDb = {
+    notifications: [],
+    settings: {
+      notificationLowStockAlerts: true,
+      notificationPosAlerts: true,
+    },
+  };
+
+  pushAdminNotification(mockDb, {
+    channel: "system",
+    title: "Stock Updated (9 → 10): Cotton Kurti",
+    description: "Stock: 9 → 10 · TC-01",
+    targetTab: "products",
+    entityId: "prod-1",
+  });
+  pushAdminNotification(mockDb, {
+    channel: "system",
+    title: "Stock Updated (10 → 9): Cotton Kurti",
+    description: "Stock: 10 → 9 · TC-01",
+    targetTab: "products",
+    entityId: "prod-1",
+  });
+  assert.equal(mockDb.notifications.length, 2);
+  assert.match(mockDb.notifications[0].title, /10 → 9/);
+  assert.match(mockDb.notifications[1].title, /9 → 10/);
+
+  const products = [
+    {
+      id: "prod-1",
+      name: "Cotton Kurti",
+      sku: "TC-01",
+      stock: 5,
+      variants: [
+        { id: "var-m", size: "M", color: "Red", sku: "TC-01-M", barcode: "8901", stock: 2 },
+        { id: "var-l", size: "L", color: "Red", sku: "TC-01-L", barcode: "8902", stock: 3 },
+      ],
+      updatedAt: "",
+    },
+  ];
+  // Simulate cancelling a sale of 2 units of var-m (when variantId or only sku is passed)
+  restoreCatalogStockForItems(products, [
+    { productId: "prod-1", sku: "TC-01-M", quantity: 2 },
+  ]);
+  assert.equal(products[0].variants[0].stock, 4);
+  assert.equal(products[0].stock, 7);
+});

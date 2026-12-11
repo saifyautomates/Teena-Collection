@@ -4,6 +4,7 @@ import {
   jsonOk,
   jsonError,
   generateId,
+  pushAdminNotification,
   validateAndDecrementCatalogStock,
 } from "@/lib/db";
 import { nowISO } from "@/lib/date-utils";
@@ -64,6 +65,16 @@ export async function DELETE(
     db.posReturns = db.posReturns.filter((r) => r.id !== id);
     reverseReturnSideEffects(db, target, ts);
 
+    pushAdminNotification(db, {
+      channel: "offline_pos",
+      title: `POS Return Deleted: ${target.returnNumber}`,
+      description: `Reversed return on ${target.invoiceNumber}${target.voucherCode ? ` · Voucher ${target.voucherCode} settled` : ""} · by ${auth.admin.name}`,
+      targetTab: "billing",
+      targetSubtab: "returns",
+      entityId: target.id,
+      createdAt: ts,
+    });
+
     db.activities.unshift({
       id: generateId("act"),
       type: "return",
@@ -73,11 +84,11 @@ export async function DELETE(
       createdAt: ts,
     });
 
-    return { deletedId: id, status: 200 as const };
+    return { deletedId: id, notifications: db.notifications.slice(0, 30), status: 200 as const };
   });
 
   if ("error" in result && result.error) {
     return jsonError(result.error, result.status);
   }
-  return jsonOk({ deletedId: result.deletedId });
+  return jsonOk({ deletedId: result.deletedId, notifications: result.notifications });
 }

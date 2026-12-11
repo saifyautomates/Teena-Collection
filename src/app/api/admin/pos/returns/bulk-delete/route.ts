@@ -4,6 +4,7 @@ import {
   jsonOk,
   jsonError,
   generateId,
+  pushAdminNotification,
   validateAndDecrementCatalogStock,
 } from "@/lib/db";
 import { nowISO } from "@/lib/date-utils";
@@ -69,6 +70,15 @@ export async function POST(req: Request) {
         reverseReturnSideEffects(db, ret, ts);
       }
 
+      pushAdminNotification(db, {
+        channel: "offline_pos",
+        title: `Bulk Deleted ${targets.length} POS Return(s)`,
+        description: `Reversed return quantities & settled unredeemed vouchers by ${auth.admin.name}.`,
+        targetTab: "billing",
+        targetSubtab: "returns",
+        createdAt: ts,
+      });
+
       db.activities.unshift({
         id: generateId("act"),
         type: "return",
@@ -78,13 +88,13 @@ export async function POST(req: Request) {
         createdAt: ts,
       });
 
-      return { deletedCount: targets.length, status: 200 as const };
+      return { deletedCount: targets.length, notifications: db.notifications.slice(0, 30), status: 200 as const };
     });
 
     if ("error" in result && result.error) {
       return jsonError(result.error, result.status);
     }
-    return jsonOk({ deletedCount: result.deletedCount });
+    return jsonOk({ deletedCount: result.deletedCount, notifications: result.notifications });
   } catch (err) {
     return jsonError((err as Error).message || "Failed to delete POS returns", 400);
   }

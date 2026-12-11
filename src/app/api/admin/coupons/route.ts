@@ -1,4 +1,4 @@
-import { readDb, withDbWrite, requireAdminPermission, jsonOk, jsonError, generateId } from "@/lib/db";
+import { readDb, withDbWrite, requireAdminPermission, jsonOk, jsonError, generateId, pushAdminNotification } from "@/lib/db";
 import { nowISO } from "@/lib/date-utils";
 import type { Coupon } from "@/lib/types";
 
@@ -64,13 +64,20 @@ export async function POST(req: Request) {
       };
 
       db.coupons.unshift(coupon);
-      return { coupon, status: 201 as const };
+      pushAdminNotification(db, {
+        channel: "system",
+        title: `Coupon Created: ${coupon.code}`,
+        description: `${coupon.discountType === "percentage" ? `${coupon.discountValue}%` : `₹${coupon.discountValue}`} off · by ${auth.admin.name}`,
+        targetTab: "coupons",
+        entityId: coupon.id,
+      });
+      return { coupon, notifications: db.notifications.slice(0, 30), status: 201 as const };
     });
 
     if ("error" in result && result.error) {
       return jsonError(result.error, result.status);
     }
-    return jsonOk({ coupon: result.coupon }, result.status);
+    return jsonOk({ coupon: result.coupon, notifications: result.notifications }, result.status);
   } catch (err) {
     return jsonError((err as Error).message || "Failed to create coupon", 400);
   }
