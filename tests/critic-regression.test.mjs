@@ -586,13 +586,10 @@ describe("Critic Regression & Edge-Case Probes (HTTP R1 + R2)", () => {
     assert.equal(sm.text.includes("/product/"), false);
   });
 
-  test("R2: POS sale, POS return, voucher redemption, and void sale work end-to-end; cookieless auto-auths and logged-out cookie returns 401", async () => {
-    // Cookieless admin requests intentionally auto-authenticate as primary active super_admin
+  test("R2: POS sale, POS return, voucher redemption, and void sale work end-to-end; cookieless & logged-out requests return 401", async () => {
+    // Cookieless admin requests must return 401 Unauthorized
     const cookielessBoot = await apiFetch(baseUrl, "/api/admin/bootstrap");
-    assert.equal(cookielessBoot.res.status, 200);
-    assert.equal(cookielessBoot.json?.ok, true);
-    assert.equal(cookielessBoot.json?.data?.currentAdmin?.role, "super_admin");
-    assert.equal(cookielessBoot.json?.data?.currentAdmin?.status, "active");
+    assert.equal(cookielessBoot.res.status, 401);
 
     for (const [m, p] of [
       ["POST", "/api/admin/coupons/validate"],
@@ -602,8 +599,7 @@ describe("Critic Regression & Edge-Case Probes (HTTP R1 + R2)", () => {
       ["POST", "/api/admin/vouchers/missing/action"],
     ]) {
       const cookieless = await apiFetch(baseUrl, p, { method: m, body: {} });
-      assert.notEqual(cookieless.res.status, 401, `${m} ${p} cookieless must auto-authenticate`);
-      assert.ok(cookieless.res.status < 500, `${m} ${p} cookieless must not 5xx`);
+      assert.equal(cookieless.res.status, 401, `${m} ${p} cookieless must return 401`);
 
       const loggedOut = await apiFetch(baseUrl, p, {
         method: m,

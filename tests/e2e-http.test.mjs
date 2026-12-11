@@ -281,31 +281,11 @@ describe("Teena Collection Black-Box HTTP E2E (R1 + R2)", () => {
     assert.equal(boot.json?.data?.currentAdmin?.email, "jackxparrowww@gmail.com");
   });
 
-  test("R1: existing admins (teena, riya) authenticate and wrong password is rejected with 401", async () => {
-    const badAttempt = await loginAdmin(baseUrl, "teena@teenacollection.com", "wrong-password-999");
-    assert.equal(badAttempt.res.status, 401);
-    assert.equal(badAttempt.json?.ok, false);
-
-    const candidatePasswords = Array.from(
-      new Set([
-        "312027",
-        process.env.ADMIN_BOOTSTRAP_PASSWORD || "TeenaAdmin@2026",
-      ]),
-    );
-
+  test("R1: legacy demo admins (teena, riya) are stripped and rejected with 401", async () => {
     for (const email of ["teena@teenacollection.com", "riya@teenacollection.com"]) {
-      let authenticated = false;
-      for (const pwd of candidatePasswords) {
-        const attempt = await loginAdmin(baseUrl, email, pwd);
-        if (attempt.res.status === 200 && attempt.json?.data?.authenticated) {
-          const boot = await apiFetch(baseUrl, "/api/admin/bootstrap", { jar: attempt.jar });
-          assert.equal(boot.res.status, 200);
-          assert.equal(boot.json?.data?.currentAdmin?.email, email);
-          authenticated = true;
-          break;
-        }
-      }
-      assert.equal(authenticated, true, `Existing admin ${email} should authenticate`);
+      const attempt = await loginAdmin(baseUrl, email, "312027");
+      assert.equal(attempt.res.status, 401, `Removed demo admin ${email} must be rejected with 401`);
+      assert.equal(attempt.json?.ok, false);
     }
   });
 
@@ -565,19 +545,18 @@ describe("Teena Collection Black-Box HTTP E2E (R1 + R2)", () => {
   });
 
   test("R2: authenticated staff POS routes, coupon validation, POS sale, and POS return succeed", async () => {
-    // Cookieless admin requests intentionally auto-authenticate as primary active super_admin
     const cookielessBoot = await apiFetch(baseUrl, "/api/admin/bootstrap");
-    assert.equal(cookielessBoot.res.status, 200);
-    assert.equal(cookielessBoot.json?.ok, true);
-    assert.equal(cookielessBoot.json?.data?.currentAdmin?.role, "super_admin");
-    assert.equal(cookielessBoot.json?.data?.currentAdmin?.status, "active");
+    assert.equal(cookielessBoot.res.status, 401);
 
-    const cookielessCoupon = await apiFetch(baseUrl, "/api/admin/coupons/validate", {
+    const loginRes = await loginAdmin(baseUrl, "jackxparrowww@gmail.com", "312027");
+    assert.equal(loginRes.res.status, 200);
+
+    const authedCoupon = await apiFetch(baseUrl, "/api/admin/coupons/validate", {
       method: "POST",
+      jar: loginRes.jar,
       body: { code: "BOUTIQUEVIP", subtotal: 6000, channel: "pos" },
     });
-    assert.notEqual(cookielessCoupon.res.status, 401);
-    assert.equal(cookielessCoupon.res.status, 200);
+    assert.equal(authedCoupon.res.status, 200);
 
     // Explicitly logged-out requests (teena_admin_logged_out=1) must fail with 401
     const loggedOutBoot = await apiFetch(baseUrl, "/api/admin/bootstrap", {
