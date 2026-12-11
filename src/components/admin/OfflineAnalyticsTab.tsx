@@ -29,12 +29,16 @@ import {
 } from "lucide-react";
 import type { DatePreset, POSSale } from "@/lib/types";
 import {
+  listOfflineMutations,
   listOfflineReturns,
   listOfflineSales,
+  removeOfflineMutation,
   removeOfflineReturn,
   removeOfflineSale,
+  updateOfflineMutationStatus,
   updateOfflineReturnStatus,
   updateOfflineSaleStatus,
+  type QueuedAdminMutation,
   type QueuedPosReturn,
   type QueuedPosSale,
 } from "@/lib/pos-offline-queue";
@@ -106,12 +110,18 @@ export function OfflineAnalyticsTab({
   const [selectedSaleIds, setSelectedSaleIds] = useState<Set<string>>(() => new Set());
   const [queuedSales, setQueuedSales] = useState<QueuedPosSale[]>([]);
   const [queuedReturns, setQueuedReturns] = useState<QueuedPosReturn[]>([]);
+  const [queuedMutations, setQueuedMutations] = useState<QueuedAdminMutation[]>([]);
   const [syncingQueue, setSyncingQueue] = useState(false);
 
   const refreshPendingQueue = useCallback(async () => {
-    const [salesQ, returnsQ] = await Promise.all([listOfflineSales(), listOfflineReturns()]);
+    const [salesQ, returnsQ, mutationsQ] = await Promise.all([
+      listOfflineSales(),
+      listOfflineReturns(),
+      listOfflineMutations(),
+    ]);
     setQueuedSales(salesQ);
     setQueuedReturns(returnsQ);
+    setQueuedMutations(mutationsQ);
   }, []);
 
   useEffect(() => {
@@ -119,8 +129,13 @@ export function OfflineAnalyticsTab({
     queueMicrotask(() => {
       if (!cancelled) void refreshPendingQueue();
     });
+    const onQueueUpdated = () => {
+      if (!cancelled) void refreshPendingQueue();
+    };
+    window.addEventListener("teena-offline-queue-updated", onQueueUpdated);
     return () => {
       cancelled = true;
+      window.removeEventListener("teena-offline-queue-updated", onQueueUpdated);
     };
   }, [refreshPendingQueue]);
 
@@ -129,7 +144,11 @@ export function OfflineAnalyticsTab({
     setSyncingQueue(true);
     let syncedCount = 0;
     try {
-      const [salesQ, returnsQ] = await Promise.all([listOfflineSales(), listOfflineReturns()]);
+      const [salesQ, returnsQ, mutationsQ] = await Promise.all([
+        listOfflineSales(),
+        listOfflineReturns(),
+        listOfflineMutations(),
+      ]);
       for (const s of salesQ) {
         try {
           await updateOfflineSaleStatus(s.idempotencyKey, {
@@ -166,6 +185,29 @@ export function OfflineAnalyticsTab({
           await updateOfflineReturnStatus(r.id, {
             status: "failed",
             retryCount: (r.retryCount || 0) + 1,
+            lastError: (err as Error)?.message || "Sync failed",
+          });
+        }
+      }
+      for (const m of mutationsQ) {
+        try {
+          await updateOfflineMutationStatus(m.id, { status: "syncing" });
+          const res = await fetch(m.url, {
+            method: m.method,
+            credentials: "same-origin",
+            headers: m.contentType ? { "Content-Type": m.contentType } : undefined,
+            body: m.body,
+          });
+          if (!res.ok) {
+            const errJson = await res.json().catch(() => ({}));
+            throw new Error((errJson as { error?: string }).error || `HTTP ${res.status}`);
+          }
+          await removeOfflineMutation(m.id);
+          syncedCount += 1;
+        } catch (err) {
+          await updateOfflineMutationStatus(m.id, {
+            status: "failed",
+            attempts: (m.attempts || 0) + 1,
             lastError: (err as Error)?.message || "Sync failed",
           });
         }
@@ -506,16 +548,21 @@ export function OfflineAnalyticsTab({
       </div>
 
       {/* Pending Offline Cloud Sync Banner */}
-      {(queuedSales.length > 0 || queuedReturns.length > 0) && (
+      {(queuedSales.length > 0 || queuedReturns.length > 0 || queuedMutations.length > 0) && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-500/35 bg-amber-500/10 px-4 py-3 text-xs">
           <div className="flex items-center gap-2.5">
             <CloudOff className="size-4 text-amber-600 dark:text-amber-400 shrink-0" />
             <div>
               <p className="font-bold text-foreground">
-                Pending Cloud Sync: {queuedSales.length} POS sale(s) &amp; {queuedReturns.length} return(s) queued offline
+                Pending Cloud Sync: {queuedSales.length} POS sale(s), {queuedReturns.length} return(s) &amp; {queuedMutations.length} admin edit(s) queued offline
               </p>
               <p className="text-[11px] text-muted-foreground">
-                {queuedSales.map((s) => s.previewInvoiceNumber).concat(queuedReturns.map((r) => r.invoiceNumber)).slice(0, 4).join(" · ")}
+                {queuedSales
+                  .map((s) => s.previewInvoiceNumber)
+                  .concat(queuedReturns.map((r) => r.invoiceNumber))
+                  .concat(queuedMutations.map((m) => m.label || m.url))
+                  .slice(0, 4)
+                  .join(" · ")}
               </p>
             </div>
           </div>

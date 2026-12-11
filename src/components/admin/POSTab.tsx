@@ -51,7 +51,6 @@ import {
 } from "lucide-react";
 import {
   RETURN_REASONS,
-  type Coupon,
   type Customer,
   type HeldPOSCart,
   type OrderItem,
@@ -123,7 +122,6 @@ interface POSCartTab {
   finalPaidOverride: string;
   autoRoundOff: boolean;
   notes: string;
-  appliedCoupon: Coupon | null;
   customerId?: string;
   customerName: string;
   customerPhone: string;
@@ -159,7 +157,6 @@ function createEmptyTab(index: number, initialVoucherCode?: string): POSCartTab 
     finalPaidOverride: "",
     autoRoundOff: false,
     notes: "",
-    appliedCoupon: null,
     customerId: undefined,
     customerName: "Walk-in Customer",
     customerPhone: "",
@@ -188,7 +185,6 @@ function resetTabForNewSale(tab: POSCartTab): POSCartTab {
     finalPaidOverride: "",
     autoRoundOff: false,
     notes: "",
-    appliedCoupon: null,
     customerId: undefined,
     customerName: "Walk-in Customer",
     customerPhone: "",
@@ -323,7 +319,6 @@ function sanitizeStoredTab(raw: unknown, index: number): POSCartTab | null {
     finalPaidOverride: typeof obj.finalPaidOverride === "string" ? obj.finalPaidOverride : "",
     autoRoundOff: Boolean(obj.autoRoundOff),
     notes: typeof obj.notes === "string" ? obj.notes : "",
-    appliedCoupon: obj.appliedCoupon ?? null,
     customerId: typeof obj.customerId === "string" ? obj.customerId : undefined,
     customerName:
       typeof obj.customerName === "string" && obj.customerName.trim()
@@ -401,7 +396,6 @@ export function POSTab({
   const products = useMemo(() => (db?.products || []).filter((p) => p.isActive), [db?.products]);
   const categories = useMemo(() => db?.categories || [], [db?.categories]);
   const customers = useMemo(() => db?.customers || [], [db?.customers]);
-  const coupons = useMemo(() => db?.coupons || [], [db?.coupons]);
   const vouchers = useMemo(() => db?.returnVouchers || [], [db?.returnVouchers]);
   const heldCarts = useMemo(() => db?.heldPosCarts || [], [db?.heldPosCarts]);
 
@@ -589,10 +583,7 @@ export function POSTab({
   const [a4Open, setA4Open] = useState(false);
   const [labelsOpen, setLabelsOpen] = useState(false);
 
-  // Coupon & Voucher input state
-  const [couponInput, setCouponInput] = useState("");
-  const [couponLoading, setCouponLoading] = useState(false);
-  const [couponError, setCouponError] = useState<string | null>(null);
+  // Voucher input state
   const [voucherInput, setVoucherInput] = useState("");
   const [voucherError, setVoucherError] = useState<string | null>(null);
   const [freeSaleConfirmOpen, setFreeSaleConfirmOpen] = useState(false);
@@ -674,7 +665,6 @@ export function POSTab({
       })),
       discountType: activeTab.discountType,
       discountValue: activeTab.discountValue,
-      coupon: activeTab.appliedCoupon,
       creditApplied: appliedVoucher ? appliedVoucher.remainingBalance : 0,
       finalPaidOverride: hasOverride ? overrideNum : undefined,
       autoRoundOff: activeTab.autoRoundOff,
@@ -683,7 +673,6 @@ export function POSTab({
     activeTab.items,
     activeTab.discountType,
     activeTab.discountValue,
-    activeTab.appliedCoupon,
     activeTab.finalPaidOverride,
     activeTab.autoRoundOff,
     appliedVoucher,
@@ -793,7 +782,6 @@ export function POSTab({
         items: t.items,
         discountType: t.discountType,
         discountValue: t.discountValue,
-        coupon: t.appliedCoupon,
         creditApplied: 0,
         finalPaidOverride:
           t.finalPaidOverride.trim() !== "" && Number.isFinite(Number(t.finalPaidOverride))
@@ -1032,47 +1020,6 @@ export function POSTab({
     setCustomColor("");
     setCustomModalOpen(false);
     toast.success(`Added custom item "${customItem.name}"`);
-  };
-
-  const handleApplyCoupon = async () => {
-    const code = couponInput.trim().toUpperCase();
-    if (!code) return;
-    setCouponLoading(true);
-    setCouponError(null);
-    try {
-      const data = await apiFetch<{
-        valid: boolean;
-        discountAmount: number;
-        coupon: Coupon | null;
-        message: string;
-      }>("/api/admin/coupons/validate", {
-        method: "POST",
-        skipRefresh: true,
-        body: JSON.stringify({
-          code,
-          subtotal: pricing.subtotal,
-          channel: "pos",
-        }),
-      });
-      if (!data.valid || !data.coupon) {
-        const msg = data.message || `Coupon "${code}" cannot be applied.`;
-        setCouponError(msg);
-        toast.warning(msg);
-        return;
-      }
-      updateActiveTab((tab) => ({
-        ...tab,
-        appliedCoupon: data.coupon,
-        finalPaidOverride: "",
-      }));
-      setCouponInput("");
-      setCouponError(null);
-      toast.success(data.message || `Coupon ${code} applied`);
-    } catch (err) {
-      setCouponError(err instanceof Error ? err.message : `Coupon "${code}" is invalid.`);
-    } finally {
-      setCouponLoading(false);
-    }
   };
 
   const handleApplyVoucherManual = () => {
@@ -1325,7 +1272,6 @@ export function POSTab({
           customerGstin: normalizeGstin(activeTab.customerGstin) || undefined,
           discountType: activeTab.discountType,
           discountValue: activeTab.discountValue,
-          appliedCouponCode: activeTab.appliedCoupon?.code,
           creditVoucherCode: activeTab.creditDismissed ? undefined : resolvedVoucherCode,
           finalPaidOverride: hasOverride ? round2(overrideVal) : undefined,
           autoRoundOff: activeTab.autoRoundOff,
@@ -1365,14 +1311,6 @@ export function POSTab({
       });
 
       await apiFetch(`/api/admin/pos/held/${held.id}`, { method: "DELETE" });
-      const resumedCoupon = held.appliedCouponCode
-        ? coupons.find(
-            (c) =>
-              c.code.toUpperCase() === held.appliedCouponCode!.toUpperCase() &&
-              c.isActive &&
-              (c.channel === "all" || c.channel === "pos"),
-          ) || null
-        : null;
       const resumedCustomer = held.customerId
         ? customers.find((c) => c.id === held.customerId)
         : held.customerPhone
@@ -1391,7 +1329,6 @@ export function POSTab({
         customerGstin: held.customerGstin || resumedCustomer?.customerGstin || "",
         discountType: held.discountType || "none",
         discountValue: held.discountValue || 0,
-        appliedCoupon: resumedCoupon,
         creditVoucherCode: held.creditVoucherCode ? held.creditVoucherCode.toUpperCase() : "",
         creditDismissed: false,
         finalPaidOverride:
@@ -1726,7 +1663,6 @@ export function POSTab({
       discountValue: activeTab.discountValue,
       finalPaidOverride: hasOverride ? overrideVal : undefined,
       autoRoundOff: activeTab.autoRoundOff,
-      couponCode: activeTab.appliedCoupon?.code,
       creditVoucherCode: appliedVoucher?.code,
       creditApplied: pricing.creditApplied,
       paymentMethod: activeTab.paymentMethod,
@@ -1767,7 +1703,6 @@ export function POSTab({
         discountType: activeTab.discountType,
         discountValue: activeTab.discountValue,
         discountAmount: pricing.discountAmount,
-        couponCode: activeTab.appliedCoupon?.code,
         creditVoucherCode: appliedVoucher?.code,
         creditApplied: pricing.creditApplied,
         taxableSubtotal: pricing.taxableSubtotal,
@@ -2880,7 +2815,6 @@ export function POSTab({
                                 t.finalPaidOverride.trim() !== ""
                                   ? t.finalPaidOverride
                                   : String(pricing.subtotal),
-                              appliedCoupon: null,
                             }))
                           }
                           className={`rounded-xl border py-2 text-xs font-bold transition cursor-pointer ${
@@ -2956,7 +2890,6 @@ export function POSTab({
                                   discountType: "none",
                                   discountValue: 0,
                                   finalPaidOverride: String(pricing.subtotal),
-                                  appliedCoupon: null,
                                 }))
                               }
                               className="rounded-lg border border-[var(--border-strong)] bg-[var(--surface-subtle)] px-2.5 py-1 text-[11px] font-bold text-foreground hover:border-primary hover:bg-[var(--surface-hover)] transition cursor-pointer tabular-nums"
@@ -2977,7 +2910,6 @@ export function POSTab({
                                         discountType: "none",
                                         discountValue: 0,
                                         finalPaidOverride: String(targetPay),
-                                        appliedCoupon: null,
                                       }))
                                     }
                                     className="rounded-lg border border-[var(--border-strong)] bg-[var(--surface-subtle)] px-2.5 py-1 text-[11px] font-bold text-foreground hover:border-primary hover:bg-[var(--surface-hover)] transition cursor-pointer tabular-nums"
@@ -3008,7 +2940,6 @@ export function POSTab({
                                 discountType: "none",
                                 discountValue: 0,
                                 finalPaidOverride: normalized,
-                                appliedCoupon: null,
                               }));
                             }}
                             className="w-full rounded-xl border border-[var(--input)] bg-[var(--surface-subtle)] px-3.5 py-2 text-xs font-bold tabular-nums outline-none focus:border-primary"
@@ -3343,26 +3274,6 @@ export function POSTab({
                   </span>
                 </div>
 
-                {/* Coupon banner if applied */}
-                {activeTab.appliedCoupon && (
-                  <div className="flex items-center justify-between rounded-lg border border-emerald-500/30 bg-emerald-500/12 px-2.5 py-1.5 text-xs">
-                    <span className="font-bold text-emerald-700 dark:text-emerald-300 tabular-nums">
-                      {activeTab.finalPaidOverride.trim() !== ""
-                        ? `Coupon ${activeTab.appliedCoupon.code} (Ignored — Override Active)`
-                        : `Coupon ${activeTab.appliedCoupon.code} (-${formatINR(pricing.couponDiscount)})`}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        updateActiveTab((t) => ({ ...t, appliedCoupon: null }))
-                      }
-                      className="text-xs font-bold text-rose-600 dark:text-rose-400 hover:underline cursor-pointer"
-                    >
-                      Remove
-                    </button>
-                  </div>
-                )}
-
                 {/* Customer Active Vouchers Picker (supports multiple active vouchers) */}
                 {customerActiveVouchers.length > 0 && (
                   <div className="space-y-1.5 rounded-lg border border-border bg-card p-2">
@@ -3470,11 +3381,6 @@ export function POSTab({
                     {voucherError && (
                       <p className="text-[11px] font-bold text-rose-600 dark:text-rose-400">
                         {voucherError}
-                      </p>
-                    )}
-                    {couponError && (
-                      <p className="text-[11px] font-bold text-rose-600 dark:text-rose-400">
-                        {couponError}
                       </p>
                     )}
                   </div>
@@ -4113,16 +4019,10 @@ export function POSTab({
                     {qty} unit{qty === 1 ? "" : "s"}:{" "}
                     {held.items.map((i) => `${i.name} ×${i.quantity}`).join(", ")}
                   </p>
-                  {(held.appliedCouponCode ||
-                    held.creditVoucherCode ||
+                  {(held.creditVoucherCode ||
                     held.finalPaidOverride !== undefined ||
                     held.notes) && (
                     <div className="flex flex-wrap gap-1.5 text-[10px]">
-                      {held.appliedCouponCode && (
-                        <span className="rounded-md border border-emerald-500/30 bg-emerald-500/10 px-1.5 py-0.5 font-bold text-emerald-700 dark:text-emerald-300">
-                          Coupon: {held.appliedCouponCode}
-                        </span>
-                      )}
                       {held.creditVoucherCode && (
                         <span className="rounded-md border border-primary/30 bg-primary/10 px-1.5 py-0.5 font-bold text-primary">
                           Voucher: {held.creditVoucherCode}

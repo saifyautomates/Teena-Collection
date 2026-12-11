@@ -28,7 +28,6 @@ import {
   ShoppingCart,
   Store,
   Sun,
-  Tag,
   Trash2,
   Users,
   X,
@@ -47,7 +46,6 @@ export type AdminTabId =
   | "sales"
   | "products"
   | "categories"
-  | "coupons"
   | "customers"
   | "cancel-sale"
   | "settings"
@@ -59,7 +57,6 @@ export const VALID_ADMIN_TABS: readonly AdminTabId[] = [
   "sales",
   "products",
   "categories",
-  "coupons",
   "customers",
   "cancel-sale",
   "settings",
@@ -120,14 +117,6 @@ export const ADMIN_NAV_ITEMS: NavItemConfig[] = [
     description: "POS invoices, return credits & thermal/A4 receipts",
     group: "Operations",
     icon: FileText,
-  },
-  {
-    id: "coupons",
-    key: "coupons",
-    label: "Coupons",
-    description: "POS promo codes, discount caps & validity",
-    group: "Operations",
-    icon: Tag,
   },
   {
     id: "products",
@@ -212,7 +201,6 @@ export function canRoleAccessTab(
         tab === "sales" ||
         tab === "products" ||
         tab === "categories" ||
-        tab === "coupons" ||
         tab === "customers" ||
         tab === "cancel-sale"
       );
@@ -260,6 +248,7 @@ const REMOVED_NOTIFICATION_TABS = new Set([
   "sections",
   "media",
   "pages",
+  "coupons",
   "marketing",
   "sms",
 ]);

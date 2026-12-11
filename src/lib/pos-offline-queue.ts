@@ -51,7 +51,8 @@ export interface QueuedPosSale {
 export const POS_OFFLINE_DB_NAME = "teena_pos_offline_v1";
 export const POS_OFFLINE_STORE_NAME = "pending_sales";
 export const POS_OFFLINE_RETURNS_STORE_NAME = "pending_returns";
-const POS_OFFLINE_DB_VERSION = 2;
+export const POS_OFFLINE_MUTATIONS_STORE_NAME = "pending_mutations";
+const POS_OFFLINE_DB_VERSION = 3;
 
 export interface QueuedPosReturn {
   id: string;
@@ -92,6 +93,9 @@ function openOfflineDb(): Promise<IDBDatabase | null> {
         }
         if (!db.objectStoreNames.contains(POS_OFFLINE_RETURNS_STORE_NAME)) {
           db.createObjectStore(POS_OFFLINE_RETURNS_STORE_NAME, { keyPath: "id" });
+        }
+        if (!db.objectStoreNames.contains(POS_OFFLINE_MUTATIONS_STORE_NAME)) {
+          db.createObjectStore(POS_OFFLINE_MUTATIONS_STORE_NAME, { keyPath: "id" });
         }
       };
 
@@ -296,6 +300,112 @@ export async function removeOfflineReturn(id: string): Promise<void> {
       tx.oncomplete = () => resolve();
       tx.onerror = () => reject(tx.error ?? new Error("Failed to remove offline return."));
       tx.onabort = () => reject(tx.error ?? new Error("Offline return remove aborted."));
+    });
+  } finally {
+    db.close();
+  }
+}
+
+export interface QueuedAdminMutation {
+  id: string;
+  url: string;
+  method: string;
+  body?: string;
+  contentType?: string;
+  label?: string;
+  createdAt: string;
+  attempts: number;
+  lastError?: string;
+  status: OfflineSaleSyncStatus;
+}
+
+export async function enqueueOfflineMutation(
+  mutation: Omit<QueuedAdminMutation, "id" | "createdAt" | "attempts" | "status">
+): Promise<QueuedAdminMutation> {
+  const entry: QueuedAdminMutation = {
+    ...mutation,
+    id: `mut_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+    createdAt: new Date().toISOString(),
+    attempts: 0,
+    status: "pending",
+  };
+  const db = await openOfflineDb().catch(() => null);
+  if (!db) return entry;
+
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(POS_OFFLINE_MUTATIONS_STORE_NAME, "readwrite");
+      tx.objectStore(POS_OFFLINE_MUTATIONS_STORE_NAME).put(entry);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error ?? new Error("Failed to queue offline mutation."));
+      tx.onabort = () => reject(tx.error ?? new Error("Offline mutation enqueue aborted."));
+    });
+  } finally {
+    db.close();
+  }
+  return entry;
+}
+
+export async function listOfflineMutations(): Promise<QueuedAdminMutation[]> {
+  const db = await openOfflineDb().catch(() => null);
+  if (!db) return [];
+
+  try {
+    return await new Promise<QueuedAdminMutation[]>((resolve, reject) => {
+      const tx = db.transaction(POS_OFFLINE_MUTATIONS_STORE_NAME, "readonly");
+      const req = tx.objectStore(POS_OFFLINE_MUTATIONS_STORE_NAME).getAll();
+      req.onsuccess = () => {
+        const items = Array.isArray(req.result) ? (req.result as QueuedAdminMutation[]) : [];
+        items.sort((a, b) => (a.createdAt || "").localeCompare(b.createdAt || ""));
+        resolve(items);
+      };
+      req.onerror = () => reject(req.error ?? new Error("Failed to list offline mutations."));
+    });
+  } finally {
+    db.close();
+  }
+}
+
+export async function updateOfflineMutationStatus(
+  id: string,
+  patch: Partial<Pick<QueuedAdminMutation, "status" | "attempts" | "lastError">>
+): Promise<void> {
+  if (!id) return;
+  const db = await openOfflineDb().catch(() => null);
+  if (!db) return;
+
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(POS_OFFLINE_MUTATIONS_STORE_NAME, "readwrite");
+      const store = tx.objectStore(POS_OFFLINE_MUTATIONS_STORE_NAME);
+      const getReq = store.get(id);
+      getReq.onsuccess = () => {
+        const existing = getReq.result as QueuedAdminMutation | undefined;
+        if (existing) {
+          store.put({ ...existing, ...patch });
+        }
+      };
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error ?? new Error("Failed to update offline mutation."));
+      tx.onabort = () => reject(tx.error ?? new Error("Offline mutation update aborted."));
+    });
+  } finally {
+    db.close();
+  }
+}
+
+export async function removeOfflineMutation(id: string): Promise<void> {
+  if (!id) return;
+  const db = await openOfflineDb().catch(() => null);
+  if (!db) return;
+
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(POS_OFFLINE_MUTATIONS_STORE_NAME, "readwrite");
+      tx.objectStore(POS_OFFLINE_MUTATIONS_STORE_NAME).delete(id);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error ?? new Error("Failed to remove offline mutation."));
+      tx.onabort = () => reject(tx.error ?? new Error("Offline mutation remove aborted."));
     });
   } finally {
     db.close();

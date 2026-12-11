@@ -110,54 +110,125 @@ export function StorefrontProvider({
     };
   }, []);
 
+  const fetchStoreBootstrapWithRetry = useCallback(async (): Promise<StoreBootstrapPayload> => {
+    const delays = [350];
+    let lastError: unknown;
+    for (let attempt = 0; attempt <= 1; attempt += 1) {
+      const controller = new AbortController();
+      const timeoutId =
+        typeof window !== "undefined" ? window.setTimeout(() => controller.abort(), 9500) : null;
+      try {
+        const res = await fetch("/api/store/bootstrap", {
+          method: "GET",
+          cache: "no-store",
+          signal: controller.signal,
+        });
+        if (attempt < 1 && (res.status === 502 || res.status === 503 || res.status === 504)) {
+          await new Promise((r) => setTimeout(r, delays[attempt] ?? 350));
+          continue;
+        }
+        const json = (await res.json()) as {
+          ok: boolean;
+          data?: StoreBootstrapPayload;
+          error?: string;
+        };
+        if (!res.ok || !json.ok || !json.data) {
+          throw new Error(json.error || "Failed to load boutique showcase.");
+        }
+        return normalizeShopOnlyPayload(json.data);
+      } catch (err) {
+        lastError = err;
+        if (attempt < 1) {
+          await new Promise((r) => setTimeout(r, delays[attempt] ?? 350));
+          continue;
+        }
+        throw err;
+      } finally {
+        if (timeoutId !== null) window.clearTimeout(timeoutId);
+      }
+    }
+    throw lastError instanceof Error ? lastError : new Error("Failed to load boutique showcase.");
+  }, []);
+
   const fetchBootstrap = useCallback(async () => {
     try {
-      const res = await fetch("/api/store/bootstrap", {
-        method: "GET",
-        cache: "no-store",
-      });
-      const json = (await res.json()) as {
-        ok: boolean;
-        data?: StoreBootstrapPayload;
-        error?: string;
-      };
-      if (!res.ok || !json.ok || !json.data) {
-        throw new Error(json.error || "Failed to load boutique showcase.");
-      }
-      setRefreshedData(normalizeShopOnlyPayload(json.data));
+      const normalized = await fetchStoreBootstrapWithRetry();
+      setRefreshedData(normalized);
       setError(null);
+      if (typeof window !== "undefined") {
+        try {
+          window.localStorage.setItem("teena_storefront_snapshot_v1", JSON.stringify(normalized));
+        } catch {
+          // ignore quota errors
+        }
+      }
     } catch (err) {
-      setError((err as Error).message || "Unable to load boutique information.");
+      let recovered = Boolean(normalizedInitial);
+      setRefreshedData((prev) => {
+        if (prev) {
+          recovered = true;
+          return prev;
+        }
+        if (typeof window !== "undefined") {
+          try {
+            const raw = window.localStorage.getItem("teena_storefront_snapshot_v1");
+            if (raw) {
+              recovered = true;
+              return JSON.parse(raw) as StoreBootstrapPayload;
+            }
+          } catch {
+            // ignore parse errors
+          }
+        }
+        return prev;
+      });
+      if (recovered) {
+        setError(null);
+      } else {
+        setError((err as Error).message || "Unable to load boutique information.");
+      }
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [fetchStoreBootstrapWithRetry, normalizedInitial]);
 
   // Only fetch /api/store/bootstrap on mount when SSR did not supply initialData
   useEffect(() => {
     if (normalizedInitial) return;
 
     let active = true;
-    fetch("/api/store/bootstrap", {
-      method: "GET",
-      cache: "no-store",
-    })
-      .then(async (res) => {
-        const json = (await res.json()) as {
-          ok: boolean;
-          data?: StoreBootstrapPayload;
-          error?: string;
-        };
+    fetchStoreBootstrapWithRetry()
+      .then((normalized) => {
         if (!active) return;
-        if (!res.ok || !json.ok || !json.data) {
-          throw new Error(json.error || "Failed to load boutique showcase.");
-        }
-        setRefreshedData(normalizeShopOnlyPayload(json.data));
+        setRefreshedData(normalized);
         setError(null);
+        if (typeof window !== "undefined") {
+          try {
+            window.localStorage.setItem("teena_storefront_snapshot_v1", JSON.stringify(normalized));
+          } catch {
+            // ignore quota errors
+          }
+        }
       })
       .catch((err) => {
         if (!active) return;
-        setError((err as Error).message || "Unable to load boutique information.");
+        let recovered = false;
+        if (typeof window !== "undefined") {
+          try {
+            const raw = window.localStorage.getItem("teena_storefront_snapshot_v1");
+            if (raw) {
+              setRefreshedData(JSON.parse(raw) as StoreBootstrapPayload);
+              recovered = true;
+            }
+          } catch {
+            // ignore parse errors
+          }
+        }
+        if (recovered) {
+          setError(null);
+        } else {
+          setError((err as Error).message || "Unable to load boutique information.");
+        }
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -166,7 +237,7 @@ export function StorefrontProvider({
     return () => {
       active = false;
     };
-  }, [normalizedInitial]);
+  }, [fetchStoreBootstrapWithRetry, normalizedInitial]);
 
   // Visitor telemetry (at most once per browser tab session)
   useEffect(() => {
@@ -185,7 +256,7 @@ export function StorefrontProvider({
           city: "Kota",
           durationSec: 45,
         }),
-      });
+      }).catch(() => undefined);
     } catch {
       // Ignore visitor telemetry failures
     }

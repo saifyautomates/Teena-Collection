@@ -14,7 +14,6 @@ import type {
   AdminUser,
   ApiResponse,
   Category,
-  Coupon,
   Customer,
   HeldPOSCart,
   MediaAsset,
@@ -29,6 +28,130 @@ import type {
 } from "./types";
 import { useToast } from "@/components/admin/ui/Toast";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
+import {
+  enqueueOfflineMutation,
+  isLikelyNetworkError,
+  listOfflineMutations,
+  listOfflineReturns,
+  removeOfflineMutation,
+  removeOfflineReturn,
+  updateOfflineMutationStatus,
+  updateOfflineReturnStatus,
+} from "@/lib/pos-offline-queue";
+
+const ADMIN_SNAPSHOT_STORAGE_KEY = "teena_admin_snapshot_v1";
+
+interface CachedAdminSnapshot {
+  savedAt: string;
+  adminUser?: unknown;
+  sessionId?: string | null;
+  db: StoreDatabase;
+}
+
+function saveAdminSnapshotCache(
+  db: StoreDatabase,
+  adminUser?: unknown,
+  sessionId?: string | null
+): void {
+  if (typeof window === "undefined") return;
+  try {
+    const slimDb: StoreDatabase = {
+      ...db,
+      notifications: Array.isArray(db.notifications) ? db.notifications.slice(0, 60) : [],
+      activities: Array.isArray(db.activities) ? db.activities.slice(0, 60) : [],
+    };
+    const payload: CachedAdminSnapshot = {
+      savedAt: new Date().toISOString(),
+      adminUser,
+      sessionId: sessionId ?? null,
+      db: slimDb,
+    };
+    window.localStorage.setItem(ADMIN_SNAPSHOT_STORAGE_KEY, JSON.stringify(payload));
+  } catch {
+    // Ignore storage quota or serialization errors
+  }
+}
+
+function readAdminSnapshotCache(): CachedAdminSnapshot | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = window.localStorage.getItem(ADMIN_SNAPSHOT_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as CachedAdminSnapshot;
+    if (!parsed?.db || !Array.isArray(parsed.db.products)) return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+async function fetchWithTransientRetry(
+  url: string,
+  init: RequestInit & { timeoutMs?: number },
+  maxRetries = 2
+): Promise<Response> {
+  const method = String(init.method || "GET").toUpperCase();
+  const isSafeRead = method === "GET" || method === "HEAD";
+  const timeoutMs = init.timeoutMs ?? 12000;
+  const delays = [350, 800];
+  let lastError: unknown;
+
+  for (let attempt = 0; attempt <= (isSafeRead ? maxRetries : 0); attempt += 1) {
+    const controller = new AbortController();
+    const externalSignal = init.signal;
+    if (externalSignal?.aborted) {
+      throw new DOMException("The operation was aborted.", "AbortError");
+    }
+    const onExternalAbort = () => controller.abort();
+    externalSignal?.addEventListener("abort", onExternalAbort, { once: true });
+    const timeoutId =
+      typeof window !== "undefined" ? window.setTimeout(() => controller.abort(), timeoutMs) : null;
+
+    try {
+      const res = await fetch(url, {
+        ...init,
+        signal: controller.signal,
+      });
+      if (isSafeRead && attempt < maxRetries && isLikelyNetworkError(null, res)) {
+        await new Promise((r) => setTimeout(r, delays[attempt] ?? 800));
+        continue;
+      }
+      return res;
+    } catch (err) {
+      lastError = err;
+      if (externalSignal?.aborted || !isSafeRead || attempt >= maxRetries) {
+        throw err;
+      }
+      await new Promise((r) => setTimeout(r, delays[attempt] ?? 800));
+    } finally {
+      externalSignal?.removeEventListener("abort", onExternalAbort);
+      if (timeoutId !== null) window.clearTimeout(timeoutId);
+    }
+  }
+  throw lastError instanceof Error ? lastError : new Error("Network request failed.");
+}
+
+function canQueueOfflineAdminMutation(
+  url: string,
+  method: string,
+  body: BodyInit | null | undefined
+): boolean {
+  const upperMethod = method.toUpperCase();
+  if (upperMethod === "GET" || upperMethod === "HEAD") return false;
+  if (body !== undefined && body !== null && typeof body !== "string") return false;
+  const normalized = url.toLowerCase();
+  if (
+    normalized.includes("/api/admin/pos/sales") ||
+    normalized.includes("/api/admin/pos/returns") ||
+    normalized.includes("/api/admin/pos/exchanges") ||
+    normalized.includes("/api/admin/auth/") ||
+    normalized.includes("/api/admin/admins") ||
+    normalized.includes("/api/admin/bootstrap")
+  ) {
+    return false;
+  }
+  return normalized.startsWith("/api/admin/");
+}
 
 export type AdminAuthState =
   | "checking"
@@ -385,13 +508,6 @@ function isMutationDeterministicallyHandled(
   if (path.startsWith("/api/admin/vouchers")) {
     return Boolean(data.voucher && typeof data.voucher === "object");
   }
-  if (path.startsWith("/api/admin/coupons") && path !== "/api/admin/coupons/validate") {
-    return Boolean(
-      (data.coupon && typeof data.coupon === "object") ||
-        (method === "DELETE" && typeof data.deletedId === "string") ||
-        (path === "/api/admin/coupons/bulk-delete" && typeof data.deletedCount === "number"),
-    );
-  }
   return false;
 }
 
@@ -615,7 +731,6 @@ function applyMutationPatch(
       );
     }
 
-    const updatedCoupon = data.coupon as Coupon | undefined;
     return {
       ...prev,
       posSales: upsertById(prev.posSales, sale, true),
@@ -623,7 +738,6 @@ function applyMutationPatch(
       returnVouchers: nextVouchers,
       customers: nextCustomers,
       posReturns: nextReturns,
-      coupons: updatedCoupon ? upsertById(prev.coupons, updatedCoupon, false) : prev.coupons,
     };
   }
 
@@ -682,7 +796,6 @@ function applyMutationPatch(
       );
     }
 
-    const updatedCoupon = data.coupon as Coupon | undefined;
     return {
       ...prev,
       posSales: prev.posSales.filter((s) => s.id !== deletedId),
@@ -690,7 +803,6 @@ function applyMutationPatch(
       returnVouchers: nextVouchers,
       customers: nextCustomers,
       posReturns: nextReturns,
-      coupons: updatedCoupon ? upsertById(prev.coupons, updatedCoupon, false) : prev.coupons,
     };
   }
 
@@ -756,14 +868,12 @@ function applyMutationPatch(
       }
     }
 
-    const updatedCoupon = data.coupon as Coupon | undefined;
     return {
       ...prev,
       posSales: upsertById(prev.posSales, sale, true),
       products: nextProducts,
       returnVouchers: nextVouchers,
       customers: nextCustomers,
-      coupons: updatedCoupon ? upsertById(prev.coupons, updatedCoupon, false) : prev.coupons,
     };
   }
 
@@ -910,31 +1020,6 @@ function applyMutationPatch(
       ...prev,
       returnVouchers: upsertById(prev.returnVouchers, data.voucher as ReturnVoucher, false),
     };
-  }
-
-  if (path.startsWith("/api/admin/coupons") && path !== "/api/admin/coupons/validate") {
-    if (data.coupon && typeof data.coupon === "object") {
-      return {
-        ...prev,
-        coupons: upsertById(prev.coupons, data.coupon as Coupon, true),
-      };
-    }
-    if (method === "DELETE" && typeof data.deletedId === "string") {
-      return {
-        ...prev,
-        coupons: prev.coupons.filter((c) => c.id !== data.deletedId),
-      };
-    }
-    if (path === "/api/admin/coupons/bulk-delete" && typeof data.deletedCount === "number") {
-      const reqBody = parseBodyJson(rawBody);
-      const ids = Array.isArray(reqBody?.ids) ? new Set(reqBody.ids.map(String)) : null;
-      if (ids && ids.size > 0) {
-        return {
-          ...prev,
-          coupons: prev.coupons.filter((c) => !ids.has(c.id)),
-        };
-      }
-    }
   }
 
   if (
@@ -1106,21 +1191,18 @@ export function AdminDataProvider({ children }: { children: React.ReactNode }) {
         try {
           const endpoint =
             scope === "full" ? "/api/admin/bootstrap" : "/api/admin/bootstrap?scope=core";
-          const controller = new AbortController();
-          const timeoutId =
-            typeof window !== "undefined"
-              ? window.setTimeout(() => controller.abort(), 9500)
-              : null;
-          let res: Response;
-          try {
-            res = await fetch(endpoint, {
+          let res = await fetchWithTransientRetry(
+            endpoint,
+            {
               method: "GET",
               cache: "no-store",
               credentials: "same-origin",
-              signal: controller.signal,
-            });
-          } finally {
-            if (timeoutId !== null) window.clearTimeout(timeoutId);
+              timeoutMs: 9500,
+            },
+            2
+          );
+          if (isLikelyNetworkError(null, res)) {
+            throw new Error(`Transient gateway HTTP ${res.status}`);
           }
 
           if (res.status === 401) {
@@ -1226,12 +1308,43 @@ export function AdminDataProvider({ children }: { children: React.ReactNode }) {
           setCurrentSessionId(sessionId ?? null);
           updateAuthState("authenticated");
           setError(null);
+          queueMicrotask(() => {
+            if (dbRef.current) {
+              saveAdminSnapshotCache(dbRef.current, adminUser ?? null, sessionId ?? null);
+            }
+          });
           return true;
         } catch (err) {
           const isAbort =
             err instanceof Error && (err.name === "AbortError" || /aborted/i.test(err.message));
+          const isNetwork =
+            isAbort ||
+            isLikelyNetworkError(err) ||
+            (err instanceof Error && /transient gateway/i.test(err.message));
+          if (isNetwork) {
+            const cached = readAdminSnapshotCache();
+            if (cached?.db && mountedRef.current) {
+              fullLoadedRef.current = true;
+              setHasFullData(true);
+              setDb((prev) => {
+                const next = prev ? mergeCoreIntoExistingFull(prev, cached.db, true) : cached.db;
+                dbRef.current = next;
+                return next;
+              });
+              if (cached.adminUser) {
+                setCurrentAdmin(cached.adminUser as never);
+              }
+              setCurrentSessionId(cached.sessionId ?? null);
+              updateAuthState("authenticated");
+              setError(null);
+              if (!silent) {
+                toast.info("Offline mode — showing cached store snapshot.");
+              }
+              return true;
+            }
+          }
           const msg = isAbort
-            ? "Request timed out after 10 seconds. Please check connection and retry."
+            ? "Connection is slow. Please check your network and retry."
             : (err as Error).message || "Failed to load admin data.";
           if (mountedRef.current) {
             setError(msg);
@@ -1318,6 +1431,127 @@ export function AdminDataProvider({ children }: { children: React.ReactNode }) {
       }
     };
   }, [fetchBootstrap]);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return undefined;
+    let flushing = false;
+
+    const flushOfflineQueues = async () => {
+      if (flushing || !mountedRef.current) return;
+      if (authStateRef.current !== "authenticated") return;
+      if (typeof navigator !== "undefined" && !navigator.onLine) return;
+      flushing = true;
+      let syncedCount = 0;
+
+      try {
+        const returnsQueue = await listOfflineReturns();
+        for (const ret of returnsQueue) {
+          if (ret.status === "syncing") continue;
+          await updateOfflineReturnStatus(ret.id, {
+            status: "syncing",
+            lastAttemptAt: new Date().toISOString(),
+          });
+          try {
+            const res = await fetch("/api/admin/pos/returns", {
+              method: "POST",
+              credentials: "same-origin",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify(ret.payload),
+            });
+            if (res.ok) {
+              await removeOfflineReturn(ret.id);
+              syncedCount += 1;
+            } else if (res.status >= 400 && res.status < 500 && res.status !== 408 && res.status !== 429) {
+              const errData = await res.json().catch(() => ({}));
+              await updateOfflineReturnStatus(ret.id, {
+                status: "failed",
+                retryCount: ret.retryCount + 1,
+                lastError: String((errData as { error?: string }).error || `HTTP ${res.status}`),
+              });
+            } else {
+              await updateOfflineReturnStatus(ret.id, {
+                status: "pending",
+                retryCount: ret.retryCount + 1,
+                lastError: `Server HTTP ${res.status}`,
+              });
+              break;
+            }
+          } catch (err) {
+            await updateOfflineReturnStatus(ret.id, {
+              status: "pending",
+              retryCount: ret.retryCount + 1,
+              lastError: err instanceof Error ? err.message : "Network error",
+            });
+            break;
+          }
+        }
+
+        const mutQueue = await listOfflineMutations();
+        for (const mut of mutQueue) {
+          if (mut.status === "syncing" || mut.status === "failed") continue;
+          await updateOfflineMutationStatus(mut.id, { status: "syncing" });
+          try {
+            const res = await fetch(mut.url, {
+              method: mut.method,
+              credentials: "same-origin",
+              headers: mut.contentType ? { "Content-Type": mut.contentType } : undefined,
+              body: mut.body,
+            });
+            if (res.ok) {
+              await removeOfflineMutation(mut.id);
+              syncedCount += 1;
+            } else if (res.status >= 400 && res.status < 500 && res.status !== 408 && res.status !== 429) {
+              const errData = await res.json().catch(() => ({}));
+              await updateOfflineMutationStatus(mut.id, {
+                status: "failed",
+                attempts: mut.attempts + 1,
+                lastError: String((errData as { error?: string }).error || `HTTP ${res.status}`),
+              });
+            } else {
+              await updateOfflineMutationStatus(mut.id, {
+                status: "pending",
+                attempts: mut.attempts + 1,
+                lastError: `Server HTTP ${res.status}`,
+              });
+              break;
+            }
+          } catch (err) {
+            await updateOfflineMutationStatus(mut.id, {
+              status: "pending",
+              attempts: mut.attempts + 1,
+              lastError: err instanceof Error ? err.message : "Network error",
+            });
+            break;
+          }
+        }
+
+        if (syncedCount > 0 && mountedRef.current) {
+          toast.success(`Back online — synced ${syncedCount} queued offline change(s).`);
+          window.dispatchEvent(new CustomEvent("teena-offline-queue-updated"));
+          void fetchBootstrap(true, fullLoadedRef.current ? "full" : "core");
+        }
+      } finally {
+        flushing = false;
+      }
+    };
+
+    const onOnline = () => {
+      void flushOfflineQueues();
+    };
+    window.addEventListener("online", onOnline);
+    const initialTimer = window.setTimeout(() => {
+      void flushOfflineQueues();
+    }, 1500);
+    const intervalId = window.setInterval(() => {
+      void flushOfflineQueues();
+    }, 45000);
+
+    return () => {
+      window.removeEventListener("online", onOnline);
+      window.clearTimeout(initialTimer);
+      window.clearInterval(intervalId);
+    };
+  }, [fetchBootstrap, toast]);
 
   const refresh = useCallback(
     async (silent = false) => {
@@ -1484,31 +1718,64 @@ export function AdminDataProvider({ children }: { children: React.ReactNode }) {
         headers.set("Content-Type", "application/json");
       }
 
-      const controller = new AbortController();
-      const timeoutId =
-        typeof window !== "undefined" && !rest.signal
-          ? window.setTimeout(() => controller.abort(), 12000)
-          : null;
       let res: Response;
       try {
-        res = await fetch(url, {
-          ...rest,
-          method,
-          headers,
-          credentials: "same-origin",
-          signal: rest.signal || controller.signal,
-        });
+        res = await fetchWithTransientRetry(
+          url,
+          {
+            ...rest,
+            method,
+            headers,
+            credentials: "same-origin",
+            signal: rest.signal,
+            timeoutMs: 12000,
+          },
+          2
+        );
+        if (isLikelyNetworkError(null, res) && canQueueOfflineAdminMutation(url, method, rest.body)) {
+          throw new Error(`Transient gateway ${res.status}`);
+        }
       } catch (fetchErr) {
+        if (
+          isLikelyNetworkError(fetchErr) &&
+          canQueueOfflineAdminMutation(url, method, rest.body)
+        ) {
+          const contentTypeHeader =
+            headers instanceof Headers
+              ? headers.get("Content-Type") || undefined
+              : Array.isArray(headers)
+                ? undefined
+                : (headers as Record<string, string>)["Content-Type"];
+          await enqueueOfflineMutation({
+            url,
+            method,
+            body: typeof rest.body === "string" ? rest.body : undefined,
+            contentType: contentTypeHeader || "application/json",
+            label: `${method} ${url}`,
+          });
+          setDb((prev) => {
+            if (!prev) return prev;
+            const patched = applyMutationPatch(prev, url, method, undefined, rest.body);
+            dbRef.current = patched;
+            saveAdminSnapshotCache(patched);
+            return patched;
+          });
+          if (typeof window !== "undefined") {
+            window.dispatchEvent(new CustomEvent("teena-offline-queue-updated"));
+          }
+          if (!silent) {
+            toast.info("Offline: Saved locally — will sync automatically when back online");
+          }
+          return { offlineQueued: true } as T;
+        }
         const isAbort =
           fetchErr instanceof Error &&
           (fetchErr.name === "AbortError" || /aborted/i.test(fetchErr.message));
         const msg = isAbort
-          ? "Request timed out. Please check your connection and try again."
+          ? "Connection timed out. Please retry."
           : (fetchErr as Error).message || "Network request failed.";
         if (!silent) toast.error(msg);
         throw new Error(msg);
-      } finally {
-        if (timeoutId !== null) window.clearTimeout(timeoutId);
       }
 
       if (res.status === 401) {
