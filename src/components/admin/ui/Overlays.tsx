@@ -14,27 +14,57 @@ function useMounted(): boolean {
   );
 }
 
+const escapeStack: Array<{ id: string; handler: () => void }> = [];
+let activeBodyScrollLocks = 0;
+let savedBodyOverflowValue = "";
+
 function useEscapeKey(active: boolean, onEscape: () => void) {
+  const stackId = useId();
+  const onEscapeRef = useRef(onEscape);
+  useEffect(() => {
+    onEscapeRef.current = onEscape;
+  }, [onEscape]);
+
   useEffect(() => {
     if (!active) return;
+    const entry = {
+      id: stackId,
+      handler: () => onEscapeRef.current(),
+    };
+    escapeStack.push(entry);
+
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        e.stopPropagation();
-        onEscape();
-      }
+      if (e.key !== "Escape") return;
+      const top = escapeStack[escapeStack.length - 1];
+      if (!top || top.id !== stackId) return;
+      e.preventDefault();
+      e.stopPropagation();
+      e.stopImmediatePropagation();
+      top.handler();
     };
     window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [active, onEscape]);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      const idx = escapeStack.findIndex((item) => item.id === stackId);
+      if (idx >= 0) escapeStack.splice(idx, 1);
+    };
+  }, [active, stackId]);
 }
 
 function useBodyScrollLock(active: boolean) {
   useEffect(() => {
     if (!active || typeof document === "undefined") return;
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
+    if (activeBodyScrollLocks === 0) {
+      savedBodyOverflowValue = document.body.style.overflow;
+      document.body.style.overflow = "hidden";
+    }
+    activeBodyScrollLocks += 1;
     return () => {
-      document.body.style.overflow = prev;
+      activeBodyScrollLocks = Math.max(0, activeBodyScrollLocks - 1);
+      if (activeBodyScrollLocks === 0) {
+        document.body.style.overflow = savedBodyOverflowValue;
+        savedBodyOverflowValue = "";
+      }
     };
   }, [active]);
 }

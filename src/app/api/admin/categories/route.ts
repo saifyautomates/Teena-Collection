@@ -37,11 +37,16 @@ export async function POST(req: Request) {
     }
 
     const result = await withDbWrite((db) => {
-      const slug = slugify(body?.slug || name) || generateId("cat");
+      const baseSlug = slugify(body?.slug || name) || generateId("cat");
+      let uniqueSlug = baseSlug;
+      let suffix = 2;
+      while (db.categories.some((c) => c.id === uniqueSlug || c.slug === uniqueSlug)) {
+        uniqueSlug = `${baseSlug}-${suffix++}`;
+      }
       const newCat: Category = {
-        id: slug,
+        id: uniqueSlug,
         name,
-        slug,
+        slug: uniqueSlug,
         tagline: String(body?.tagline || "Curated ethnic boutique collection").trim(),
         image: String(body?.image || db.categories[0]?.image || "").trim(),
         sortOrder: Number.isFinite(Number(body?.sortOrder))

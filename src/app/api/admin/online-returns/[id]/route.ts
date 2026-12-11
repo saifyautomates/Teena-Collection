@@ -4,6 +4,7 @@ import {
   requireAdminPermission,
   jsonOk,
   jsonError,
+  adjustCustomerForOrderChange,
   generateId,
   normalizePhone,
   phoneDigits,
@@ -294,7 +295,10 @@ export async function PATCH(
           linkedOrder.paymentStatus =
             totalRefunded >= linkedOrder.total ? "refunded" : "partially_refunded";
           if (totalRefunded >= linkedOrder.total) {
-            linkedOrder.status = "refunded";
+            if (linkedOrder.status !== "cancelled" && linkedOrder.status !== "refunded") {
+              linkedOrder.status = "refunded";
+              adjustCustomerForOrderChange(db, linkedOrder, -1);
+            }
             if (ret.stockRestored) {
               linkedOrder.stockRestored = true;
             }

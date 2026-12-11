@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
 import { generateId, phoneDigits } from "@/lib/db";
+import { calculateSaleDueSummary } from "@/lib/financial-reporting";
 import { round2 } from "@/lib/pricing";
 import type {
   OrderItem,
@@ -226,6 +227,9 @@ export function reverseReturnSideEffects(
     }
     const remainingReturns = db.posReturns.filter((r) => r.id !== ret.id);
     recomputeSaleReturnState(sale, remainingReturns);
+    if (typeof sale.balanceDue === "number" || sale.paymentMethod === "Due") {
+      sale.balanceDue = calculateSaleDueSummary(sale, remainingReturns).balanceDue;
+    }
   }
 
   if (ret.voucherCode) {

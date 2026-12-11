@@ -254,6 +254,8 @@ export function ProductsTab({
   }, [initialProductId, deepLinkToken, products]);
 
   // Derived KPI stats + pre-indexed search blobs (single pass)
+  const defaultLowAt = Math.max(1, Number(db?.settings?.defaultLowStockThreshold || 5));
+
   const { kpis, searchBlobById } = useMemo(() => {
     let activeCount = 0;
     let archivedCount = 0;
@@ -269,13 +271,24 @@ export function ProductsTab({
 
     for (const p of products) {
       const qty = Math.max(0, Number(p.stock || 0));
+      const lowAt = Math.max(1, Number(p.lowStockAt || defaultLowAt));
+      const vars = Array.isArray(p.variants) ? p.variants : [];
+      const hasZeroVariant = vars.some((v) => Math.max(0, Number(v?.stock || 0)) <= 0);
+      const hasLowVariant = vars.some((v) => {
+        const vs = Math.max(0, Number(v?.stock || 0));
+        return vs > 0 && vs <= lowAt;
+      });
       if (p.isActive && qty > 0) {
         activeCount++;
         totalUnits += qty;
         retailValue += qty * Number(p.price || 0);
         costValue += qty * Number(p.costPrice || 0);
-        inStockCount++;
-        if (qty <= (p.lowStockAt || 5)) {
+        if (!hasZeroVariant) {
+          inStockCount++;
+        } else {
+          outOfStockCount++;
+        }
+        if (qty <= lowAt || hasLowVariant) {
           lowStockCount++;
         }
         if (p.salesChannel === "OFFLINE_ONLY") {
@@ -285,7 +298,7 @@ export function ProductsTab({
         }
       } else {
         archivedCount++;
-        if (p.isActive && qty <= 0) {
+        if (p.isActive && (qty <= 0 || hasZeroVariant)) {
           outOfStockCount++;
         }
       }
@@ -314,7 +327,7 @@ export function ProductsTab({
       },
       searchBlobById: blobs,
     };
-  }, [products]);
+  }, [products, defaultLowAt]);
 
   // Filtered table rows
   const filteredProducts = useMemo(() => {
@@ -330,12 +343,23 @@ export function ProductsTab({
         return false;
       }
 
+      const qty = Math.max(0, Number(p.stock || 0));
+      const lowAt = Math.max(1, Number(p.lowStockAt || defaultLowAt));
+      const vars = Array.isArray(p.variants) ? p.variants : [];
+      const hasZeroVariant = vars.some((v) => Math.max(0, Number(v?.stock || 0)) <= 0);
+      const hasLowVariant = vars.some((v) => {
+        const vs = Math.max(0, Number(v?.stock || 0));
+        return vs > 0 && vs <= lowAt;
+      });
+      const isOutOfStock = qty <= 0 || hasZeroVariant;
+      const isLowStock = (qty > 0 && qty <= lowAt) || hasLowVariant;
+
       if (channelTab === "archived") {
-        return !p.isActive || (p.stock || 0) <= 0;
+        return !p.isActive || qty <= 0;
       }
 
       if (!p.isActive) return false;
-      if (statusFilter !== "out_of_stock" && (p.stock || 0) <= 0) return false;
+      if (statusFilter !== "out_of_stock" && qty <= 0) return false;
 
       if (channelTab === "ONLINE_AND_OFFLINE" && p.salesChannel === "OFFLINE_ONLY") {
         return false;
@@ -344,18 +368,15 @@ export function ProductsTab({
         return false;
       }
 
-      if (statusFilter === "in_stock" && (p.stock || 0) <= 0) return false;
-      if (
-        statusFilter === "low_stock" &&
-        !((p.stock || 0) > 0 && (p.stock || 0) <= (p.lowStockAt || 5))
-      ) {
+      if (statusFilter === "in_stock" && isOutOfStock) return false;
+      if (statusFilter === "low_stock" && !isLowStock) {
         return false;
       }
-      if (statusFilter === "out_of_stock" && (p.stock || 0) > 0) return false;
+      if (statusFilter === "out_of_stock" && !isOutOfStock) return false;
 
       return true;
     });
-  }, [products, deferredSearch, searchBlobById, categoryFilter, channelTab, statusFilter]);
+  }, [products, deferredSearch, searchBlobById, categoryFilter, channelTab, statusFilter, defaultLowAt]);
 
   const totalPages = Math.max(1, Math.ceil(filteredProducts.length / PRODUCTS_PER_PAGE));
   const safePage = Math.min(currentPage, totalPages);

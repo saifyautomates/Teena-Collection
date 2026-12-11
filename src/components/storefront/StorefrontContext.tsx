@@ -150,9 +150,28 @@ export function StorefrontProvider({
     throw lastError instanceof Error ? lastError : new Error("Failed to load boutique showcase.");
   }, []);
 
+  const dataRef = useRef<StoreBootstrapPayload | null>(normalizedInitial);
+  useEffect(() => {
+    dataRef.current = refreshedData ?? normalizedInitial;
+  }, [normalizedInitial, refreshedData]);
+
+  const readCachedStorefrontSnapshot = useCallback((): StoreBootstrapPayload | null => {
+    if (typeof window === "undefined") return null;
+    try {
+      const raw = window.localStorage.getItem("teena_storefront_snapshot_v1");
+      if (!raw) return null;
+      const parsed = JSON.parse(raw) as unknown;
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return null;
+      return normalizeShopOnlyPayload(parsed as StoreBootstrapPayload);
+    } catch {
+      return null;
+    }
+  }, []);
+
   const fetchBootstrap = useCallback(async () => {
     try {
       const normalized = await fetchStoreBootstrapWithRetry();
+      dataRef.current = normalized;
       setRefreshedData(normalized);
       setError(null);
       if (typeof window !== "undefined") {
@@ -163,26 +182,14 @@ export function StorefrontProvider({
         }
       }
     } catch (err) {
-      let recovered = Boolean(normalizedInitial);
-      setRefreshedData((prev) => {
-        if (prev) {
-          recovered = true;
-          return prev;
-        }
-        if (typeof window !== "undefined") {
-          try {
-            const raw = window.localStorage.getItem("teena_storefront_snapshot_v1");
-            if (raw) {
-              recovered = true;
-              return JSON.parse(raw) as StoreBootstrapPayload;
-            }
-          } catch {
-            // ignore parse errors
-          }
-        }
-        return prev;
-      });
-      if (recovered) {
+      if (dataRef.current) {
+        setError(null);
+        return;
+      }
+      const cached = readCachedStorefrontSnapshot();
+      if (cached) {
+        dataRef.current = cached;
+        setRefreshedData(cached);
         setError(null);
       } else {
         setError((err as Error).message || "Unable to load boutique information.");
@@ -190,7 +197,7 @@ export function StorefrontProvider({
     } finally {
       setLoading(false);
     }
-  }, [fetchStoreBootstrapWithRetry, normalizedInitial]);
+  }, [fetchStoreBootstrapWithRetry, readCachedStorefrontSnapshot]);
 
   // Only fetch /api/store/bootstrap on mount when SSR did not supply initialData
   useEffect(() => {
@@ -200,6 +207,7 @@ export function StorefrontProvider({
     fetchStoreBootstrapWithRetry()
       .then((normalized) => {
         if (!active) return;
+        dataRef.current = normalized;
         setRefreshedData(normalized);
         setError(null);
         if (typeof window !== "undefined") {
@@ -212,19 +220,10 @@ export function StorefrontProvider({
       })
       .catch((err) => {
         if (!active) return;
-        let recovered = false;
-        if (typeof window !== "undefined") {
-          try {
-            const raw = window.localStorage.getItem("teena_storefront_snapshot_v1");
-            if (raw) {
-              setRefreshedData(JSON.parse(raw) as StoreBootstrapPayload);
-              recovered = true;
-            }
-          } catch {
-            // ignore parse errors
-          }
-        }
-        if (recovered) {
+        const cached = readCachedStorefrontSnapshot();
+        if (cached) {
+          dataRef.current = cached;
+          setRefreshedData(cached);
           setError(null);
         } else {
           setError((err as Error).message || "Unable to load boutique information.");
@@ -237,7 +236,7 @@ export function StorefrontProvider({
     return () => {
       active = false;
     };
-  }, [fetchStoreBootstrapWithRetry, normalizedInitial]);
+  }, [fetchStoreBootstrapWithRetry, normalizedInitial, readCachedStorefrontSnapshot]);
 
   // Visitor telemetry (at most once per browser tab session)
   useEffect(() => {

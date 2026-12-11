@@ -128,10 +128,28 @@ async function syncNormalizedTables(
         lastSyncedSliceJson.set(key, serialized);
         return true;
       }
-      const { error } = await client.from(table).upsert(rows, { onConflict: "id" });
+
+      const upsertInChunks = async (): Promise<{ error: { message: string; code?: string } | null }> => {
+        for (let i = 0; i < rows.length; i += 200) {
+          const chunk = rows.slice(i, i + 200);
+          const { error } = await client.from(table).upsert(chunk, { onConflict: "id" });
+          if (error) return { error };
+        }
+        return { error: null };
+      };
+
+      let { error } = await upsertInChunks();
       if (error && /relation .* does not exist|Could not find the table/i.test(error.message)) {
         disabledNormalizedTables.add(table);
         return false;
+      }
+      if (
+        error &&
+        keepIds &&
+        (/duplicate key|unique constraint/i.test(error.message) || error.code === "23505")
+      ) {
+        await pruneMissingIds(table, keepIds);
+        ({ error } = await upsertInChunks());
       }
       if (error) {
         console.warn(`[supabase-sync] ${table} upsert error:`, error.message);
@@ -260,15 +278,14 @@ async function syncNormalizedTables(
       );
     }
 
-    const recentSales = db.posSales.slice(0, 200);
-    const sales = sliceChanged("tc_pos_sales", recentSales);
+    const sales = sliceChanged("tc_pos_sales", db.posSales);
     if (sales.changed) {
       tasks.push(() =>
         runUpsert(
           "tc_pos_sales",
           sales.serialized,
           "tc_pos_sales",
-          recentSales.map((s) => ({
+          db.posSales.map((s) => ({
             id: s.id,
             invoice_number: s.invoiceNumber,
             token_number: s.tokenNumber || 0,
@@ -296,20 +313,19 @@ async function syncNormalizedTables(
             payload: s,
             created_at: s.createdAt || nowIso,
           })),
-          db.posSales.map((s) => s.id),
+          true,
         ),
       );
     }
 
-    const recentReturns = db.posReturns.slice(0, 200);
-    const rets = sliceChanged("tc_pos_returns", recentReturns);
+    const rets = sliceChanged("tc_pos_returns", db.posReturns);
     if (rets.changed) {
       tasks.push(() =>
         runUpsert(
           "tc_pos_returns",
           rets.serialized,
           "tc_pos_returns",
-          recentReturns.map((r) => ({
+          db.posReturns.map((r) => ({
             id: r.id,
             return_number: r.returnNumber,
             pos_sale_id: r.posSaleId,
@@ -325,7 +341,7 @@ async function syncNormalizedTables(
             payload: r,
             created_at: r.createdAt || nowIso,
           })),
-          db.posReturns.map((r) => r.id),
+          true,
         ),
       );
     }
@@ -461,7 +477,7 @@ async function syncNormalizedTables(
             actor: a.actor || "System",
             created_at: a.createdAt || nowIso,
           })),
-          true,
+          false,
         ),
       );
     }
@@ -547,14 +563,14 @@ async function syncNormalizedTables(
       );
     }
 
-    const ordersSlice = sliceChanged("tc_orders", (db.orders || []).slice(0, 200));
+    const ordersSlice = sliceChanged("tc_orders", db.orders || []);
     if (ordersSlice.changed) {
       tasks.push(() =>
         runUpsert(
           "tc_orders",
           ordersSlice.serialized,
           "tc_orders",
-          (db.orders || []).slice(0, 200).map((o) => ({
+          (db.orders || []).map((o) => ({
             id: o.id,
             order_number: o.orderNumber || null,
             customer_id: o.customerId || null,
@@ -563,19 +579,19 @@ async function syncNormalizedTables(
             payload: o,
             created_at: o.createdAt || nowIso,
           })),
-          (db.orders || []).map((o) => o.id),
+          true,
         ),
       );
     }
 
-    const onlineRetSlice = sliceChanged("tc_online_returns", (db.onlineReturns || []).slice(0, 200));
+    const onlineRetSlice = sliceChanged("tc_online_returns", db.onlineReturns || []);
     if (onlineRetSlice.changed) {
       tasks.push(() =>
         runUpsert(
           "tc_online_returns",
           onlineRetSlice.serialized,
           "tc_online_returns",
-          (db.onlineReturns || []).slice(0, 200).map((r) => ({
+          (db.onlineReturns || []).map((r) => ({
             id: r.id,
             order_id: r.orderId || null,
             status: r.status || "requested",

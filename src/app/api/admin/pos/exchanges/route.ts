@@ -162,7 +162,17 @@ export async function POST(req: Request) {
         .filter((r) => r.refundMethod !== "StoreCredit")
         .reduce(
           (sum, r) =>
-            round2(sum + Math.max(0, round2(r.totalRefund - Number(r.dueOffsetAmount || 0)))),
+            round2(
+              sum +
+                Math.max(
+                  0,
+                  round2(
+                    r.totalRefund -
+                      Number(r.dueOffsetAmount || 0) -
+                      Number(r.exchangeCreditApplied || 0),
+                  ),
+                ),
+            ),
           0,
         );
       const maxRemainingRefund = round2(
@@ -749,6 +759,9 @@ export async function POST(req: Request) {
 
       db.posReturns.unshift(posReturn);
       recomputeSaleReturnState(originalSale, db.posReturns);
+      if (exchangeDueOffset > 0 && typeof originalSale.balanceDue === "number") {
+        originalSale.balanceDue = Math.max(0, round2(originalSale.balanceDue - exchangeDueOffset));
+      }
 
       if (remainingVoucher) {
         db.returnVouchers.unshift(remainingVoucher);

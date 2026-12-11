@@ -35,6 +35,7 @@ import { useToast } from "@/components/admin/ui/Toast";
 import { ConfirmDialog, Modal } from "@/components/admin/ui/Overlays";
 import { SmartSelectionSummary } from "@/components/admin/SmartSelectionSummary";
 import { formatISTDateTime, getISTDateKey } from "@/lib/date-utils";
+import { calculateSaleDueSummary } from "@/lib/financial-reporting";
 import { formatINR, round2 } from "@/lib/pricing";
 import { getBarcodeCandidates, sanitizeBarcode } from "@/lib/barcode-scanner";
 import { playScanError, playScanSuccess } from "@/lib/audio";
@@ -84,8 +85,9 @@ export interface POSReturnsTabProps {
 }
 
 export function POSReturnsTab({ onUseCreditInPOS }: POSReturnsTabProps) {
-  const { db, apiFetch } = useAdminStore();
+  const { db, apiFetch, recordOfflinePosOutcome } = useAdminStore();
   const { toast } = useToast();
+  const submittingReturnRef = useRef(false);
 
   const posSales = useMemo(
     () => (db?.posSales || []).filter((s) => s.status !== "voided"),
@@ -478,7 +480,21 @@ export function POSReturnsTab({ onUseCreditInPOS }: POSReturnsTabProps) {
     () =>
       priorReturnsOnSelectedSale
         .filter((r) => r.refundMethod !== "StoreCredit")
-        .reduce((sum, r) => round2(sum + r.totalRefund), 0),
+        .reduce(
+          (sum, r) =>
+            round2(
+              sum +
+                Math.max(
+                  0,
+                  round2(
+                    r.totalRefund -
+                      Number(r.dueOffsetAmount || 0) -
+                      Number(r.exchangeCreditApplied || 0),
+                  ),
+                ),
+            ),
+          0,
+        ),
     [priorReturnsOnSelectedSale],
   );
 
@@ -512,10 +528,15 @@ export function POSReturnsTab({ onUseCreditInPOS }: POSReturnsTabProps) {
   const maxRemainingCashRefund = useMemo(() => {
     if (!selectedSale) return rawRefundTotal;
     const saleCashCollected =
-      typeof selectedSale.moneyCollected === "number" &&
-      Number.isFinite(selectedSale.moneyCollected)
-        ? selectedSale.moneyCollected
-        : round2(Math.max(0, selectedSale.total - (selectedSale.creditApplied || 0)));
+      selectedSale.paymentMethod === "Due"
+        ? typeof selectedSale.moneyCollected === "number" &&
+          Number.isFinite(selectedSale.moneyCollected)
+          ? selectedSale.moneyCollected
+          : 0
+        : typeof selectedSale.moneyCollected === "number" &&
+            Number.isFinite(selectedSale.moneyCollected)
+          ? selectedSale.moneyCollected
+          : round2(Math.max(0, selectedSale.total - (selectedSale.creditApplied || 0)));
     return round2(Math.max(0, saleCashCollected - priorCashRefundsOnSelectedSale));
   }, [selectedSale, priorCashRefundsOnSelectedSale, rawRefundTotal]);
 
@@ -540,21 +561,37 @@ export function POSReturnsTab({ onUseCreditInPOS }: POSReturnsTabProps) {
     return total;
   }, [cart, maxRemainingRefund, rawRefundTotal, selectedSale]);
 
+  const unpaidDueBeforeReturn = useMemo(() => {
+    if (!selectedSale) return 0;
+    return calculateSaleDueSummary(selectedSale, posReturns).balanceDue;
+  }, [posReturns, selectedSale]);
+
+  const dueOffsetAmount = useMemo(
+    () => round2(Math.min(cappedRefundTotal, unpaidDueBeforeReturn)),
+    [cappedRefundTotal, unpaidDueBeforeReturn],
+  );
+
+  const netRefundAfterDue = useMemo(
+    () => round2(Math.max(0, cappedRefundTotal - dueOffsetAmount)),
+    [cappedRefundTotal, dueOffsetAmount],
+  );
+
   const exceedsCashCap = useMemo(
     () =>
       Boolean(
         selectedSale &&
           refundMethod !== "StoreCredit" &&
-          cappedRefundTotal > maxRemainingCashRefund,
+          netRefundAfterDue > maxRemainingCashRefund,
       ),
-    [selectedSale, refundMethod, cappedRefundTotal, maxRemainingCashRefund],
+    [selectedSale, refundMethod, netRefundAfterDue, maxRemainingCashRefund],
   );
 
   const handleSubmitReturn = async () => {
+    if (submittingReturnRef.current || processingReturn) return;
     if (!selectedSale || cart.length === 0) return;
     if (exceedsCashCap) {
       toast.warning(
-        `${refundMethod} refund (${formatINR(cappedRefundTotal)}) exceeds remaining cash/UPI/card collected (${formatINR(maxRemainingCashRefund)}). Switch to Store Credit.`,
+        `${refundMethod} refund (${formatINR(netRefundAfterDue)}) exceeds remaining cash/UPI/card collected (${formatINR(maxRemainingCashRefund)}). Switch to Store Credit.`,
       );
       return;
     }
@@ -579,22 +616,58 @@ export function POSReturnsTab({ onUseCreditInPOS }: POSReturnsTabProps) {
     };
 
     const queueReturnOffline = async () => {
+      const nowIso = new Date().toISOString();
       const previewCreditCode =
-        refundMethod === "StoreCredit"
+        refundMethod === "StoreCredit" && netRefundAfterDue > 0
           ? `TC-OFF-${Date.now().toString(36).toUpperCase().slice(-6)}`
           : undefined;
+      const localPreviewReturn: POSReturn = {
+        id: idempotencyKey,
+        returnNumber: `OFF-RET-${Date.now().toString(36).toUpperCase().slice(-5)}`,
+        idempotencyKey,
+        posSaleId: selectedSale.id,
+        invoiceNumber: selectedSale.invoiceNumber,
+        customerId: selectedSale.customerId,
+        customerName: selectedSale.customerName,
+        customerPhone: selectedSale.customerPhone,
+        items: cart.map((c) => ({
+          saleItemIndex: c.saleItemIndex,
+          productId: c.productId,
+          variantId: c.variantId,
+          isCustom: c.isCustom,
+          name: c.name,
+          sku: c.sku,
+          size: c.size,
+          color: c.color,
+          quantity: c.quantity,
+          unitPaidPrice: c.unitPaidPrice,
+          lineRefund: round2(c.unitPaidPrice * c.quantity),
+        })),
+        totalRefund: cappedRefundTotal,
+        dueOffsetAmount: dueOffsetAmount > 0 ? dueOffsetAmount : undefined,
+        reason,
+        notes: notes.trim() || undefined,
+        refundMethod,
+        voucherCode: previewCreditCode,
+        restockItems,
+        createdAt: nowIso,
+      };
       await enqueueOfflineReturn({
         id: idempotencyKey,
-        queuedAt: new Date().toISOString(),
+        queuedAt: nowIso,
         retryCount: 0,
         status: "pending",
         invoiceNumber: selectedSale.invoiceNumber,
         customerName: selectedSale.customerName,
-        refundAmount: cappedRefundTotal,
+        refundAmount: netRefundAfterDue,
         refundMode: refundMethod,
         previewCreditCode,
         payload: requestPayload,
       });
+      recordOfflinePosOutcome("/api/admin/pos/returns", { posReturn: localPreviewReturn });
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(new CustomEvent("teena-offline-queue-updated"));
+      }
       setConfirmReturnOpen(false);
       setCart([]);
       setSelectedSaleId(null);
@@ -607,19 +680,21 @@ export function POSReturnsTab({ onUseCreditInPOS }: POSReturnsTabProps) {
       );
     };
 
-    if (typeof navigator !== "undefined" && navigator.onLine === false) {
-      await queueReturnOffline();
-      return;
-    }
-
+    submittingReturnRef.current = true;
     setProcessingReturn(true);
     try {
+      if (typeof navigator !== "undefined" && navigator.onLine === false) {
+        await queueReturnOffline();
+        return;
+      }
+
       const data = await apiFetch<{
         posReturn: POSReturn;
         voucher?: ReturnVoucher;
         duplicate?: boolean;
       }>("/api/admin/pos/returns", {
         method: "POST",
+        silent: true,
         body: JSON.stringify(requestPayload),
       });
 
@@ -637,9 +712,11 @@ export function POSReturnsTab({ onUseCreditInPOS }: POSReturnsTabProps) {
     } catch (err) {
       if (isLikelyNetworkError(err)) {
         await queueReturnOffline();
+      } else {
+        toast.error((err as Error).message || "Failed to process return.");
       }
-      // non-network errors already surfaced by apiFetch
     } finally {
+      submittingReturnRef.current = false;
       setProcessingReturn(false);
     }
   };
@@ -1263,8 +1340,13 @@ export function POSReturnsTab({ onUseCreditInPOS }: POSReturnsTabProps) {
                         ? "Store Credit Voucher Value"
                         : `Total ${refundMethod} Refund`}
                     </span>
-                    <span className="tabular-nums">{formatINR(cappedRefundTotal)}</span>
+                    <span className="tabular-nums">{formatINR(netRefundAfterDue)}</span>
                   </div>
+                  {dueOffsetAmount > 0 && (
+                    <p className="text-[10.5px] font-semibold text-amber-700 dark:text-amber-300 tabular-nums">
+                      First offsets {formatINR(dueOffsetAmount)} unpaid due on {selectedSale?.invoiceNumber} (Gross return: {formatINR(cappedRefundTotal)})
+                    </p>
+                  )}
                   {selectedSale && (
                     <div className="flex flex-wrap items-center justify-between gap-2 text-[10.5px] text-muted-foreground tabular-nums">
                       <span>Bill Refund Cap Left: {formatINR(maxRemainingRefund)}</span>
@@ -1274,7 +1356,7 @@ export function POSReturnsTab({ onUseCreditInPOS }: POSReturnsTabProps) {
                   {exceedsCashCap ? (
                     <div className="space-y-1.5 pt-1 text-[11px] text-rose-700 dark:text-rose-300">
                       <p className="font-semibold">
-                        {refundMethod} refund ({formatINR(cappedRefundTotal)}) exceeds remaining
+                        {refundMethod} refund ({formatINR(netRefundAfterDue)}) exceeds remaining
                         cash/UPI/card collected on {selectedSale?.invoiceNumber} (
                         {formatINR(maxRemainingCashRefund)}). Issue Store Credit instead.
                       </p>
@@ -1290,7 +1372,9 @@ export function POSReturnsTab({ onUseCreditInPOS }: POSReturnsTabProps) {
                     refundMethod === "StoreCredit" && (
                       <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
                         <p className="text-[10.5px] text-emerald-700 dark:text-emerald-400">
-                          Generates instant TC-CR-XXXX voucher usable immediately at POS.
+                          {netRefundAfterDue > 0
+                            ? "Generates instant TC-CR-XXXX voucher usable immediately at POS."
+                            : "Return value settles unpaid due in full; no extra credit voucher needed."}
                         </p>
                       </div>
                     )

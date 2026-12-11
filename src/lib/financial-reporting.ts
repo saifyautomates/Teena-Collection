@@ -287,7 +287,7 @@ export function calculateSaleDueSummary(
     if (r.refundMethod !== "StoreCredit") {
       const cashRef = Math.max(
         0,
-        round2(totalRef - Number(r.dueOffsetAmount || 0)),
+        round2(totalRef - Number(r.dueOffsetAmount || 0) - Number(r.exchangeCreditApplied || 0)),
       );
       cashRefundedTotal = round2(cashRefundedTotal + cashRef);
     }
@@ -537,6 +537,7 @@ export function calculateStockValuation(
 export interface ReconciledFinancialMetrics {
   onlineGrossSales: number;
   posGrossSales: number;
+  posNetSales: number;
   grossSales: number;
   totalReturns: number;
   netSales: number;
@@ -617,10 +618,10 @@ export function calculateFinancialMetrics({
     }
   }
 
-  const totalReturns = round2(
-    periodReturns.reduce((sum, r) => sum + Math.max(0, Number(r.totalRefund || 0)), 0) +
-      onlinePartialRefundsTotal,
+  const posReturnsTotal = round2(
+    periodReturns.reduce((sum, r) => sum + Math.max(0, Number(r.totalRefund || 0)), 0),
   );
+  const totalReturns = round2(posReturnsTotal + onlinePartialRefundsTotal);
 
   // Money collected & credit used (subtract all period Cash/UPI POS refunds excl. dueOffset & exchangeCredit)
   const posCashUpiRefunds = round2(
@@ -707,6 +708,7 @@ export function calculateFinancialMetrics({
 
   const moneyCollected = round2(posMoneyCollected + onlineCollected);
 
+  const posNetSales = round2(posGrossSales - posReturnsTotal);
   const netSales = round2(grossSales - totalReturns);
 
   // COGS using historical unitCost snapshot first, falling back to product costPrice
@@ -884,6 +886,7 @@ export function calculateFinancialMetrics({
   return {
     onlineGrossSales,
     posGrossSales,
+    posNetSales,
     grossSales,
     totalReturns,
     netSales,

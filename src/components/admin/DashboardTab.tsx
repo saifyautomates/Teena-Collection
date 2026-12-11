@@ -868,8 +868,8 @@ export function DashboardTab({
     : filteredSalesHistory.slice(0, 15);
 
   const validPosCount = useMemo(
-    () => posSales.filter(isValidPOSSale).length,
-    [posSales],
+    () => allSalesHistory.filter((row) => row.source === "POS").length,
+    [allSalesHistory],
   );
 
   return (
@@ -1660,7 +1660,7 @@ export function DashboardTab({
                       : "text-muted-foreground hover:text-foreground"
                   }`}
                 >
-                  All ({validPosCount + orders.length})
+                  All ({allSalesHistory.length})
                 </button>
               )}
             </div>

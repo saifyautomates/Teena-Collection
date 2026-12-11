@@ -29,10 +29,12 @@ import type {
 import { useToast } from "@/components/admin/ui/Toast";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 import {
+  acquireOfflineSyncLock,
   enqueueOfflineMutation,
   isLikelyNetworkError,
   listOfflineMutations,
   listOfflineReturns,
+  releaseOfflineSyncLock,
   removeOfflineMutation,
   removeOfflineReturn,
   updateOfflineMutationStatus,
@@ -40,9 +42,11 @@ import {
 } from "@/lib/pos-offline-queue";
 
 const ADMIN_SNAPSHOT_STORAGE_KEY = "teena_admin_snapshot_v1";
+const STALE_SYNCING_MS = 120_000;
 
 interface CachedAdminSnapshot {
   savedAt: string;
+  scope?: "core" | "full";
   adminUser?: unknown;
   sessionId?: string | null;
   db: StoreDatabase;
@@ -51,7 +55,8 @@ interface CachedAdminSnapshot {
 function saveAdminSnapshotCache(
   db: StoreDatabase,
   adminUser?: unknown,
-  sessionId?: string | null
+  sessionId?: string | null,
+  scope: "core" | "full" = "core"
 ): void {
   if (typeof window === "undefined") return;
   try {
@@ -62,6 +67,7 @@ function saveAdminSnapshotCache(
     };
     const payload: CachedAdminSnapshot = {
       savedAt: new Date().toISOString(),
+      scope,
       adminUser,
       sessionId: sessionId ?? null,
       db: slimDb,
@@ -69,6 +75,15 @@ function saveAdminSnapshotCache(
     window.localStorage.setItem(ADMIN_SNAPSHOT_STORAGE_KEY, JSON.stringify(payload));
   } catch {
     // Ignore storage quota or serialization errors
+  }
+}
+
+function clearAdminSnapshotCache(): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.removeItem(ADMIN_SNAPSHOT_STORAGE_KEY);
+  } catch {
+    // Ignore storage errors
   }
 }
 
@@ -83,6 +98,12 @@ function readAdminSnapshotCache(): CachedAdminSnapshot | null {
   } catch {
     return null;
   }
+}
+
+function isStaleSyncTimestamp(iso?: string): boolean {
+  if (!iso) return true;
+  const ms = Date.parse(iso);
+  return !Number.isFinite(ms) || Date.now() - ms > STALE_SYNCING_MS;
 }
 
 async function fetchWithTransientRetry(
@@ -139,18 +160,200 @@ function canQueueOfflineAdminMutation(
   const upperMethod = method.toUpperCase();
   if (upperMethod === "GET" || upperMethod === "HEAD") return false;
   if (body !== undefined && body !== null && typeof body !== "string") return false;
-  const normalized = url.toLowerCase();
-  if (
-    normalized.includes("/api/admin/pos/sales") ||
-    normalized.includes("/api/admin/pos/returns") ||
-    normalized.includes("/api/admin/pos/exchanges") ||
-    normalized.includes("/api/admin/auth/") ||
-    normalized.includes("/api/admin/admins") ||
-    normalized.includes("/api/admin/bootstrap")
-  ) {
-    return false;
+  const path = url.split("?")[0].toLowerCase();
+
+  if (path === "/api/admin/notifications" && upperMethod === "POST") {
+    const parsed = parseBodyJson(body);
+    return parsed?.action === "mark_read" || parsed?.action === "mark_all_read";
   }
-  return normalized.startsWith("/api/admin/");
+
+  return (
+    path === "/api/admin/products" ||
+    /^\/api\/admin\/products\/[^/]+$/.test(path) ||
+    path === "/api/admin/categories" ||
+    /^\/api\/admin\/categories\/[^/]+$/.test(path) ||
+    path === "/api/admin/customers" ||
+    path === "/api/admin/customers/bulk-delete" ||
+    /^\/api\/admin\/customers\/[^/]+$/.test(path) ||
+    path === "/api/admin/settings" ||
+    /^\/api\/admin\/policies\/[^/]+$/.test(path) ||
+    path === "/api/admin/pos/held" ||
+    /^\/api\/admin\/pos\/held\/[^/]+$/.test(path)
+  );
+}
+
+function synthesizeOfflineMutationData(
+  prev: StoreDatabase,
+  url: string,
+  method: string,
+  rawBody?: unknown
+): Record<string, unknown> {
+  const path = url.split("?")[0];
+  const req = parseBodyJson(rawBody) ?? {};
+  const now = new Date().toISOString();
+
+  if (path === "/api/admin/products" && method === "POST") {
+    const variants = Array.isArray(req.variants) ? req.variants : [];
+    const computedStock =
+      typeof req.stock === "number"
+        ? req.stock
+        : variants.reduce((s, v) => s + Math.max(0, Number((v as { stock?: number }).stock) || 0), 0);
+    const product: Product = {
+      ...(req as unknown as Product),
+      id: typeof req.id === "string" && req.id ? req.id : `offline_prod_${Date.now()}`,
+      name: String(req.name || "New Product"),
+      variants: variants as Product["variants"],
+      stock: computedStock,
+      isActive: req.isActive !== false,
+      gallery: Array.isArray(req.gallery) ? (req.gallery as Product["gallery"]) : [],
+      sectionIds: Array.isArray(req.sectionIds) ? (req.sectionIds as string[]) : [],
+      relatedProductIds: Array.isArray(req.relatedProductIds)
+        ? (req.relatedProductIds as string[])
+        : [],
+      createdAt: now,
+      updatedAt: now,
+    };
+    return { product, offlineQueued: true };
+  }
+
+  if (/^\/api\/admin\/products\/[^/]+$/.test(path)) {
+    const id = decodeURIComponent(path.split("/").pop() || "");
+    if (method === "DELETE") return { deletedId: id, offlineQueued: true };
+    const existing = prev.products.find((p) => p.id === id);
+    const variants = Array.isArray(req.variants)
+      ? (req.variants as Product["variants"])
+      : existing?.variants || [];
+    const computedStock =
+      typeof req.stock === "number"
+        ? req.stock
+        : Array.isArray(req.variants) && variants.length > 0
+          ? variants.reduce((s, v) => s + Math.max(0, Number(v.stock) || 0), 0)
+          : existing?.stock ?? 0;
+    const product: Product = {
+      ...(existing || ({} as Product)),
+      ...(req as Partial<Product>),
+      id,
+      variants,
+      stock: computedStock,
+      updatedAt: now,
+    };
+    return { product, offlineQueued: true };
+  }
+
+  if (path === "/api/admin/categories") {
+    if (method === "POST") {
+      const name = String(req.name || "Category");
+      const slug =
+        typeof req.slug === "string" && req.slug
+          ? req.slug
+          : name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || `cat-${Date.now()}`;
+      const category: Category = {
+        ...(req as unknown as Category),
+        id: typeof req.id === "string" && req.id ? req.id : slug,
+        name,
+        slug,
+      };
+      return { category, offlineQueued: true };
+    }
+    if (Array.isArray(req.categories)) {
+      return { categories: req.categories as Category[], offlineQueued: true };
+    }
+  }
+
+  if (/^\/api\/admin\/categories\/[^/]+$/.test(path)) {
+    const id = decodeURIComponent(path.split("/").pop() || "");
+    if (method === "DELETE") return { deletedId: id, offlineQueued: true };
+    const existing = prev.categories.find((c) => c.id === id);
+    const category: Category = {
+      ...(existing || ({} as Category)),
+      ...(req as Partial<Category>),
+      id,
+    };
+    return { category, offlineQueued: true };
+  }
+
+  if (path === "/api/admin/customers" && method === "POST") {
+    const customer: Customer = {
+      ...(req as unknown as Customer),
+      id: typeof req.id === "string" && req.id ? req.id : `offline_cust_${Date.now()}`,
+      name: String(req.name || "Customer"),
+      phone: String(req.phone || ""),
+      email: String(req.email || ""),
+      totalOrders: 0,
+      totalSpent: 0,
+      createdAt: now,
+    };
+    return { customer, offlineQueued: true };
+  }
+
+  if (path === "/api/admin/customers/bulk-delete" && method === "POST") {
+    const deletedIds = Array.isArray(req.ids) ? req.ids.map(String) : [];
+    return { deletedIds, offlineQueued: true };
+  }
+
+  if (/^\/api\/admin\/customers\/[^/]+$/.test(path)) {
+    const id = decodeURIComponent(path.split("/").pop() || "");
+    if (method === "DELETE") return { deletedId: id, offlineQueued: true };
+    const existing = prev.customers.find((c) => c.id === id);
+    const customer: Customer = {
+      ...(existing || ({} as Customer)),
+      ...(req as Partial<Customer>),
+      id,
+    };
+    return { customer, offlineQueued: true };
+  }
+
+  if (path === "/api/admin/settings") {
+    return {
+      settings: { ...prev.settings, ...(req as Partial<StoreSettings>) },
+      offlineQueued: true,
+    };
+  }
+
+  if (/^\/api\/admin\/policies\/[^/]+$/.test(path)) {
+    const slug = decodeURIComponent(path.split("/").pop() || "") as PolicyPage["slug"];
+    const existing = prev.policies.find((p) => p.slug === slug);
+    const policy: PolicyPage = {
+      ...(existing || { slug, title: slug, lastUpdated: now, intro: "", sections: [] }),
+      ...(req as Partial<PolicyPage>),
+      slug,
+      lastUpdated: now,
+    };
+    return { policy, offlineQueued: true };
+  }
+
+  if (path === "/api/admin/pos/held" && method === "POST") {
+    const heldCart: HeldPOSCart = {
+      ...(req as unknown as HeldPOSCart),
+      id: typeof req.id === "string" && req.id ? req.id : `offline_held_${Date.now()}`,
+      heldAt: now,
+    };
+    return { heldCart, offlineQueued: true };
+  }
+
+  if (/^\/api\/admin\/pos\/held\/[^/]+$/.test(path) && method === "DELETE") {
+    const deletedId = decodeURIComponent(path.split("/").pop() || "");
+    return { deletedId, offlineQueued: true };
+  }
+
+  if (path === "/api/admin/notifications" && method === "POST") {
+    if (req.action === "mark_all_read") {
+      return {
+        notifications: prev.notifications.map((n) => ({ ...n, isRead: true })),
+        offlineQueued: true,
+      };
+    }
+    if (req.action === "mark_read" && typeof req.id === "string") {
+      return {
+        notifications: prev.notifications.map((n) =>
+          n.id === req.id ? { ...n, isRead: true } : n
+        ),
+        offlineQueued: true,
+      };
+    }
+  }
+
+  return { offlineQueued: true };
 }
 
 export type AdminAuthState =
@@ -184,6 +387,10 @@ export interface AdminStoreContextValue {
   logout: () => Promise<void>;
   retryBootstrap: () => Promise<void>;
   apiFetch: <T = unknown>(url: string, init?: ApiFetchOptions) => Promise<T>;
+  recordOfflinePosOutcome: (
+    endpoint: "/api/admin/pos/sales" | "/api/admin/pos/returns",
+    payload: Record<string, unknown>,
+  ) => void;
   broadcastChange: (reason?: string) => void;
   markNotificationRead: (id: string) => Promise<void>;
   markAllNotificationsRead: () => Promise<void>;
@@ -1112,12 +1319,22 @@ export function AdminDataProvider({ children }: { children: React.ReactNode }) {
   const coreInFlightRef = useRef<{ promise: Promise<boolean>; mutationSeq: number } | null>(null);
   const fullInFlightRef = useRef<{ promise: Promise<boolean>; mutationSeq: number } | null>(null);
   const dbRef = useRef<StoreDatabase | null>(null);
+  const currentAdminRef = useRef<AdminUser | null>(currentAdmin);
+  const currentSessionIdRef = useRef<string | null>(currentSessionId);
   const mutationSeqRef = useRef(0);
   const fetchSeqRef = useRef(0);
 
   useEffect(() => {
     dbRef.current = db;
   }, [db]);
+
+  useEffect(() => {
+    currentAdminRef.current = currentAdmin;
+  }, [currentAdmin]);
+
+  useEffect(() => {
+    currentSessionIdRef.current = currentSessionId;
+  }, [currentSessionId]);
 
   const updateAuthState = useCallback((next: AdminAuthState) => {
     authStateRef.current = next;
@@ -1226,6 +1443,7 @@ export function AdminDataProvider({ children }: { children: React.ReactNode }) {
               } else if (gRes.status === 403) {
                 const gJson = (await gRes.json().catch(() => null)) as { error?: string } | null;
                 if (!mountedRef.current) return false;
+                clearAdminSnapshotCache();
                 fullLoadedRef.current = false;
                 setHasFullData(false);
                 updateAuthState("unauthorized");
@@ -1243,6 +1461,7 @@ export function AdminDataProvider({ children }: { children: React.ReactNode }) {
 
           if (res.status === 401) {
             if (!mountedRef.current) return false;
+            clearAdminSnapshotCache();
             fullLoadedRef.current = false;
             setHasFullData(false);
             updateAuthState("unauthenticated");
@@ -1257,6 +1476,7 @@ export function AdminDataProvider({ children }: { children: React.ReactNode }) {
 
           if (res.status === 403) {
             if (!mountedRef.current) return false;
+            clearAdminSnapshotCache();
             fullLoadedRef.current = false;
             setHasFullData(false);
             updateAuthState("unauthorized");
@@ -1274,11 +1494,8 @@ export function AdminDataProvider({ children }: { children: React.ReactNode }) {
           }
 
           if (!mountedRef.current) return true;
-          // Discard stale response if a newer mutation or bootstrap fetch completed
-          if (
-            mutationSeqRef.current !== startedMutationSeq &&
-            seq < fetchSeqRef.current
-          ) {
+          // Discard stale response if any mutation completed while this bootstrap fetch was in flight
+          if (mutationSeqRef.current !== startedMutationSeq) {
             return true;
           }
 
@@ -1304,13 +1521,20 @@ export function AdminDataProvider({ children }: { children: React.ReactNode }) {
             dbRef.current = next;
             return next;
           });
+          currentAdminRef.current = adminUser ?? null;
+          currentSessionIdRef.current = sessionId ?? null;
           setCurrentAdmin(adminUser ?? null);
           setCurrentSessionId(sessionId ?? null);
           updateAuthState("authenticated");
           setError(null);
           queueMicrotask(() => {
             if (dbRef.current) {
-              saveAdminSnapshotCache(dbRef.current, adminUser ?? null, sessionId ?? null);
+              saveAdminSnapshotCache(
+                dbRef.current,
+                adminUser ?? null,
+                sessionId ?? null,
+                fullLoadedRef.current ? "full" : "core",
+              );
             }
           });
           return true;
@@ -1324,16 +1548,21 @@ export function AdminDataProvider({ children }: { children: React.ReactNode }) {
           if (isNetwork) {
             const cached = readAdminSnapshotCache();
             if (cached?.db && mountedRef.current) {
-              fullLoadedRef.current = true;
-              setHasFullData(true);
+              const cachedIsFull = cached.scope === "full";
+              if (cachedIsFull) {
+                fullLoadedRef.current = true;
+                setHasFullData(true);
+              }
               setDb((prev) => {
-                const next = prev ? mergeCoreIntoExistingFull(prev, cached.db, true) : cached.db;
+                const next = prev ? mergeCoreIntoExistingFull(prev, cached.db, cachedIsFull) : cached.db;
                 dbRef.current = next;
                 return next;
               });
               if (cached.adminUser) {
+                currentAdminRef.current = cached.adminUser as AdminUser;
                 setCurrentAdmin(cached.adminUser as never);
               }
+              currentSessionIdRef.current = cached.sessionId ?? null;
               setCurrentSessionId(cached.sessionId ?? null);
               updateAuthState("authenticated");
               setError(null);
@@ -1440,13 +1669,16 @@ export function AdminDataProvider({ children }: { children: React.ReactNode }) {
       if (flushing || !mountedRef.current) return;
       if (authStateRef.current !== "authenticated") return;
       if (typeof navigator !== "undefined" && !navigator.onLine) return;
+      const lockOwner = acquireOfflineSyncLock();
+      if (!lockOwner) return;
       flushing = true;
       let syncedCount = 0;
 
       try {
         const returnsQueue = await listOfflineReturns();
         for (const ret of returnsQueue) {
-          if (ret.status === "syncing") continue;
+          if (ret.status === "failed") continue;
+          if (ret.status === "syncing" && !isStaleSyncTimestamp(ret.lastAttemptAt)) continue;
           await updateOfflineReturnStatus(ret.id, {
             status: "syncing",
             lastAttemptAt: new Date().toISOString(),
@@ -1461,20 +1693,31 @@ export function AdminDataProvider({ children }: { children: React.ReactNode }) {
             if (res.ok) {
               await removeOfflineReturn(ret.id);
               syncedCount += 1;
-            } else if (res.status >= 400 && res.status < 500 && res.status !== 408 && res.status !== 429) {
+            } else if (res.status === 401) {
+              await updateOfflineReturnStatus(ret.id, {
+                status: "pending",
+                lastError: "Session expired — sign in to sync",
+              });
+              return;
+            } else if (
+              isLikelyNetworkError(null, res) ||
+              res.status === 408 ||
+              res.status === 429 ||
+              res.status >= 500
+            ) {
+              await updateOfflineReturnStatus(ret.id, {
+                status: "pending",
+                retryCount: ret.retryCount + 1,
+                lastError: `Server HTTP ${res.status}`,
+              });
+              return;
+            } else {
               const errData = await res.json().catch(() => ({}));
               await updateOfflineReturnStatus(ret.id, {
                 status: "failed",
                 retryCount: ret.retryCount + 1,
                 lastError: String((errData as { error?: string }).error || `HTTP ${res.status}`),
               });
-            } else {
-              await updateOfflineReturnStatus(ret.id, {
-                status: "pending",
-                retryCount: ret.retryCount + 1,
-                lastError: `Server HTTP ${res.status}`,
-              });
-              break;
             }
           } catch (err) {
             await updateOfflineReturnStatus(ret.id, {
@@ -1482,13 +1725,14 @@ export function AdminDataProvider({ children }: { children: React.ReactNode }) {
               retryCount: ret.retryCount + 1,
               lastError: err instanceof Error ? err.message : "Network error",
             });
-            break;
+            return;
           }
         }
 
         const mutQueue = await listOfflineMutations();
         for (const mut of mutQueue) {
-          if (mut.status === "syncing" || mut.status === "failed") continue;
+          if (mut.status === "failed") continue;
+          if (mut.status === "syncing" && !isStaleSyncTimestamp(mut.createdAt)) continue;
           await updateOfflineMutationStatus(mut.id, { status: "syncing" });
           try {
             const res = await fetch(mut.url, {
@@ -1500,20 +1744,31 @@ export function AdminDataProvider({ children }: { children: React.ReactNode }) {
             if (res.ok) {
               await removeOfflineMutation(mut.id);
               syncedCount += 1;
-            } else if (res.status >= 400 && res.status < 500 && res.status !== 408 && res.status !== 429) {
+            } else if (res.status === 401) {
+              await updateOfflineMutationStatus(mut.id, {
+                status: "pending",
+                lastError: "Session expired — sign in to sync",
+              });
+              return;
+            } else if (
+              isLikelyNetworkError(null, res) ||
+              res.status === 408 ||
+              res.status === 429 ||
+              res.status >= 500
+            ) {
+              await updateOfflineMutationStatus(mut.id, {
+                status: "pending",
+                attempts: mut.attempts + 1,
+                lastError: `Server HTTP ${res.status}`,
+              });
+              return;
+            } else {
               const errData = await res.json().catch(() => ({}));
               await updateOfflineMutationStatus(mut.id, {
                 status: "failed",
                 attempts: mut.attempts + 1,
                 lastError: String((errData as { error?: string }).error || `HTTP ${res.status}`),
               });
-            } else {
-              await updateOfflineMutationStatus(mut.id, {
-                status: "pending",
-                attempts: mut.attempts + 1,
-                lastError: `Server HTTP ${res.status}`,
-              });
-              break;
             }
           } catch (err) {
             await updateOfflineMutationStatus(mut.id, {
@@ -1521,17 +1776,17 @@ export function AdminDataProvider({ children }: { children: React.ReactNode }) {
               attempts: mut.attempts + 1,
               lastError: err instanceof Error ? err.message : "Network error",
             });
-            break;
+            return;
           }
         }
-
+      } finally {
+        releaseOfflineSyncLock(lockOwner);
+        flushing = false;
         if (syncedCount > 0 && mountedRef.current) {
           toast.success(`Back online — synced ${syncedCount} queued offline change(s).`);
           window.dispatchEvent(new CustomEvent("teena-offline-queue-updated"));
           void fetchBootstrap(true, fullLoadedRef.current ? "full" : "core");
         }
-      } finally {
-        flushing = false;
       }
     };
 
@@ -1675,6 +1930,7 @@ export function AdminDataProvider({ children }: { children: React.ReactNode }) {
     } catch {
       // ignore Supabase signOut errors
     }
+    clearAdminSnapshotCache();
     if (typeof window !== "undefined") {
       try {
         window.localStorage.removeItem("teena_pos_tabs_v1");
@@ -1753,11 +2009,23 @@ export function AdminDataProvider({ children }: { children: React.ReactNode }) {
             contentType: contentTypeHeader || "application/json",
             label: `${method} ${url}`,
           });
+          let syntheticData: Record<string, unknown> = { offlineQueued: true };
+          if (dbRef.current) {
+            syntheticData = synthesizeOfflineMutationData(dbRef.current, url, method, rest.body);
+          }
+          mutationSeqRef.current += 1;
           setDb((prev) => {
             if (!prev) return prev;
-            const patched = applyMutationPatch(prev, url, method, undefined, rest.body);
+            const patched = optimisticPatch
+              ? optimisticPatch(prev)
+              : applyMutationPatch(prev, url, method, syntheticData, rest.body);
             dbRef.current = patched;
-            saveAdminSnapshotCache(patched);
+            saveAdminSnapshotCache(
+              patched,
+              currentAdminRef.current,
+              currentSessionIdRef.current,
+              fullLoadedRef.current ? "full" : "core",
+            );
             return patched;
           });
           if (typeof window !== "undefined") {
@@ -1766,7 +2034,7 @@ export function AdminDataProvider({ children }: { children: React.ReactNode }) {
           if (!silent) {
             toast.info("Offline: Saved locally — will sync automatically when back online");
           }
-          return { offlineQueued: true } as T;
+          return syntheticData as T;
         }
         const isAbort =
           fetchErr instanceof Error &&
@@ -1779,6 +2047,7 @@ export function AdminDataProvider({ children }: { children: React.ReactNode }) {
       }
 
       if (res.status === 401) {
+        clearAdminSnapshotCache();
         if (typeof window !== "undefined") {
       try {
         window.localStorage.removeItem("teena_pos_tabs_v1");
@@ -1858,6 +2127,16 @@ export function AdminDataProvider({ children }: { children: React.ReactNode }) {
               next = { ...next, notifications: rawNotifs as StoreDatabase["notifications"] };
             }
             dbRef.current = next;
+            queueMicrotask(() => {
+              if (dbRef.current) {
+                saveAdminSnapshotCache(
+                  dbRef.current,
+                  currentAdminRef.current,
+                  currentSessionIdRef.current,
+                  fullLoadedRef.current ? "full" : "core",
+                );
+              }
+            });
             return next;
           });
         }
@@ -1872,6 +2151,28 @@ export function AdminDataProvider({ children }: { children: React.ReactNode }) {
       return parsed.data;
     },
     [broadcastChange, fetchBootstrap, toast, updateAuthState],
+  );
+
+  const recordOfflinePosOutcome = useCallback(
+    (
+      endpoint: "/api/admin/pos/sales" | "/api/admin/pos/returns",
+      payload: Record<string, unknown>,
+    ) => {
+      mutationSeqRef.current += 1;
+      setDb((prev) => {
+        if (!prev) return prev;
+        const next = applyMutationPatch(prev, endpoint, "POST", payload);
+        dbRef.current = next;
+        saveAdminSnapshotCache(
+          next,
+          currentAdminRef.current,
+          currentSessionIdRef.current,
+          fullLoadedRef.current ? "full" : "core",
+        );
+        return next;
+      });
+    },
+    [],
   );
 
   const mutateNotifications = useCallback(
@@ -1943,6 +2244,7 @@ export function AdminDataProvider({ children }: { children: React.ReactNode }) {
       logout,
       retryBootstrap: initSession,
       apiFetch,
+      recordOfflinePosOutcome,
       broadcastChange,
       markNotificationRead,
       markAllNotificationsRead,
@@ -1967,6 +2269,7 @@ export function AdminDataProvider({ children }: { children: React.ReactNode }) {
       logout,
       initSession,
       apiFetch,
+      recordOfflinePosOutcome,
       broadcastChange,
       markNotificationRead,
       markAllNotificationsRead,

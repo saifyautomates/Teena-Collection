@@ -356,14 +356,18 @@ export async function POST(req: Request) {
           existing.category = matchedCat?.name || row.category || existing.category;
           existing.price = price;
           existing.mrp = mrp;
-          if (row.costPrice !== undefined) existing.costPrice = Math.max(0, Number(row.costPrice));
+          const hasNumericInput = (val: unknown) =>
+            val !== undefined && val !== null && String(val).trim() !== "";
+          if (hasNumericInput(row.costPrice)) {
+            existing.costPrice = Math.max(0, Number(row.costPrice));
+          }
           existing.hsnCode = hsnCode;
           existing.gstRate = gstRate;
-          if (row.deliveryFee !== undefined) {
+          if (hasNumericInput(row.deliveryFee)) {
             existing.deliveryFee = Math.max(0, Number(row.deliveryFee));
           }
-          if (row.lowStockAt !== undefined) {
-            existing.lowStockAt = Math.max(1, Number(row.lowStockAt));
+          if (hasNumericInput(row.lowStockAt)) {
+            existing.lowStockAt = Math.max(1, Math.floor(Number(row.lowStockAt)));
           }
           if (row.salesChannel === "ONLINE_AND_OFFLINE" || row.salesChannel === "OFFLINE_ONLY") {
             existing.salesChannel = row.salesChannel;
@@ -382,7 +386,7 @@ export async function POST(req: Request) {
           }
           if (variants.length > 0) {
             existing.variants = variants;
-          } else if (row.stock !== undefined) {
+          } else if (hasNumericInput(row.stock)) {
             existing.stock = Math.max(0, Math.floor(Number(row.stock)));
           }
           syncProductStockFromVariants(existing);

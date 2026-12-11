@@ -119,11 +119,6 @@ export function AdminsTab() {
       return;
     }
 
-    const optimisticId = `admin-opt-${Date.now()}`;
-    const derivedName = trimmedEmail
-      ? trimmedEmail.split("@")[0].replace(/[._-]+/g, " ")
-      : `Staff ${digits.slice(-4)}`;
-
     setSubmitting(true);
     try {
       const res = await apiFetch<{ admin: AdminUser }>("/api/admin/admins", {
@@ -134,22 +129,6 @@ export function AdminsTab() {
           phone: trimmedPhone,
           password,
           role,
-        }),
-        optimisticPatch: (prev) => ({
-          ...prev,
-          admins: [
-            ...prev.admins,
-            {
-              id: optimisticId,
-              name: derivedName,
-              email: trimmedEmail,
-              phone: trimmedPhone,
-              role,
-              status: "active",
-              passwordHash: "",
-              createdAt: new Date().toISOString(),
-            },
-          ],
         }),
       });
       const displayId = res.admin.email || res.admin.phone || res.admin.name;

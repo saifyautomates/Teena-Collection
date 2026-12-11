@@ -340,7 +340,13 @@ export function CustomersTab({ initialCustomerId, deepLinkToken }: CustomersTabP
     const offlineSet = new Set(
       posSales
         .filter((s) => s.status !== "voided")
-        .map((s) => s.customerPhone?.trim() || s.customerName?.trim() || "Walk-in"),
+        .map((s) => {
+          if (s.customerId) return `id:${s.customerId}`;
+          const rawDigits = String(s.customerPhone || "").replace(/\D/g, "");
+          const digits = rawDigits.length >= 10 ? rawDigits.slice(-10) : rawDigits;
+          if (digits.length >= 8) return `phone:${digits}`;
+          return `name:${(s.customerName?.trim() || "Walk-in Customer").toLowerCase()}`;
+        }),
     );
 
     return {

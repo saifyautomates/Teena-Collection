@@ -945,7 +945,7 @@ export function DashboardDrillDown({
               Offline POS Sales (Net)
             </p>
             <p className="mt-1 text-xl font-black text-teal-700 dark:text-teal-300 tabular-nums">
-              {metrics.posSalesCount} active bills · {formatINR(metrics.netSales)}
+              {metrics.posSalesCount} active bills · {formatINR(metrics.posNetSales)}
             </p>
           </div>
           <div className="relative overflow-hidden rounded-2xl border border-border bg-[var(--surface-subtle)] p-4 shadow-xs">
@@ -1466,11 +1466,20 @@ export function DashboardDrillDown({
 
     const filtered = baseList
       .filter((p) => {
-        const lowAt = Math.max(1, p.lowStockAt || 5);
+        const lowAt = Math.max(1, p.lowStockAt || defaultLowAt);
+        const vars = Array.isArray(p.variants) ? p.variants : [];
+        const hasZeroVariant = vars.some((v) => Math.max(0, Number(v?.stock || 0)) <= 0);
+        const hasLowVariant = vars.some((v) => {
+          const vs = Math.max(0, Number(v?.stock || 0));
+          return vs > 0 && vs <= lowAt;
+        });
+        const isOutOfStock = p.stock <= 0 || hasZeroVariant;
+        const isLowStock = (p.stock > 0 && p.stock <= lowAt) || hasLowVariant;
+
         if (mode === "stock") {
-          if (stockFilter === "in_stock" && p.stock <= 0) return false;
-          if (stockFilter === "low" && !(p.stock > 0 && p.stock <= lowAt)) return false;
-          if (stockFilter === "out" && p.stock !== 0) return false;
+          if (stockFilter === "in_stock" && (!p.isActive || isOutOfStock)) return false;
+          if (stockFilter === "low" && (!p.isActive || !isLowStock)) return false;
+          if (stockFilter === "out" && (!p.isActive || !isOutOfStock)) return false;
         }
         if (mode === "active-catalog" && catalogChannelFilter !== "all") {
           if (p.salesChannel !== catalogChannelFilter) return false;

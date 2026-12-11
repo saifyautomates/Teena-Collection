@@ -29,9 +29,12 @@ import {
 } from "lucide-react";
 import type { DatePreset, POSSale } from "@/lib/types";
 import {
+  acquireOfflineSyncLock,
+  isLikelyNetworkError,
   listOfflineMutations,
   listOfflineReturns,
   listOfflineSales,
+  releaseOfflineSyncLock,
   removeOfflineMutation,
   removeOfflineReturn,
   removeOfflineSale,
@@ -83,7 +86,7 @@ export function OfflineAnalyticsTab({
   deepLinkToken,
   simpleView = false,
 }: OfflineAnalyticsTabProps) {
-  const { db, apiFetch } = useAdminStore();
+  const { db, apiFetch, refresh } = useAdminStore();
   const { toast } = useToast();
 
   const allPosSales = useMemo(() => db?.posSales || [], [db?.posSales]);
@@ -141,8 +144,19 @@ export function OfflineAnalyticsTab({
 
   const handleSyncOfflineQueue = useCallback(async () => {
     if (syncingQueue) return;
+    if (typeof navigator !== "undefined" && navigator.onLine === false) {
+      toast.info("You are offline — queued items will sync automatically when connected.");
+      return;
+    }
+    const lockOwner = acquireOfflineSyncLock();
+    if (!lockOwner) {
+      toast.info("Sync already running in another tab.");
+      return;
+    }
     setSyncingQueue(true);
     let syncedCount = 0;
+    let mutationsSynced = 0;
+    let stoppedByAuth = false;
     try {
       const [salesQ, returnsQ, mutationsQ] = await Promise.all([
         listOfflineSales(),
@@ -150,76 +164,164 @@ export function OfflineAnalyticsTab({
         listOfflineMutations(),
       ]);
       for (const s of salesQ) {
+        if (s.status === "syncing") continue;
         try {
           await updateOfflineSaleStatus(s.idempotencyKey, {
             status: "syncing",
             lastAttemptAt: new Date().toISOString(),
           });
-          await apiFetch("/api/admin/pos/sales", {
+          const res = await fetch("/api/admin/pos/sales", {
             method: "POST",
+            credentials: "same-origin",
+            headers: { "Content-Type": "application/json" },
             body: JSON.stringify(s.payload),
           });
-          await removeOfflineSale(s.idempotencyKey);
-          syncedCount += 1;
+          if (res.ok) {
+            await removeOfflineSale(s.idempotencyKey);
+            syncedCount += 1;
+            mutationsSynced += 1;
+          } else if (res.status === 401) {
+            await updateOfflineSaleStatus(s.idempotencyKey, {
+              status: "pending",
+              lastError: "Session expired — sign in to sync",
+            });
+            stoppedByAuth = true;
+            break;
+          } else if (isLikelyNetworkError(null, res) || res.status === 408 || res.status === 429 || res.status >= 500) {
+            await updateOfflineSaleStatus(s.idempotencyKey, {
+              status: "pending",
+              retryCount: (s.retryCount || 0) + 1,
+              lastError: `Server HTTP ${res.status}`,
+            });
+            break;
+          } else {
+            const errJson = await res.json().catch(() => ({}));
+            await updateOfflineSaleStatus(s.idempotencyKey, {
+              status: "failed",
+              retryCount: (s.retryCount || 0) + 1,
+              lastError: (errJson as { error?: string }).error || `HTTP ${res.status}`,
+            });
+          }
         } catch (err) {
           await updateOfflineSaleStatus(s.idempotencyKey, {
-            status: "failed",
+            status: "pending",
             retryCount: (s.retryCount || 0) + 1,
-            lastError: (err as Error)?.message || "Sync failed",
+            lastError: (err as Error)?.message || "Network error",
           });
+          break;
         }
       }
-      for (const r of returnsQ) {
-        try {
-          await updateOfflineReturnStatus(r.id, {
-            status: "syncing",
-            lastAttemptAt: new Date().toISOString(),
-          });
-          await apiFetch("/api/admin/pos/returns", {
-            method: "POST",
-            body: JSON.stringify(r.payload),
-          });
-          await removeOfflineReturn(r.id);
-          syncedCount += 1;
-        } catch (err) {
-          await updateOfflineReturnStatus(r.id, {
-            status: "failed",
-            retryCount: (r.retryCount || 0) + 1,
-            lastError: (err as Error)?.message || "Sync failed",
-          });
-        }
-      }
-      for (const m of mutationsQ) {
-        try {
-          await updateOfflineMutationStatus(m.id, { status: "syncing" });
-          const res = await fetch(m.url, {
-            method: m.method,
-            credentials: "same-origin",
-            headers: m.contentType ? { "Content-Type": m.contentType } : undefined,
-            body: m.body,
-          });
-          if (!res.ok) {
-            const errJson = await res.json().catch(() => ({}));
-            throw new Error((errJson as { error?: string }).error || `HTTP ${res.status}`);
+      if (!stoppedByAuth) {
+        for (const r of returnsQ) {
+          if (r.status === "syncing") continue;
+          try {
+            await updateOfflineReturnStatus(r.id, {
+              status: "syncing",
+              lastAttemptAt: new Date().toISOString(),
+            });
+            const res = await fetch("/api/admin/pos/returns", {
+              method: "POST",
+              credentials: "same-origin",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify(r.payload),
+            });
+            if (res.ok) {
+              await removeOfflineReturn(r.id);
+              syncedCount += 1;
+              mutationsSynced += 1;
+            } else if (res.status === 401) {
+              await updateOfflineReturnStatus(r.id, {
+                status: "pending",
+                lastError: "Session expired — sign in to sync",
+              });
+              stoppedByAuth = true;
+              break;
+            } else if (isLikelyNetworkError(null, res) || res.status === 408 || res.status === 429 || res.status >= 500) {
+              await updateOfflineReturnStatus(r.id, {
+                status: "pending",
+                retryCount: (r.retryCount || 0) + 1,
+                lastError: `Server HTTP ${res.status}`,
+              });
+              break;
+            } else {
+              const errJson = await res.json().catch(() => ({}));
+              await updateOfflineReturnStatus(r.id, {
+                status: "failed",
+                retryCount: (r.retryCount || 0) + 1,
+                lastError: (errJson as { error?: string }).error || `HTTP ${res.status}`,
+              });
+            }
+          } catch (err) {
+            await updateOfflineReturnStatus(r.id, {
+              status: "pending",
+              retryCount: (r.retryCount || 0) + 1,
+              lastError: (err as Error)?.message || "Network error",
+            });
+            break;
           }
-          await removeOfflineMutation(m.id);
-          syncedCount += 1;
-        } catch (err) {
-          await updateOfflineMutationStatus(m.id, {
-            status: "failed",
-            attempts: (m.attempts || 0) + 1,
-            lastError: (err as Error)?.message || "Sync failed",
-          });
+        }
+      }
+      if (!stoppedByAuth) {
+        for (const m of mutationsQ) {
+          if (m.status === "syncing") continue;
+          try {
+            await updateOfflineMutationStatus(m.id, { status: "syncing" });
+            const res = await fetch(m.url, {
+              method: m.method,
+              credentials: "same-origin",
+              headers: m.contentType ? { "Content-Type": m.contentType } : undefined,
+              body: m.body,
+            });
+            if (res.ok) {
+              await removeOfflineMutation(m.id);
+              syncedCount += 1;
+              mutationsSynced += 1;
+            } else if (res.status === 401) {
+              await updateOfflineMutationStatus(m.id, {
+                status: "pending",
+                lastError: "Session expired — sign in to sync",
+              });
+              stoppedByAuth = true;
+              break;
+            } else if (isLikelyNetworkError(null, res) || res.status === 408 || res.status === 429 || res.status >= 500) {
+              await updateOfflineMutationStatus(m.id, {
+                status: "pending",
+                attempts: (m.attempts || 0) + 1,
+                lastError: `Server HTTP ${res.status}`,
+              });
+              break;
+            } else {
+              const errJson = await res.json().catch(() => ({}));
+              await updateOfflineMutationStatus(m.id, {
+                status: "failed",
+                attempts: (m.attempts || 0) + 1,
+                lastError: (errJson as { error?: string }).error || `HTTP ${res.status}`,
+              });
+            }
+          } catch (err) {
+            await updateOfflineMutationStatus(m.id, {
+              status: "pending",
+              attempts: (m.attempts || 0) + 1,
+              lastError: (err as Error)?.message || "Network error",
+            });
+            break;
+          }
         }
       }
       await refreshPendingQueue();
-      if (syncedCount > 0) {
+      if (mutationsSynced > 0) {
+        await refresh(true);
+      }
+      if (stoppedByAuth) {
+        toast.warning("Admin session expired — sign in again to sync queued changes.");
+      } else if (syncedCount > 0) {
         toast.success(`Synced ${syncedCount} offline record(s) to cloud.`);
       }
     } finally {
+      releaseOfflineSyncLock(lockOwner);
       setSyncingQueue(false);
     }
-  }, [apiFetch, refreshPendingQueue, syncingQueue, toast]);
+  }, [refresh, refreshPendingQueue, syncingQueue, toast]);
 
   const lastAppliedKeyRef = useRef<string | null>(null);
 

@@ -412,6 +412,45 @@ export async function removeOfflineMutation(id: string): Promise<void> {
   }
 }
 
+export const POS_OFFLINE_SYNC_LOCK_KEY = "teena_pos_offline_sync_lock_v1";
+
+export function acquireOfflineSyncLock(ttlMs = 30_000): string | null {
+  if (typeof window === "undefined") return "server";
+  const owner = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+  try {
+    const raw = window.localStorage.getItem(POS_OFFLINE_SYNC_LOCK_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw) as { expiresAt?: number };
+      if (parsed?.expiresAt && parsed.expiresAt > Date.now()) {
+        return null;
+      }
+    }
+    window.localStorage.setItem(
+      POS_OFFLINE_SYNC_LOCK_KEY,
+      JSON.stringify({ owner, expiresAt: Date.now() + ttlMs }),
+    );
+    return owner;
+  } catch {
+    return "no-storage-lock";
+  }
+}
+
+export function releaseOfflineSyncLock(owner: string | null): void {
+  if (!owner || owner === "server" || owner === "no-storage-lock") return;
+  if (typeof window === "undefined") return;
+  try {
+    const raw = window.localStorage.getItem(POS_OFFLINE_SYNC_LOCK_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw) as { owner?: string };
+      if (parsed?.owner === owner) {
+        window.localStorage.removeItem(POS_OFFLINE_SYNC_LOCK_KEY);
+      }
+    }
+  } catch {
+    // ignore storage errors
+  }
+}
+
 const TRANSIENT_GATEWAY_STATUSES = new Set([502, 503, 504]);
 
 export function isLikelyNetworkError(err: unknown, res?: Response): boolean {
@@ -453,6 +492,8 @@ export function isLikelyNetworkError(err: unknown, res?: Response): boolean {
       msg.includes("offline") ||
       msg.includes("timed out") ||
       msg.includes("timeout") ||
+      msg.includes("transient gateway") ||
+      /\b(502|503|504)\b/.test(msg) ||
       msg.includes("econnrefused") ||
       msg.includes("enotfound")
     ) {

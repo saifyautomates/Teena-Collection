@@ -72,10 +72,13 @@ import {
   normalizeGstin,
   round2,
 } from "@/lib/pricing";
+import { calculateSaleDueSummary } from "@/lib/financial-reporting";
 import {
+  acquireOfflineSyncLock,
   enqueueOfflineSale,
   isLikelyNetworkError,
   listOfflineSales,
+  releaseOfflineSyncLock,
   removeOfflineSale,
   updateOfflineSaleStatus,
   type QueuedPosSale,
@@ -390,7 +393,7 @@ export function POSTab({
   incomingVoucherCode,
   onConsumeIncomingVoucher,
 }: POSTabProps) {
-  const { db, loading, error, retryBootstrap, apiFetch, refresh } = useAdminStore();
+  const { db, loading, error, retryBootstrap, apiFetch, recordOfflinePosOutcome, refresh } = useAdminStore();
   const { toast } = useToast();
 
   const products = useMemo(() => (db?.products || []).filter((p) => p.isActive), [db?.products]);
@@ -1069,22 +1072,9 @@ export function POSTab({
         return;
       }
 
-      const LOCK_KEY = "teena_pos_offline_sync_lock_v1";
-      const lockOwner = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-      try {
-        const rawLock = window.localStorage.getItem(LOCK_KEY);
-        if (rawLock) {
-          const parsed = JSON.parse(rawLock) as { expiresAt?: number };
-          if (parsed?.expiresAt && parsed.expiresAt > Date.now()) {
-            return;
-          }
-        }
-        window.localStorage.setItem(
-          LOCK_KEY,
-          JSON.stringify({ owner: lockOwner, expiresAt: Date.now() + 30_000 }),
-        );
-      } catch {
-        // ignore storage lock errors
+      const lockOwner = acquireOfflineSyncLock();
+      if (!lockOwner) {
+        return;
       }
 
       syncingRef.current = true;
@@ -1192,15 +1182,11 @@ export function POSTab({
       } finally {
         syncingRef.current = false;
         setSyncingOffline(false);
-        try {
-          const rawLock = window.localStorage.getItem(LOCK_KEY);
-          if (rawLock && JSON.parse(rawLock)?.owner === lockOwner) {
-            window.localStorage.removeItem(LOCK_KEY);
-          }
-        } catch {
-          // ignore
-        }
+        releaseOfflineSyncLock(lockOwner);
         await refreshOfflineQueue();
+        if (syncedCount > 0 && typeof window !== "undefined") {
+          window.dispatchEvent(new CustomEvent("teena-offline-queue-updated"));
+        }
       }
     },
     [refresh, refreshOfflineQueue, toast],
@@ -1731,6 +1717,10 @@ export function POSTab({
       };
 
       const completedSale = localPreviewSale;
+      recordOfflinePosOutcome("/api/admin/pos/sales", { sale: localPreviewSale });
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(new CustomEvent("teena-offline-queue-updated"));
+      }
       const clearedForStorage = serializeDraftTabsForStorage(
         tabs.map((t) =>
           t.id === activeTab.id ? { ...resetTabForNewSale(t), step: "success", completedSale } : t,
@@ -2986,6 +2976,7 @@ export function POSTab({
                         customerId: undefined,
                         customerName: "Walk-in Customer",
                         customerPhone: "",
+                        customerGstin: "",
                       }));
                     }}
                     className={`inline-flex items-center justify-center gap-1.5 rounded-full py-2.5 px-3 text-xs font-bold transition cursor-pointer ${
@@ -4418,6 +4409,7 @@ export function OneStepExchangeModal({
   const [splitCard, setSplitCard] = useState("");
   const [clientExchangeId, setClientExchangeId] = useState(() => `ex-${makeIdempotencyKey()}`);
   const [submitting, setSubmitting] = useState(false);
+  const submittingExchangeRef = useRef(false);
 
   const [resultData, setResultData] = useState<{
     posReturn: POSReturn;
@@ -4526,6 +4518,21 @@ export function OneStepExchangeModal({
     return total;
   }, [db?.posReturns, selectedSale, returnQtyByIdx]);
 
+  const unpaidDueBeforeExchange = useMemo(() => {
+    if (!selectedSale) return 0;
+    return calculateSaleDueSummary(selectedSale, db?.posReturns || []).balanceDue;
+  }, [db?.posReturns, selectedSale]);
+
+  const exchangeDueOffset = useMemo(
+    () => round2(Math.min(returnCreditAmount, unpaidDueBeforeExchange)),
+    [returnCreditAmount, unpaidDueBeforeExchange],
+  );
+
+  const usableReturnCredit = useMemo(
+    () => round2(Math.max(0, returnCreditAmount - exchangeDueOffset)),
+    [returnCreditAmount, exchangeDueOffset],
+  );
+
   const exchangeTotals = useMemo(() => {
     if (replacementItems.length === 0) {
       return { total: 0, creditApplied: 0, moneyCollected: 0 };
@@ -4536,13 +4543,13 @@ export function OneStepExchangeModal({
         quantity: i.quantity,
         gstRate: i.gstRate,
       })),
-      creditApplied: returnCreditAmount,
+      creditApplied: usableReturnCredit,
     });
-  }, [replacementItems, returnCreditAmount]);
+  }, [replacementItems, usableReturnCredit]);
 
   const exchangeTotal = exchangeTotals.total;
   const balanceDue = exchangeTotals.moneyCollected;
-  const remainderCredit = round2(Math.max(0, returnCreditAmount - exchangeTotal));
+  const remainderCredit = round2(Math.max(0, usableReturnCredit - exchangeTotal));
 
   const getDynamicMaxStock = (productId: string, variantId?: string) => {
     const product = products.find((p) => p.id === productId);
@@ -4617,6 +4624,7 @@ export function OneStepExchangeModal({
   };
 
   const handleConfirmExchange = async () => {
+    if (submittingExchangeRef.current || submitting) return;
     if (!selectedSale) {
       toast.error("Select an original invoice first.");
       return;
@@ -4636,6 +4644,17 @@ export function OneStepExchangeModal({
     if (returnedItemsPayload.length === 0) {
       toast.error("Select at least one returned item.");
       return;
+    }
+
+    for (const rep of replacementItems) {
+      if (rep.isCustom) continue;
+      const availableStock = getDynamicMaxStock(rep.productId, rep.variantId);
+      if (rep.quantity > availableStock) {
+        toast.warning(
+          `${rep.name} requested quantity (${rep.quantity}) exceeds available stock (${availableStock}).`,
+        );
+        return;
+      }
     }
 
     const normalizedGstin = normalizeGstin(customerGstin);
@@ -4659,6 +4678,7 @@ export function OneStepExchangeModal({
       splitBreakdown = { cash, upi, card };
     }
 
+    submittingExchangeRef.current = true;
     setSubmitting(true);
     try {
       const res = await apiFetch<{
@@ -4706,6 +4726,7 @@ export function OneStepExchangeModal({
     } catch {
       // handled by apiFetch
     } finally {
+      submittingExchangeRef.current = false;
       setSubmitting(false);
     }
   };

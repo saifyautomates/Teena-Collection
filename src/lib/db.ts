@@ -109,6 +109,7 @@ interface GlobalStoreState {
   pendingFlagChecked?: boolean;
   supabaseSyncTimer?: ReturnType<typeof setTimeout> | null;
   inflightSupabaseFlush?: Promise<void> | null;
+  supabaseWriteVersion?: number;
 }
 
 const globalForStore = globalThis as typeof globalThis & {
@@ -541,29 +542,31 @@ async function flushPendingSupabaseSync(state: GlobalStoreState): Promise<void> 
 
   state.inflightSupabaseFlush = (async () => {
     try {
-      const localDb = state.db ?? (await loadOrSeedJsonDb());
-      await withTimeout(saveSupabaseDb(localDb), 5000, "Supabase sync");
-      state.pendingSupabaseSync = false;
-      state.lastSyncedAt = nowISO();
-      await setPendingSupabaseFlag(false);
-    } catch (err) {
-      if (err instanceof SupabaseConcurrencyError) {
+      while (true) {
+        const targetVersion = state.supabaseWriteVersion ?? 0;
+        const localDb = state.db ?? (await loadOrSeedJsonDb());
         try {
-          const freshDb = await withTimeout(
-            loadSupabaseDb(loadOrSeedJsonDb),
-            5000,
-            "Supabase reload",
-          );
-          state.db = freshDb;
-          await writeDbAtomic(freshDb);
+          await withTimeout(saveSupabaseDb(localDb), 5000, "Supabase sync");
+        } catch (err) {
+          if (err instanceof SupabaseConcurrencyError) {
+            // Hybrid local-first mode owns active POS counter writes: preserve local state on timestamp drift
+            await withTimeout(
+              saveSupabaseDb(localDb, { forceOverwrite: true }),
+              5000,
+              "Supabase force sync",
+            );
+          } else {
+            throw err;
+          }
+        }
+        if ((state.supabaseWriteVersion ?? 0) === targetVersion) {
           state.pendingSupabaseSync = false;
           state.lastSyncedAt = nowISO();
           await setPendingSupabaseFlag(false);
-          return;
-        } catch {
-          // fall through to retry later
+          break;
         }
       }
+    } catch {
       state.pendingSupabaseSync = true;
       scheduleSupabaseRetry(state);
     } finally {
@@ -712,6 +715,7 @@ export async function withDbWrite<T>(
         state.loadedAtMs = Date.now();
         state.pendingSupabaseSync = true;
         state.pendingFlagChecked = true;
+        state.supabaseWriteVersion = (state.supabaseWriteVersion ?? 0) + 1;
         if (!wasAlreadyPending) {
           void setPendingSupabaseFlag(true).catch(() => undefined);
         }
@@ -871,6 +875,20 @@ export async function forceRefreshStorageCache(): Promise<StorageStatusInfo> {
 
   state.db = null;
   state.loadedAtMs = 0;
+  if (!process.env.TEENA_DATA_DIR?.trim() && isSupabaseConfigured()) {
+    if (isLocalSupabaseHybrid() && (await isPendingSupabaseCached(state))) {
+      await flushPendingSupabaseSync(state);
+    }
+    const fresh = await loadSupabaseDb(loadOrSeedJsonDb);
+    normalizeLoadedDb(fresh);
+    state.db = fresh;
+    state.loadedAtMs = Date.now();
+    state.lastSyncedAt = nowISO();
+    if (isLocalSupabaseHybrid() && !state.pendingSupabaseSync) {
+      await writeDbAtomic(fresh);
+    }
+    return getStorageStatus();
+  }
   await loadOrSeedJsonDb();
   return getStorageStatus();
 }

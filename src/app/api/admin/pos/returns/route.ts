@@ -112,7 +112,17 @@ export async function POST(req: Request) {
         .filter((r) => r.refundMethod !== "StoreCredit")
         .reduce(
           (sum, r) =>
-            round2(sum + Math.max(0, round2(r.totalRefund - Number(r.dueOffsetAmount || 0)))),
+            round2(
+              sum +
+                Math.max(
+                  0,
+                  round2(
+                    r.totalRefund -
+                      Number(r.dueOffsetAmount || 0) -
+                      Number(r.exchangeCreditApplied || 0),
+                  ),
+                ),
+            ),
           0,
         );
       const maxRemainingRefund = round2(Math.max(0, sale.total - priorRefunds));
