@@ -1,7 +1,6 @@
 "use client";
 
 import React, { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
-import Link from "next/link";
 import {
   Activity,
   AlertTriangle,
@@ -892,173 +891,120 @@ export function DashboardTab({
         </div>
       )}
 
-      {/* Band 1: Editorial Hero Banner (outer container unclipped so Date Range dropdown never clips) */}
-      <section className="relative rounded-2xl border border-[#E4DDD2] dark:border-border bg-[#EFE8DE] dark:bg-card min-h-[108px] sm:min-h-[116px] shadow-[var(--shadow-card)]">
-        {/* Inner clipped background & photography wrapper */}
-        <div className="pointer-events-none absolute inset-0 overflow-hidden rounded-2xl">
-          <img
-            src="/hero-boutique-rack.png"
-            alt="Teena Collection boutique rack"
-            className="h-full w-full object-cover object-right opacity-85 sm:opacity-95 dark:opacity-30 sm:dark:opacity-25"
-          />
-          <div className="absolute inset-0 bg-gradient-to-r from-[#EFE8DE] from-38% via-[#EFE8DE]/92 via-58% to-[#EFE8DE]/35 to-84% sm:from-30% sm:via-[#EFE8DE]/88 sm:via-48% sm:to-[#EFE8DE]/25 sm:to-72% dark:from-card dark:via-card/90 dark:to-transparent" />
-
-          {/* Bottom-right soft sage drape accent */}
-          <svg
-            viewBox="0 0 260 64"
-            fill="none"
-            aria-hidden="true"
-            className="hidden md:block absolute right-0 bottom-0 h-14 w-60 opacity-80 dark:opacity-20"
+      {/* Band 1: Compact Reporting Controls Bar */}
+      <div className="relative z-20 flex flex-wrap items-center justify-between sm:justify-end gap-2">
+        {/* IST Date Range Selector */}
+        <div className="relative" ref={dateDropdownRef}>
+          <button
+            type="button"
+            onClick={() => setIsDateDropdownOpen((prev) => !prev)}
+            aria-expanded={isDateDropdownOpen}
+            aria-label={`Date range: ${activeDateLabel} (${reportingBounds.dateRangeText})`}
+            className="flex items-center gap-1.5 sm:gap-2 rounded-full border border-[#DDD5C8] dark:border-border bg-[#FAF7F2] dark:bg-popover px-3 sm:px-3.5 py-1.5 text-[11px] sm:text-xs font-medium text-foreground shadow-xs hover:bg-card transition cursor-pointer"
           >
-            <path
-              d="M36 64C92 56 142 36 190 25C224 17 244 19 260 10V64H36Z"
-              fill="#C7CBC0"
+            <Calendar className="size-3.5 text-[#4A463F] dark:text-muted-foreground shrink-0" />
+            <span className="truncate max-w-[200px] sm:max-w-none">
+              {reportingBounds.dateRangeText}
+            </span>
+            <ChevronDown
+              className={`size-3.5 text-muted-foreground transition-transform ${
+                isDateDropdownOpen ? "rotate-180" : ""
+              }`}
             />
-            <path
-              d="M108 64C152 54 196 42 260 30V64H108Z"
-              fill="#B2B7AA"
-              fillOpacity="0.65"
-            />
-          </svg>
+          </button>
 
-          {/* Script accent + curved pointer */}
-          <div className="flex items-end gap-1.5 sm:gap-2 absolute right-3.5 bottom-2.5 sm:right-7 sm:bottom-3.5 z-10 select-none">
-            <svg
-              viewBox="0 0 72 28"
-              fill="none"
-              aria-hidden="true"
-              className="hidden sm:block w-14 h-6 text-[#4A463F] dark:text-muted-foreground mb-1"
-            >
-              <path
-                d="M2 24C22 15 44 9 68 6"
-                stroke="currentColor"
-                strokeWidth="1.15"
-                strokeLinecap="round"
-              />
-            </svg>
-            <div
-              className="-rotate-2 text-center text-[15px] sm:text-[22px] leading-[1.0] text-[#2F342F] dark:text-foreground/90"
-              style={{ fontFamily: "var(--font-script), 'Caveat', 'Segoe Script', cursive" }}
-            >
-              <div>Style</div>
-              <div>in every detail ♡</div>
+          {isDateDropdownOpen && (
+            <div className="absolute left-0 sm:left-auto sm:right-0 top-11 z-50 w-64 max-w-[calc(100vw-2rem)] rounded-2xl border border-[var(--border-strong)] bg-popover p-1.5 shadow-[var(--shadow-popover)]">
+              <div className="px-2.5 py-1.5 text-[10px] font-bold uppercase tracking-wider text-muted-foreground border-b border-border mb-1">
+                Select Reporting Period (IST)
+              </div>
+              {DATE_RANGE_OPTIONS.map((opt) => (
+                <button
+                  key={opt.key}
+                  type="button"
+                  onClick={() => {
+                    setDatePreset(opt.key);
+                    if (opt.key !== "custom") {
+                      setIsDateDropdownOpen(false);
+                    }
+                  }}
+                  className={`flex w-full items-center justify-between rounded-xl px-3 py-2 text-xs font-semibold transition text-left cursor-pointer ${
+                    datePreset === opt.key
+                      ? "bg-primary text-primary-foreground shadow-xs"
+                      : "text-foreground hover:bg-[var(--surface-hover)]"
+                  }`}
+                >
+                  <div>
+                    <p>{opt.label}</p>
+                    <p
+                      className={`text-[10px] ${
+                        datePreset === opt.key
+                          ? "text-primary-foreground/80"
+                          : "text-muted-foreground"
+                      }`}
+                    >
+                      {opt.subLabel}
+                    </p>
+                  </div>
+                  {datePreset === opt.key && <Check className="size-3.5 shrink-0 ml-2" />}
+                </button>
+              ))}
+
+              {datePreset === "custom" && (
+                <div className="mt-1.5 space-y-2 rounded-xl border border-border bg-[var(--surface-subtle)] p-2.5">
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                    Custom IST Window
+                  </p>
+                  <div className="space-y-1.5">
+                    <div>
+                      <label className="block text-[10px] font-medium text-muted-foreground mb-0.5">
+                        Start Date
+                      </label>
+                      <input
+                        type="date"
+                        value={customStartInput}
+                        onChange={(e) => setCustomStartInput(e.target.value)}
+                        className="w-full rounded-lg border border-[var(--input)] bg-card px-2 py-1 text-xs text-foreground outline-none focus:border-primary focus:ring-2 focus:ring-primary/15"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[10px] font-medium text-muted-foreground mb-0.5">
+                        End Date
+                      </label>
+                      <input
+                        type="date"
+                        value={customEndInput}
+                        onChange={(e) => setCustomEndInput(e.target.value)}
+                        className="w-full rounded-lg border border-[var(--input)] bg-card px-2 py-1 text-xs text-foreground outline-none focus:border-primary focus:ring-2 focus:ring-primary/15"
+                      />
+                    </div>
+                    <button
+                      type="button"
+                      disabled={!customStartInput || !customEndInput}
+                      onClick={() => {
+                        setCustomStart(customStartInput);
+                        setCustomEnd(customEndInput);
+                        setDatePreset("custom");
+                        setIsDateDropdownOpen(false);
+                      }}
+                      className="w-full rounded-lg bg-primary hover:bg-[var(--primary-hover)] py-1.5 text-xs font-bold text-primary-foreground transition disabled:opacity-50 cursor-pointer shadow-xs"
+                    >
+                      Apply Range
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
-          </div>
+          )}
         </div>
 
-        {/* Top-Right Floating Controls (Date Range, Download CSV, Refresh) */}
-        <div className="relative sm:absolute sm:top-3.5 sm:right-3.5 z-20 flex flex-wrap items-center justify-between sm:justify-start gap-1.5 sm:gap-2 px-4 pt-3.5 sm:p-0">
-          {/* IST Date Range Selector */}
-          <div className="relative" ref={dateDropdownRef}>
-            <button
-              type="button"
-              onClick={() => setIsDateDropdownOpen((prev) => !prev)}
-              aria-expanded={isDateDropdownOpen}
-              aria-label={`Date range: ${activeDateLabel} (${reportingBounds.dateRangeText})`}
-              className="flex items-center gap-1.5 sm:gap-2 rounded-full border border-[#DDD5C8] dark:border-border bg-[#FAF7F2]/95 dark:bg-popover px-2.5 sm:px-3.5 py-1.5 text-[11px] sm:text-xs font-medium text-foreground shadow-xs hover:bg-card transition cursor-pointer"
-            >
-              <Calendar className="size-3.5 text-[#4A463F] dark:text-muted-foreground shrink-0" />
-              <span className="truncate max-w-[200px] sm:max-w-none">
-                {reportingBounds.dateRangeText}
-              </span>
-              <ChevronDown
-                className={`size-3.5 text-muted-foreground transition-transform ${
-                  isDateDropdownOpen ? "rotate-180" : ""
-                }`}
-              />
-            </button>
-
-            {isDateDropdownOpen && (
-              <div className="absolute left-0 sm:left-auto sm:right-0 top-11 z-50 w-64 max-w-[calc(100vw-2rem)] rounded-2xl border border-[var(--border-strong)] bg-popover p-1.5 shadow-[var(--shadow-popover)]">
-                <div className="px-2.5 py-1.5 text-[10px] font-bold uppercase tracking-wider text-muted-foreground border-b border-border mb-1">
-                  Select Reporting Period (IST)
-                </div>
-                {DATE_RANGE_OPTIONS.map((opt) => (
-                  <button
-                    key={opt.key}
-                    type="button"
-                    onClick={() => {
-                      setDatePreset(opt.key);
-                      if (opt.key !== "custom") {
-                        setIsDateDropdownOpen(false);
-                      }
-                    }}
-                    className={`flex w-full items-center justify-between rounded-xl px-3 py-2 text-xs font-semibold transition text-left cursor-pointer ${
-                      datePreset === opt.key
-                        ? "bg-primary text-primary-foreground shadow-xs"
-                        : "text-foreground hover:bg-[var(--surface-hover)]"
-                    }`}
-                  >
-                    <div>
-                      <p>{opt.label}</p>
-                      <p
-                        className={`text-[10px] ${
-                          datePreset === opt.key
-                            ? "text-primary-foreground/80"
-                            : "text-muted-foreground"
-                        }`}
-                      >
-                        {opt.subLabel}
-                      </p>
-                    </div>
-                    {datePreset === opt.key && <Check className="size-3.5 shrink-0 ml-2" />}
-                  </button>
-                ))}
-
-                {datePreset === "custom" && (
-                  <div className="mt-1.5 space-y-2 rounded-xl border border-border bg-[var(--surface-subtle)] p-2.5">
-                    <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
-                      Custom IST Window
-                    </p>
-                    <div className="space-y-1.5">
-                      <div>
-                        <label className="block text-[10px] font-medium text-muted-foreground mb-0.5">
-                          Start Date
-                        </label>
-                        <input
-                          type="date"
-                          value={customStartInput}
-                          onChange={(e) => setCustomStartInput(e.target.value)}
-                          className="w-full rounded-lg border border-[var(--input)] bg-card px-2 py-1 text-xs text-foreground outline-none focus:border-primary focus:ring-2 focus:ring-primary/15"
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-[10px] font-medium text-muted-foreground mb-0.5">
-                          End Date
-                        </label>
-                        <input
-                          type="date"
-                          value={customEndInput}
-                          onChange={(e) => setCustomEndInput(e.target.value)}
-                          className="w-full rounded-lg border border-[var(--input)] bg-card px-2 py-1 text-xs text-foreground outline-none focus:border-primary focus:ring-2 focus:ring-primary/15"
-                        />
-                      </div>
-                      <button
-                        type="button"
-                        disabled={!customStartInput || !customEndInput}
-                        onClick={() => {
-                          setCustomStart(customStartInput);
-                          setCustomEnd(customEndInput);
-                          setDatePreset("custom");
-                          setIsDateDropdownOpen(false);
-                        }}
-                        className="w-full rounded-lg bg-primary hover:bg-[var(--primary-hover)] py-1.5 text-xs font-bold text-primary-foreground transition disabled:opacity-50 cursor-pointer shadow-xs"
-                      >
-                        Apply Range
-                      </button>
-                    </div>
-                  </div>
-                )}
-              </div>
-            )}
-          </div>
-
+        <div className="flex items-center gap-1.5 sm:gap-2">
           {/* Download CSV */}
           <button
             type="button"
             onClick={handleDownloadCsv}
             title="Download reconciled CSV report"
-            className="flex items-center gap-1.5 rounded-full border border-[#DDD5C8] dark:border-border bg-[#FAF7F2]/95 dark:bg-popover px-2.5 sm:px-3.5 py-1.5 text-[11px] sm:text-xs font-medium text-foreground shadow-xs hover:bg-card transition cursor-pointer"
+            className="flex items-center gap-1.5 rounded-full border border-[#DDD5C8] dark:border-border bg-[#FAF7F2] dark:bg-popover px-3 sm:px-3.5 py-1.5 text-[11px] sm:text-xs font-medium text-foreground shadow-xs hover:bg-card transition cursor-pointer"
           >
             <Download className="size-3.5 text-[#4A463F] dark:text-muted-foreground" />
             <span className="sm:hidden">CSV</span>
@@ -1071,7 +1017,7 @@ export function DashboardTab({
             onClick={() => void refresh(false)}
             disabled={refreshing}
             title="Refresh dashboard metrics"
-            className="flex items-center gap-1.5 rounded-full border border-[#DDD5C8] dark:border-border bg-[#FAF7F2]/95 dark:bg-popover px-2.5 sm:px-3.5 py-1.5 text-[11px] sm:text-xs font-medium text-foreground shadow-xs hover:bg-card transition cursor-pointer disabled:opacity-60"
+            className="flex items-center gap-1.5 rounded-full border border-[#DDD5C8] dark:border-border bg-[#FAF7F2] dark:bg-popover px-3 sm:px-3.5 py-1.5 text-[11px] sm:text-xs font-medium text-foreground shadow-xs hover:bg-card transition cursor-pointer disabled:opacity-60"
           >
             <RefreshCw
               className={`size-3.5 ${
@@ -1081,33 +1027,7 @@ export function DashboardTab({
             <span>Refresh</span>
           </button>
         </div>
-
-        {/* Left Editorial Brand Block */}
-        <div className="relative z-10 px-4 sm:px-7 py-3 sm:py-3.5 max-w-md">
-          <div className="flex items-center gap-2.5">
-            <span className="sm:hidden size-8 shrink-0 overflow-hidden rounded-full border border-[#D4B475]/70 bg-[#FAF6F0] shadow-xs">
-              <img
-                src="/logo.jpg"
-                alt="Teena Collection"
-                className="size-full object-cover"
-              />
-            </span>
-            <h2 className="font-serif text-xl sm:text-[30px] font-semibold tracking-tight text-[#1E241F] dark:text-foreground leading-none">
-              Teena Collection
-            </h2>
-          </div>
-          <p className="mt-1 text-[9.5px] sm:text-[10.5px] font-medium uppercase tracking-[0.2em] sm:tracking-[0.24em] text-[#4A463F] dark:text-muted-foreground">
-            FASHION · ELEGANCE · YOU ♡
-          </p>
-          <Link
-            href="/"
-            className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-[#2D362E] hover:bg-[#222923] dark:bg-primary dark:hover:bg-[var(--primary-hover)] px-4 py-1.5 text-[11.5px] font-medium text-[#FAF7F2] shadow-xs transition"
-          >
-            <span>View Store</span>
-            <ArrowRight className="size-3" />
-          </Link>
-        </div>
-      </section>
+      </div>
 
       {/* Band 2: 5 Soft-Ivory KPI Cards */}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-3.5 md:grid-cols-3 xl:grid-cols-5">

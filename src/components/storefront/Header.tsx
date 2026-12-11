@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
-import { LogOut, MapPin } from "lucide-react";
+import { LayoutDashboard, LogOut, MapPin } from "lucide-react";
 import { useStorefront } from "@/components/storefront/StorefrontContext";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 
@@ -13,18 +13,18 @@ export function Header() {
   const [authBusy, setAuthBusy] = useState(false);
 
   const verifyAdminSession = async (accessToken: string | null | undefined) => {
-    if (!accessToken) {
-      setIsGoogleAdmin(false);
-      return;
-    }
     try {
+      const headers: Record<string, string> = {
+        "Content-Type": "application/json",
+      };
+      if (accessToken) {
+        headers.Authorization = `Bearer ${accessToken}`;
+      }
       const res = await fetch("/api/store/admin-check", {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${accessToken}`,
-        },
-        body: JSON.stringify({ accessToken }),
+        credentials: "include",
+        headers,
+        body: JSON.stringify(accessToken ? { accessToken } : {}),
       });
       const json = await res.json();
       setIsGoogleAdmin(Boolean(json?.isAdmin));
@@ -43,11 +43,15 @@ export function Header() {
       setGoogleEmail(session?.user?.email ?? null);
       void verifyAdminSession(session?.access_token);
     });
-    const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
+    const { data: sub } = supabase.auth.onAuthStateChange((event, session) => {
       if (!mounted) return;
       const email = session?.user?.email ?? null;
       setGoogleEmail(email);
-      void verifyAdminSession(session?.access_token);
+      if (event === "SIGNED_OUT") {
+        setIsGoogleAdmin(false);
+      } else if (session?.access_token) {
+        void verifyAdminSession(session.access_token);
+      }
       if (
         typeof window !== "undefined" &&
         (window.location.hash === "#" ||
@@ -128,17 +132,6 @@ export function Header() {
             <span>In-Store Only</span>
           </Link>
 
-          {isGoogleAdmin && (
-            <Link
-              href="/admin"
-              prefetch={false}
-              className="inline-flex min-h-[38px] sm:min-h-[44px] items-center gap-1 sm:gap-1.5 rounded-full border border-[#EAE4DC] bg-white px-2.5 sm:px-3.5 py-1.5 sm:py-2 text-[11px] sm:text-sm font-medium text-[#2C1E24] hover:bg-[#EFEAE3] transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8B2020] focus-visible:ring-offset-2"
-            >
-              <span className="sm:hidden">Admin</span>
-              <span className="hidden sm:inline">Admin Panel</span>
-            </Link>
-          )}
-
           {googleEmail ? (
             <button
               type="button"
@@ -159,6 +152,17 @@ export function Header() {
               <span>{authBusy ? "Connecting…" : "Login"}</span>
               {!authBusy && <span className="hidden sm:inline">with Google</span>}
             </button>
+          )}
+
+          {isGoogleAdmin && (
+            <Link
+              href="/admin"
+              prefetch={false}
+              className="inline-flex min-h-[38px] sm:min-h-[42px] items-center gap-1.5 rounded-full border border-[#E2CBC4] bg-[#EFE1DC] px-3 sm:px-3.5 py-1.5 text-xs sm:text-sm font-bold text-[#8B3A35] hover:bg-[#E7D4CE] transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8B2020] focus-visible:ring-offset-2"
+            >
+              <LayoutDashboard className="size-4 shrink-0 text-[#8B3A35]" strokeWidth={2} />
+              <span>Admin</span>
+            </Link>
           )}
 
           <a

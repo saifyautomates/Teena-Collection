@@ -1,6 +1,6 @@
 import { createClient } from "@supabase/supabase-js";
 import { NextResponse } from "next/server";
-import { readDb } from "@/lib/db";
+import { readDb, requireAdminAuth } from "@/lib/db";
 
 export async function POST(req: Request) {
   try {
@@ -12,7 +12,8 @@ export async function POST(req: Request) {
     const accessToken = String(body?.accessToken || bearerToken || "").trim();
 
     if (!accessToken) {
-      return NextResponse.json({ ok: true, isAdmin: false });
+      const cookieAuth = await requireAdminAuth(req);
+      return NextResponse.json({ ok: true, isAdmin: cookieAuth.ok });
     }
 
     const supabaseUrl =
