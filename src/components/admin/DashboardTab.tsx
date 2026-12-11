@@ -1110,7 +1110,7 @@ export function DashboardTab({
       </section>
 
       {/* Band 2: 5 Soft-Ivory KPI Cards */}
-      <div className="grid grid-cols-2 gap-2.5 sm:gap-3.5 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-5">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-3.5 md:grid-cols-3 xl:grid-cols-5">
         {/* 1. Total Sales */}
         <div
           role="button"
@@ -1123,7 +1123,7 @@ export function DashboardTab({
             }
           }}
           aria-label={`Total Sales ${formatINR(metrics.netSales)}. Open revenue breakdown.`}
-          className="group relative overflow-hidden rounded-2xl border border-[#E6DFD3] dark:border-border bg-[#FAF7F2] dark:bg-card px-3 py-3 sm:px-4 sm:py-3.5 shadow-[var(--shadow-card)] hover:shadow-[var(--shadow-card-hover)] hover:border-[#D3CBC0] hover:-translate-y-0.5 transition-all duration-200 cursor-pointer flex flex-col justify-between min-h-[118px] sm:min-h-[122px]"
+          className="order-1 group relative overflow-hidden rounded-2xl border border-[#E6DFD3] dark:border-border bg-[#FAF7F2] dark:bg-card px-4 py-4 sm:px-4 sm:py-3.5 shadow-[var(--shadow-card)] hover:shadow-[var(--shadow-card-hover)] hover:border-[#D3CBC0] hover:-translate-y-0.5 transition-all duration-200 cursor-pointer flex flex-col justify-between min-h-[112px] sm:min-h-[122px]"
         >
           <svg
             viewBox="0 0 240 120"
@@ -1136,43 +1136,43 @@ export function DashboardTab({
               fill="#EFE8DC"
             />
           </svg>
-          <div className="relative flex items-start gap-2 sm:gap-3">
-            <div className="flex size-8 sm:size-11 shrink-0 items-center justify-center rounded-full bg-[#D9DFD3] text-[#2D362E] dark:bg-emerald-500/15 dark:text-emerald-300 group-hover:scale-105 transition-transform">
-              <ShoppingBag className="size-4 sm:size-5 stroke-[1.75]" />
+          <div className="relative flex items-start gap-3">
+            <div className="flex size-10 sm:size-11 shrink-0 items-center justify-center rounded-full bg-[#D9DFD3] text-[#2D362E] dark:bg-emerald-500/15 dark:text-emerald-300 group-hover:scale-105 transition-transform">
+              <ShoppingBag className="size-5 stroke-[1.75]" />
             </div>
             <div className="min-w-0 flex-1">
-              <p className="text-[11px] sm:text-[11.5px] font-medium text-[#55524C] dark:text-muted-foreground">
+              <p className="text-xs sm:text-[11.5px] font-medium text-[#55524C] dark:text-muted-foreground">
                 Total Sales (Net)
               </p>
-              <h3 className="mt-0.5 whitespace-nowrap text-lg sm:text-[22px] font-bold tracking-tight text-foreground tabular-nums leading-tight">
+              <h3 className="mt-0.5 text-2xl sm:text-[22px] font-bold tracking-tight text-foreground tabular-nums leading-tight break-words">
                 {loading && !db ? "…" : formatINR(metrics.netSales)}
               </h3>
-              <div className="mt-1.5 flex flex-wrap items-center gap-1 text-[10px] sm:text-[10.5px]">
+              <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[11px] sm:text-[10.5px]">
                 <span className="text-muted-foreground tabular-nums">
                   {metrics.totalTransactionsCount}{" "}
                   {metrics.totalTransactionsCount === 1 ? "sale" : "sales"}
                 </span>
                 {metrics.totalReturns > 0 ? (
-                  <span className="inline-flex items-center rounded-full bg-amber-500/15 px-1.5 sm:px-2 py-0.5 font-semibold text-amber-800 dark:text-amber-300 tabular-nums">
+                  <span className="inline-flex items-center rounded-full bg-amber-500/15 px-2 py-0.5 font-semibold text-amber-800 dark:text-amber-300 tabular-nums">
                     Gross {formatINR(metrics.grossSales)} · -{formatINR(metrics.totalReturns)}
                   </span>
                 ) : metrics.creditUsed > 0 ? (
-                  <span className="inline-flex items-center rounded-full bg-[#E3E7DF] dark:bg-emerald-500/15 px-1.5 sm:px-2 py-0.5 font-semibold text-[#354036] dark:text-emerald-300 tabular-nums">
+                  <span className="inline-flex items-center rounded-full bg-[#E3E7DF] dark:bg-emerald-500/15 px-2 py-0.5 font-semibold text-[#354036] dark:text-emerald-300 tabular-nums">
                     Credit: {formatINR(metrics.creditUsed)}
                   </span>
                 ) : (
-                  <span className="inline-flex items-center rounded-full bg-[#E3E7DF] dark:bg-emerald-500/15 px-1.5 sm:px-2 py-0.5 font-semibold text-[#354036] dark:text-emerald-300 tabular-nums">
+                  <span className="inline-flex items-center rounded-full bg-[#E3E7DF] dark:bg-emerald-500/15 px-2 py-0.5 font-semibold text-[#354036] dark:text-emerald-300 tabular-nums">
                     {salesTrendBadge.pill}
                   </span>
                 )}
               </div>
             </div>
           </div>
-          <div className="relative mt-2 flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
-            <span className="text-[10px] sm:text-[10.5px] font-semibold text-[#354036] dark:text-emerald-300 tabular-nums">
+          <div className="relative mt-2.5 flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+            <span className="text-[11px] sm:text-[10.5px] font-semibold text-[#354036] dark:text-emerald-300 tabular-nums">
               Collected: {formatINR(metrics.moneyCollected)}
             </span>
-            <span className="inline-flex items-center gap-1 text-[10px] sm:text-[10.5px] font-medium text-[#4A463F] dark:text-muted-foreground group-hover:text-foreground transition-colors shrink-0 ml-auto">
+            <span className="inline-flex items-center gap-1 text-[11px] sm:text-[10.5px] font-medium text-[#4A463F] dark:text-muted-foreground group-hover:text-foreground transition-colors shrink-0 ml-auto">
               <span>View Details</span>
               <ArrowRight className="size-3" />
             </span>
@@ -1191,7 +1191,7 @@ export function DashboardTab({
             }
           }}
           aria-label={`My Cost ${formatINR(metrics.totalCogs)}. Open profit and cost breakdown.`}
-          className="group relative overflow-hidden rounded-2xl border border-[#E6DFD3] dark:border-border bg-[#FAF7F2] dark:bg-card px-3 py-3 sm:px-4 sm:py-3.5 shadow-[var(--shadow-card)] hover:shadow-[var(--shadow-card-hover)] hover:border-[#D3CBC0] hover:-translate-y-0.5 transition-all duration-200 cursor-pointer flex flex-col justify-between min-h-[118px] sm:min-h-[122px]"
+          className="order-3 sm:order-2 group relative overflow-hidden rounded-2xl border border-[#E6DFD3] dark:border-border bg-[#FAF7F2] dark:bg-card px-4 py-4 sm:px-4 sm:py-3.5 shadow-[var(--shadow-card)] hover:shadow-[var(--shadow-card-hover)] hover:border-[#D3CBC0] hover:-translate-y-0.5 transition-all duration-200 cursor-pointer flex flex-col justify-between min-h-[112px] sm:min-h-[122px]"
         >
           <svg
             viewBox="0 0 240 120"
@@ -1204,27 +1204,29 @@ export function DashboardTab({
               fill="#EFE8DC"
             />
           </svg>
-          <div className="relative flex items-start gap-2 sm:gap-3">
-            <div className="flex size-8 sm:size-11 shrink-0 items-center justify-center rounded-full bg-[#E9D5D3] text-[#7A3E3B] dark:bg-rose-500/15 dark:text-rose-300 group-hover:scale-105 transition-transform">
-              <Wallet className="size-4 sm:size-5 stroke-[1.75]" />
+          <div className="relative flex items-start gap-3">
+            <div className="flex size-10 sm:size-11 shrink-0 items-center justify-center rounded-full bg-[#E9D5D3] text-[#7A3E3B] dark:bg-rose-500/15 dark:text-rose-300 group-hover:scale-105 transition-transform">
+              <Wallet className="size-5 stroke-[1.75]" />
             </div>
             <div className="min-w-0 flex-1">
-              <p className="text-[11px] sm:text-[11.5px] font-medium text-[#55524C] dark:text-muted-foreground">
+              <p className="text-xs sm:text-[11.5px] font-medium text-[#55524C] dark:text-muted-foreground">
                 My Cost
               </p>
-              <h3 className="mt-0.5 whitespace-nowrap text-lg sm:text-[22px] font-bold tracking-tight text-foreground tabular-nums leading-tight">
+              <h3 className="mt-0.5 text-2xl sm:text-[22px] font-bold tracking-tight text-foreground tabular-nums leading-tight break-words">
                 {loading && !db ? "…" : formatINR(metrics.totalCogs)}
               </h3>
-              <p className="mt-1 text-[10px] sm:text-[10.5px] text-muted-foreground">
-                Cost of sold items
-              </p>
-              <span className="mt-1 inline-flex items-center rounded-full bg-[#EFE0D8] dark:bg-rose-500/15 px-1.5 sm:px-2 py-0.5 text-[10px] font-semibold text-[#7A3E3B] dark:text-rose-300 tabular-nums">
-                {costSharePct}% of sales
-              </span>
+              <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                <p className="text-[11px] sm:text-[10.5px] text-muted-foreground">
+                  Cost of sold items
+                </p>
+                <span className="inline-flex items-center rounded-full bg-[#EFE0D8] dark:bg-rose-500/15 px-2 py-0.5 text-[10.5px] sm:text-[10px] font-semibold text-[#7A3E3B] dark:text-rose-300 tabular-nums">
+                  {costSharePct}% of sales
+                </span>
+              </div>
             </div>
           </div>
-          <div className="relative mt-2 flex justify-end">
-            <span className="inline-flex items-center gap-1 text-[10.5px] font-medium text-[#4A463F] dark:text-muted-foreground group-hover:text-foreground transition-colors">
+          <div className="relative mt-2.5 flex justify-end">
+            <span className="inline-flex items-center gap-1 text-[11px] sm:text-[10.5px] font-medium text-[#4A463F] dark:text-muted-foreground group-hover:text-foreground transition-colors">
               <span>View Details</span>
               <ArrowRight className="size-3" />
             </span>
@@ -1243,7 +1245,7 @@ export function DashboardTab({
             }
           }}
           aria-label={`Total Profit ${formatINR(metrics.netProfit)}. Open profit analysis.`}
-          className="group relative overflow-hidden rounded-2xl border border-[#E6DFD3] dark:border-border bg-[#FAF7F2] dark:bg-card px-3 py-3 sm:px-4 sm:py-3.5 shadow-[var(--shadow-card)] hover:shadow-[var(--shadow-card-hover)] hover:border-[#D3CBC0] hover:-translate-y-0.5 transition-all duration-200 cursor-pointer flex flex-col justify-between min-h-[118px] sm:min-h-[122px]"
+          className="order-2 sm:order-3 group relative overflow-hidden rounded-2xl border border-[#E6DFD3] dark:border-border bg-[#FAF7F2] dark:bg-card px-4 py-4 sm:px-4 sm:py-3.5 shadow-[var(--shadow-card)] hover:shadow-[var(--shadow-card-hover)] hover:border-[#D3CBC0] hover:-translate-y-0.5 transition-all duration-200 cursor-pointer flex flex-col justify-between min-h-[112px] sm:min-h-[122px]"
         >
           <svg
             viewBox="0 0 240 120"
@@ -1256,27 +1258,29 @@ export function DashboardTab({
               fill="#EFE8DC"
             />
           </svg>
-          <div className="relative flex items-start gap-2 sm:gap-3">
-            <div className="flex size-8 sm:size-11 shrink-0 items-center justify-center rounded-full bg-[#DDE2D7] text-[#2D362E] dark:bg-teal-500/15 dark:text-teal-300 group-hover:scale-105 transition-transform">
-              <TrendingUp className="size-4 sm:size-5 stroke-[1.75]" />
+          <div className="relative flex items-start gap-3">
+            <div className="flex size-10 sm:size-11 shrink-0 items-center justify-center rounded-full bg-[#DDE2D7] text-[#2D362E] dark:bg-teal-500/15 dark:text-teal-300 group-hover:scale-105 transition-transform">
+              <TrendingUp className="size-5 stroke-[1.75]" />
             </div>
             <div className="min-w-0 flex-1">
-              <p className="text-[11px] sm:text-[11.5px] font-medium text-[#55524C] dark:text-muted-foreground">
+              <p className="text-xs sm:text-[11.5px] font-medium text-[#55524C] dark:text-muted-foreground">
                 Total Profit
               </p>
-              <h3 className="mt-0.5 whitespace-nowrap text-lg sm:text-[22px] font-bold tracking-tight text-foreground tabular-nums leading-tight">
+              <h3 className="mt-0.5 text-2xl sm:text-[22px] font-bold tracking-tight text-foreground tabular-nums leading-tight break-words">
                 {loading && !db ? "…" : formatINR(metrics.netProfit)}
               </h3>
-              <p className="mt-1 text-[10px] sm:text-[10.5px] text-muted-foreground">
-                Sales − My Cost
-              </p>
-              <span className="mt-1 inline-flex items-center rounded-full bg-[#EFE0D8] dark:bg-amber-500/15 px-1.5 sm:px-2 py-0.5 text-[10px] font-semibold text-[#7D4F3B] dark:text-amber-300 tabular-nums">
-                {marginDisplayPct}% margin
-              </span>
+              <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                <p className="text-[11px] sm:text-[10.5px] text-muted-foreground">
+                  Sales − My Cost
+                </p>
+                <span className="inline-flex items-center rounded-full bg-[#EFE0D8] dark:bg-amber-500/15 px-2 py-0.5 text-[10.5px] sm:text-[10px] font-semibold text-[#7D4F3B] dark:text-amber-300 tabular-nums">
+                  {marginDisplayPct}% margin
+                </span>
+              </div>
             </div>
           </div>
-          <div className="relative mt-1.5 flex justify-end">
-            <span className="inline-flex items-center gap-1 text-[10.5px] font-medium text-[#4A463F] dark:text-muted-foreground group-hover:text-foreground transition-colors">
+          <div className="relative mt-2.5 flex justify-end">
+            <span className="inline-flex items-center gap-1 text-[11px] sm:text-[10.5px] font-medium text-[#4A463F] dark:text-muted-foreground group-hover:text-foreground transition-colors">
               <span>View Details</span>
               <ArrowRight className="size-3" />
             </span>
@@ -1295,7 +1299,7 @@ export function DashboardTab({
             }
           }}
           aria-label={`Total Credits ${formatINR(metrics.activeVoucherBalance)}. Manage return vouchers.`}
-          className="group relative overflow-hidden rounded-2xl border border-[#E6DFD3] dark:border-border bg-[#FAF7F2] dark:bg-card px-3 py-3 sm:px-4 sm:py-3.5 shadow-[var(--shadow-card)] hover:shadow-[var(--shadow-card-hover)] hover:border-[#D3CBC0] hover:-translate-y-0.5 transition-all duration-200 cursor-pointer flex flex-col justify-between min-h-[118px] sm:min-h-[122px]"
+          className="order-4 group relative overflow-hidden rounded-2xl border border-[#E6DFD3] dark:border-border bg-[#FAF7F2] dark:bg-card px-4 py-4 sm:px-4 sm:py-3.5 shadow-[var(--shadow-card)] hover:shadow-[var(--shadow-card-hover)] hover:border-[#D3CBC0] hover:-translate-y-0.5 transition-all duration-200 cursor-pointer flex flex-col justify-between min-h-[112px] sm:min-h-[122px]"
         >
           <svg
             viewBox="0 0 240 120"
@@ -1308,24 +1312,24 @@ export function DashboardTab({
               fill="#EFE8DC"
             />
           </svg>
-          <div className="relative flex items-start gap-2 sm:gap-3">
-            <div className="flex size-8 sm:size-11 shrink-0 items-center justify-center rounded-full bg-[#EBDDD0] text-[#7D5836] dark:bg-amber-500/15 dark:text-amber-300 group-hover:scale-105 transition-transform">
-              <CreditCard className="size-4 sm:size-5 stroke-[1.75]" />
+          <div className="relative flex items-start gap-3">
+            <div className="flex size-10 sm:size-11 shrink-0 items-center justify-center rounded-full bg-[#EBDDD0] text-[#7D5836] dark:bg-amber-500/15 dark:text-amber-300 group-hover:scale-105 transition-transform">
+              <CreditCard className="size-5 stroke-[1.75]" />
             </div>
             <div className="min-w-0 flex-1">
-              <p className="text-[11px] sm:text-[11.5px] font-medium text-[#55524C] dark:text-muted-foreground">
+              <p className="text-xs sm:text-[11.5px] font-medium text-[#55524C] dark:text-muted-foreground">
                 Total Credits
               </p>
-              <h3 className="mt-0.5 whitespace-nowrap text-lg sm:text-[22px] font-bold tracking-tight text-foreground tabular-nums leading-tight">
+              <h3 className="mt-0.5 text-2xl sm:text-[22px] font-bold tracking-tight text-foreground tabular-nums leading-tight break-words">
                 {loading && !db ? "…" : formatINR(metrics.activeVoucherBalance)}
               </h3>
-              <p className="mt-1.5 text-[10px] sm:text-[10.5px] text-muted-foreground tabular-nums">
+              <p className="mt-1.5 text-[11px] sm:text-[10.5px] text-muted-foreground tabular-nums">
                 {activeVouchersCount} {activeVouchersCount === 1 ? "voucher" : "vouchers"}
               </p>
             </div>
           </div>
-          <div className="relative mt-2 flex justify-end">
-            <span className="inline-flex items-center gap-1 text-[10.5px] font-medium text-[#4A463F] dark:text-muted-foreground group-hover:text-foreground transition-colors">
+          <div className="relative mt-2.5 flex justify-end">
+            <span className="inline-flex items-center gap-1 text-[11px] sm:text-[10.5px] font-medium text-[#4A463F] dark:text-muted-foreground group-hover:text-foreground transition-colors">
               <span>View Details</span>
               <ArrowRight className="size-3" />
             </span>
@@ -1344,7 +1348,7 @@ export function DashboardTab({
             }
           }}
           aria-label={`Cash Outstanding ${formatINR(metrics.cashOutstanding)}. View pending COD orders.`}
-          className="col-span-2 sm:col-span-1 group relative overflow-hidden rounded-2xl border border-[#E6DFD3] dark:border-border bg-[#FAF7F2] dark:bg-card px-3 py-3 sm:px-4 sm:py-3.5 shadow-[var(--shadow-card)] hover:shadow-[var(--shadow-card-hover)] hover:border-[#D3CBC0] hover:-translate-y-0.5 transition-all duration-200 cursor-pointer flex flex-col justify-between min-h-[118px] sm:min-h-[122px]"
+          className="order-5 group relative overflow-hidden rounded-2xl border border-[#E6DFD3] dark:border-border bg-[#FAF7F2] dark:bg-card px-4 py-4 sm:px-4 sm:py-3.5 shadow-[var(--shadow-card)] hover:shadow-[var(--shadow-card-hover)] hover:border-[#D3CBC0] hover:-translate-y-0.5 transition-all duration-200 cursor-pointer flex flex-col justify-between min-h-[112px] sm:min-h-[122px]"
         >
           <svg
             viewBox="0 0 240 120"
@@ -1357,26 +1361,26 @@ export function DashboardTab({
               fill="#EFE8DC"
             />
           </svg>
-          <div className="relative flex items-start gap-2 sm:gap-3">
-            <div className="flex size-8 sm:size-11 shrink-0 items-center justify-center rounded-full bg-[#D7DCD3] text-[#2D362E] dark:bg-slate-500/15 dark:text-slate-300 group-hover:scale-105 transition-transform">
-              <Banknote className="size-4 sm:size-5 stroke-[1.75]" />
+          <div className="relative flex items-start gap-3">
+            <div className="flex size-10 sm:size-11 shrink-0 items-center justify-center rounded-full bg-[#D7DCD3] text-[#2D362E] dark:bg-slate-500/15 dark:text-slate-300 group-hover:scale-105 transition-transform">
+              <Banknote className="size-5 stroke-[1.75]" />
             </div>
             <div className="min-w-0 flex-1">
-              <p className="text-[11px] sm:text-[11.5px] font-medium text-[#55524C] dark:text-muted-foreground">
+              <p className="text-xs sm:text-[11.5px] font-medium text-[#55524C] dark:text-muted-foreground">
                 Cash Outstanding
               </p>
-              <h3 className="mt-0.5 whitespace-nowrap text-lg sm:text-[22px] font-bold tracking-tight text-foreground tabular-nums leading-tight">
+              <h3 className="mt-0.5 text-2xl sm:text-[22px] font-bold tracking-tight text-foreground tabular-nums leading-tight break-words">
                 {loading && !db ? "…" : formatINR(metrics.cashOutstanding)}
               </h3>
               <div className="mt-1.5">
-                <span className="inline-flex items-center rounded-full bg-[#E5E8E2] dark:bg-muted px-2.5 py-0.5 text-[10.5px] font-medium text-[#354036] dark:text-foreground tabular-nums">
+                <span className="inline-flex items-center rounded-full bg-[#E5E8E2] dark:bg-muted px-2.5 py-0.5 text-[11px] sm:text-[10.5px] font-medium text-[#354036] dark:text-foreground tabular-nums">
                   {metrics.pendingCodCount > 0 ? `${metrics.pendingCodCount} unpaid` : "Zero dues"}
                 </span>
               </div>
             </div>
           </div>
-          <div className="relative mt-2 flex justify-end">
-            <span className="inline-flex items-center gap-1 text-[10.5px] font-medium text-[#4A463F] dark:text-muted-foreground group-hover:text-foreground transition-colors">
+          <div className="relative mt-2.5 flex justify-end">
+            <span className="inline-flex items-center gap-1 text-[11px] sm:text-[10.5px] font-medium text-[#4A463F] dark:text-muted-foreground group-hover:text-foreground transition-colors">
               <span>View Details</span>
               <ArrowRight className="size-3" />
             </span>
@@ -1385,7 +1389,7 @@ export function DashboardTab({
       </div>
 
       {/* Band 3: Single Horizontal Divider-Free 6-Stat Summary Strip */}
-      <div className="rounded-2xl border border-[#E6DFD3] dark:border-border bg-[#FAF7F2] dark:bg-card px-2 py-2 shadow-[var(--shadow-card)] grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-1">
+      <div className="rounded-2xl border border-[#E6DFD3] dark:border-border bg-[#FAF7F2] dark:bg-card px-3 py-3 sm:px-2 sm:py-2 shadow-[var(--shadow-card)] grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-2 sm:gap-1">
         <button
           type="button"
           onClick={() => onDrillDown("stock")}
@@ -1396,11 +1400,11 @@ export function DashboardTab({
             <Package className="size-4 stroke-[1.75]" />
           </div>
           <div className="min-w-0">
-            <p className="text-[10.5px] font-medium text-muted-foreground truncate">Stock Value</p>
-            <h4 className="text-sm font-bold text-foreground truncate tabular-nums">
+            <p className="text-[11px] sm:text-[10.5px] font-medium text-muted-foreground sm:truncate">Stock Value</p>
+            <h4 className="text-base sm:text-sm font-bold text-foreground sm:truncate tabular-nums">
               {formatINR(metrics.stockValuation.retailValue)}
             </h4>
-            <p className="text-[10px] text-muted-foreground truncate tabular-nums">
+            <p className="text-[10.5px] sm:text-[10px] text-muted-foreground sm:truncate tabular-nums">
               {metrics.stockValuation.totalUnits} units
             </p>
           </div>
@@ -1415,11 +1419,11 @@ export function DashboardTab({
             <Tag className="size-4 stroke-[1.75]" />
           </div>
           <div className="min-w-0">
-            <p className="text-[10.5px] font-medium text-muted-foreground truncate">Net Sales</p>
-            <h4 className="text-sm font-bold text-foreground truncate tabular-nums">
+            <p className="text-[11px] sm:text-[10.5px] font-medium text-muted-foreground sm:truncate">Net Sales</p>
+            <h4 className="text-base sm:text-sm font-bold text-foreground sm:truncate tabular-nums">
               {formatINR(metrics.netSales)}
             </h4>
-            <p className="text-[10px] text-muted-foreground truncate">
+            <p className="text-[10.5px] sm:text-[10px] text-muted-foreground sm:truncate">
               {metrics.netSales === 0 && metrics.totalTransactionsCount === 0
                 ? "No data yet"
                 : "Net after returns"}
@@ -1436,11 +1440,11 @@ export function DashboardTab({
             <Heart className="size-4 stroke-[1.75]" />
           </div>
           <div className="min-w-0">
-            <p className="text-[10.5px] font-medium text-muted-foreground truncate">My Cost</p>
-            <h4 className="text-sm font-bold text-foreground truncate tabular-nums">
+            <p className="text-[11px] sm:text-[10.5px] font-medium text-muted-foreground sm:truncate">My Cost</p>
+            <h4 className="text-base sm:text-sm font-bold text-foreground sm:truncate tabular-nums">
               {formatINR(metrics.totalCogs)}
             </h4>
-            <p className="text-[10px] text-muted-foreground truncate tabular-nums">
+            <p className="text-[10.5px] sm:text-[10px] text-muted-foreground sm:truncate tabular-nums">
               {metrics.posSalesCount} POS bills
             </p>
           </div>
@@ -1455,11 +1459,11 @@ export function DashboardTab({
             <Percent className="size-4 stroke-[1.75]" />
           </div>
           <div className="min-w-0">
-            <p className="text-[10.5px] font-medium text-muted-foreground truncate">Total Profit</p>
-            <h4 className="text-sm font-bold text-foreground truncate tabular-nums">
+            <p className="text-[11px] sm:text-[10.5px] font-medium text-muted-foreground sm:truncate">Total Profit</p>
+            <h4 className="text-base sm:text-sm font-bold text-foreground sm:truncate tabular-nums">
               {formatINR(metrics.netProfit)}
             </h4>
-            <p className="text-[10px] text-muted-foreground truncate tabular-nums">
+            <p className="text-[10.5px] sm:text-[10px] text-muted-foreground sm:truncate tabular-nums">
               {metrics.profitMarginPct}% margin
             </p>
           </div>
@@ -1474,11 +1478,11 @@ export function DashboardTab({
             <ShoppingBag className="size-4 stroke-[1.75]" />
           </div>
           <div className="min-w-0">
-            <p className="text-[10.5px] font-medium text-muted-foreground truncate">Total Products</p>
-            <h4 className="text-sm font-bold text-foreground truncate tabular-nums">
+            <p className="text-[11px] sm:text-[10.5px] font-medium text-muted-foreground sm:truncate">Total Products</p>
+            <h4 className="text-base sm:text-sm font-bold text-foreground sm:truncate tabular-nums">
               {metrics.stockValuation.activeCatalogCount} items
             </h4>
-            <p className="text-[10px] text-muted-foreground truncate">Across categories</p>
+            <p className="text-[10.5px] sm:text-[10px] text-muted-foreground sm:truncate">Across categories</p>
           </div>
         </button>
 
@@ -1491,14 +1495,14 @@ export function DashboardTab({
             <Receipt className="size-4 stroke-[1.75]" />
           </div>
           <div className="min-w-0">
-            <p className="text-[10.5px] font-medium text-muted-foreground truncate">
+            <p className="text-[11px] sm:text-[10.5px] font-medium text-muted-foreground sm:truncate">
               Total Transactions
             </p>
-            <h4 className="text-sm font-bold text-foreground truncate tabular-nums">
+            <h4 className="text-base sm:text-sm font-bold text-foreground sm:truncate tabular-nums">
               {metrics.totalTransactionsCount}{" "}
               {metrics.totalTransactionsCount === 1 ? "Sale" : "Sales"}
             </h4>
-            <p className="text-[10px] text-muted-foreground truncate tabular-nums">
+            <p className="text-[10.5px] sm:text-[10px] text-muted-foreground sm:truncate tabular-nums">
               {metrics.posSalesCount} POS Bills
             </p>
           </div>

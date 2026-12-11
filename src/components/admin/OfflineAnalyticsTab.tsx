@@ -526,7 +526,7 @@ export function OfflineAnalyticsTab({
       )}
 
       {/* Footfall & POS Revenue KPIs */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
         <div className="relative overflow-hidden rounded-2xl border border-border bg-card p-4 shadow-[var(--shadow-card)]">
           <span
             aria-hidden="true"
@@ -635,7 +635,7 @@ export function OfflineAnalyticsTab({
       </div>
 
       {/* Payment Method Breakdown Cards */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
         {(
           [
             {
