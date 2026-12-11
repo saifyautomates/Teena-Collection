@@ -891,9 +891,23 @@ export function DashboardTab({
         </div>
       )}
 
-      {/* Band 1: Compact Reporting Controls Bar */}
-      <div className="relative z-20 flex flex-wrap items-center justify-between sm:justify-end gap-2">
-        {/* IST Date Range Selector */}
+      {/* Band 1: Stylish Brand + Compact Reporting Controls Bar */}
+      <div className="relative z-20 flex flex-wrap items-center justify-between gap-2.5">
+        <div className="flex items-center gap-2 min-w-0">
+          <span className="size-7 sm:size-8 shrink-0 overflow-hidden rounded-full border border-[#D4B475]/70 bg-[#FAF6F0] shadow-xs">
+            <img
+              src="/logo.jpg"
+              alt="Teena Collection"
+              className="size-full object-cover"
+            />
+          </span>
+          <h1 className="font-serif text-xl sm:text-2xl font-semibold tracking-tight text-[#1E241F] dark:text-foreground leading-none truncate">
+            Teena Collection
+          </h1>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+          {/* IST Date Range Selector */}
         <div className="relative" ref={dateDropdownRef}>
           <button
             type="button"
@@ -1026,6 +1040,7 @@ export function DashboardTab({
             />
             <span>Refresh</span>
           </button>
+        </div>
         </div>
       </div>
 
