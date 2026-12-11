@@ -4,7 +4,7 @@ import type { StoreDatabase } from "./types";
 
 let cachedClient: SupabaseClient | null = null;
 let lastLoadedUpdatedAt: string | null = null;
-let normalizedSyncDisabled = false;
+const disabledNormalizedTables = new Set<string>();
 const lastSyncedSliceJson = new Map<string, string>();
 let syncNormalizedInFlight: Promise<void> | null = null;
 let queuedNormalizedSyncDb: { client: SupabaseClient; db: StoreDatabase } | null = null;
@@ -57,14 +57,13 @@ function sliceChanged(key: string, payload: unknown): { changed: boolean; serial
   return { changed, serialized };
 }
 
-function scheduleNormalizedSync(client: SupabaseClient, db: StoreDatabase): void {
-  if (normalizedSyncDisabled) return;
+function scheduleNormalizedSync(client: SupabaseClient, db: StoreDatabase): Promise<void> {
   queuedNormalizedSyncDb = { client, db };
-  if (syncNormalizedInFlight) return;
+  if (syncNormalizedInFlight) return syncNormalizedInFlight;
 
   syncNormalizedInFlight = (async () => {
     try {
-      while (queuedNormalizedSyncDb && !normalizedSyncDisabled) {
+      while (queuedNormalizedSyncDb) {
         const next = queuedNormalizedSyncDb;
         queuedNormalizedSyncDb = null;
         await syncNormalizedTables(next.client, next.db);
@@ -73,30 +72,40 @@ function scheduleNormalizedSync(client: SupabaseClient, db: StoreDatabase): void
       syncNormalizedInFlight = null;
     }
   })();
+  return syncNormalizedInFlight;
 }
 
 async function syncNormalizedTables(
   client: SupabaseClient,
   db: StoreDatabase,
 ): Promise<void> {
-  if (normalizedSyncDisabled) return;
-
   try {
     const nowIso = new Date().toISOString();
-    const tasks: Array<() => Promise<void>> = [];
+    const tasks: Array<() => Promise<unknown>> = [];
 
     const pruneMissingIds = async (table: string, currentIds: string[]) => {
       try {
-        const { data: existingRows, error: selectErr } = await client
-          .from(table)
-          .select("id");
-        if (selectErr || !Array.isArray(existingRows)) return;
         const keep = new Set(currentIds);
-        const toDelete = existingRows
-          .map((r) => String((r as { id: string }).id))
-          .filter((id) => !keep.has(id));
-        if (toDelete.length > 0) {
-          await client.from(table).delete().in("id", toDelete);
+        const toDelete: string[] = [];
+        const pageSize = 1000;
+        for (let from = 0; ; from += pageSize) {
+          const { data: existingRows, error: selectErr } = await client
+            .from(table)
+            .select("id")
+            .range(from, from + pageSize - 1);
+          if (selectErr || !Array.isArray(existingRows) || existingRows.length === 0) break;
+          for (const r of existingRows) {
+            const id = String((r as { id: string }).id);
+            if (!keep.has(id)) toDelete.push(id);
+          }
+          if (existingRows.length < pageSize) break;
+        }
+        for (let i = 0; i < toDelete.length; i += 500) {
+          const chunk = toDelete.slice(i, i + 500);
+          const { error: delErr } = await client.from(table).delete().in("id", chunk);
+          if (delErr) {
+            console.warn(`[supabase-sync] ${table} prune error:`, delErr.message);
+          }
         }
       } catch {
         // Best-effort prune for relational mirror
@@ -109,28 +118,32 @@ async function syncNormalizedTables(
       table: string,
       rows: Array<Record<string, unknown> & { id: string }>,
       prune = false,
-    ) => {
+    ): Promise<boolean> => {
+      if (disabledNormalizedTables.has(table)) return false;
       if (rows.length === 0) {
         if (prune) {
           await pruneMissingIds(table, []);
         }
         lastSyncedSliceJson.set(key, serialized);
-        return;
+        return true;
       }
       const { error } = await client.from(table).upsert(rows, { onConflict: "id" });
       if (error && /relation .* does not exist|Could not find the table/i.test(error.message)) {
-        normalizedSyncDisabled = true;
-        return;
+        disabledNormalizedTables.add(table);
+        return false;
       }
-      if (!error) {
-        if (prune) {
-          await pruneMissingIds(
-            table,
-            rows.map((r) => r.id),
-          );
-        }
-        lastSyncedSliceJson.set(key, serialized);
+      if (error) {
+        console.warn(`[supabase-sync] ${table} upsert error:`, error.message);
+        return false;
       }
+      if (prune) {
+        await pruneMissingIds(
+          table,
+          rows.map((r) => r.id),
+        );
+      }
+      lastSyncedSliceJson.set(key, serialized);
+      return true;
     };
 
     const cats = sliceChanged("tc_categories", db.categories);
@@ -156,7 +169,7 @@ async function syncNormalizedTables(
     const prods = sliceChanged("tc_products", db.products);
     if (prods.changed) {
       tasks.push(async () => {
-        await runUpsert(
+        const ok = await runUpsert(
           "tc_products",
           prods.serialized,
           "tc_products",
@@ -198,14 +211,29 @@ async function syncNormalizedTables(
             updated_at: nowIso,
           })),
         );
-        if (!normalizedSyncDisabled) {
+        if (ok && !disabledNormalizedTables.has("tc_product_variants")) {
+          let variantOk = true;
           if (variantRows.length > 0) {
-            await client.from("tc_product_variants").upsert(variantRows, { onConflict: "id" });
+            const { error: varErr } = await client
+              .from("tc_product_variants")
+              .upsert(variantRows, { onConflict: "id" });
+            if (varErr) {
+              if (/relation .* does not exist|Could not find the table/i.test(varErr.message)) {
+                disabledNormalizedTables.add("tc_product_variants");
+              } else {
+                console.warn("[supabase-sync] tc_product_variants upsert error:", varErr.message);
+              }
+              variantOk = false;
+            }
           }
-          await pruneMissingIds(
-            "tc_product_variants",
-            variantRows.map((v) => v.id),
-          );
+          if (variantOk) {
+            await pruneMissingIds(
+              "tc_product_variants",
+              variantRows.map((v) => v.id),
+            );
+          } else {
+            lastSyncedSliceJson.delete("tc_products");
+          }
         }
       });
     }
@@ -229,6 +257,7 @@ async function syncNormalizedTables(
             created_at: c.createdAt || nowIso,
             updated_at: nowIso,
           })),
+          true,
         ),
       );
     }
@@ -297,6 +326,7 @@ async function syncNormalizedTables(
             payload: r,
             created_at: r.createdAt || nowIso,
           })),
+          true,
         ),
       );
     }
@@ -321,6 +351,7 @@ async function syncNormalizedTables(
             created_at: v.createdAt || nowIso,
             updated_at: v.updatedAt || nowIso,
           })),
+          true,
         ),
       );
     }
@@ -344,6 +375,7 @@ async function syncNormalizedTables(
             payload: c,
             created_at: c.createdAt || nowIso,
           })),
+          true,
         ),
       );
     }
@@ -487,7 +519,9 @@ async function syncNormalizedTables(
             slug: p.slug,
             title: p.title,
             payload: p,
-            updated_at: p.lastUpdated || nowIso,
+            updated_at: Number.isFinite(Date.parse(p.lastUpdated || ""))
+              ? new Date(p.lastUpdated).toISOString()
+              : nowIso,
           })),
           true,
         ),
@@ -546,6 +580,7 @@ async function syncNormalizedTables(
             payload: r,
             created_at: r.createdAt || nowIso,
           })),
+          true,
         ),
       );
     }
@@ -565,6 +600,7 @@ async function syncNormalizedTables(
             payload: r,
             created_at: r.createdAt || nowIso,
           })),
+          true,
         ),
       );
     }
@@ -584,6 +620,7 @@ async function syncNormalizedTables(
             payload: q,
             created_at: q.createdAt || nowIso,
           })),
+          true,
         ),
       );
     }
@@ -722,7 +759,10 @@ export async function saveSupabaseDb(
     }
     lastLoadedUpdatedAt =
       typeof data.updated_at === "string" ? data.updated_at : nextUpdatedAt;
-    scheduleNormalizedSync(client, db);
+    await Promise.race([
+      scheduleNormalizedSync(client, db),
+      new Promise<void>((r) => setTimeout(r, 4000)),
+    ]);
     return;
   }
 
@@ -743,7 +783,10 @@ export async function saveSupabaseDb(
   }
   lastLoadedUpdatedAt =
     typeof data?.updated_at === "string" ? data.updated_at : nextUpdatedAt;
-  scheduleNormalizedSync(client, db);
+  await Promise.race([
+    scheduleNormalizedSync(client, db),
+    new Promise<void>((r) => setTimeout(r, 4000)),
+  ]);
 }
 
 const MEDIA_BUCKET = "product-media";

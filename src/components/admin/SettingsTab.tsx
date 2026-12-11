@@ -253,19 +253,6 @@ export function SettingsTab() {
                 POS billing, return &amp; Udhaar collection alerts
               </span>
             </label>
-            <label className="flex items-center gap-2.5 cursor-pointer select-none">
-              <input
-                type="checkbox"
-                checked={form.notificationOrderAlerts !== false}
-                onChange={(e) =>
-                  setForm((p) => ({ ...p, notificationOrderAlerts: e.target.checked }))
-                }
-                className="size-4 accent-primary cursor-pointer"
-              />
-              <span className="font-semibold text-foreground">
-                Storefront &amp; inquiry alerts
-              </span>
-            </label>
           </div>
         </div>
       </div>

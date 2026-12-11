@@ -9,13 +9,19 @@ export async function POST(req: Request) {
     const ids: string[] = Array.isArray(body?.ids) ? body.ids.map(String) : [];
     const idSet = new Set(ids);
 
-    const deletedCount = await withDbWrite((db) => {
-      const before = db.customers.length;
-      db.customers = db.customers.filter((c) => !idSet.has(c.id));
-      return before - db.customers.length;
+    const deletedIds = await withDbWrite((db) => {
+      const removed: string[] = [];
+      db.customers = db.customers.filter((c) => {
+        if (idSet.has(c.id)) {
+          removed.push(c.id);
+          return false;
+        }
+        return true;
+      });
+      return removed;
     });
 
-    return jsonOk({ deletedCount });
+    return jsonOk({ deletedCount: deletedIds.length, deletedIds });
   } catch (err) {
     return jsonError((err as Error).message || "Failed to delete customers", 400);
   }

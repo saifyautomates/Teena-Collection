@@ -546,7 +546,24 @@ async function flushPendingSupabaseSync(state: GlobalStoreState): Promise<void> 
       state.pendingSupabaseSync = false;
       state.lastSyncedAt = nowISO();
       await setPendingSupabaseFlag(false);
-    } catch {
+    } catch (err) {
+      if (err instanceof SupabaseConcurrencyError) {
+        try {
+          const freshDb = await withTimeout(
+            loadSupabaseDb(loadOrSeedJsonDb),
+            5000,
+            "Supabase reload",
+          );
+          state.db = freshDb;
+          await writeDbAtomic(freshDb);
+          state.pendingSupabaseSync = false;
+          state.lastSyncedAt = nowISO();
+          await setPendingSupabaseFlag(false);
+          return;
+        } catch {
+          // fall through to retry later
+        }
+      }
       state.pendingSupabaseSync = true;
       scheduleSupabaseRetry(state);
     } finally {

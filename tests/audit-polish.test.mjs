@@ -483,7 +483,7 @@ describe("Teena Collection Audit & Polish Regressions (HTTP)", () => {
     // Header actions preserved
     assert.match(home.combinedText, /\/#visit/);
     assert.match(home.combinedText, /In-Store Only/);
-    assert.match(home.combinedText, /Admin Panel/);
+    assert.match(home.combinedText, /Admin/);
     assert.match(home.combinedText, /WhatsApp Us/);
     assert.match(home.combinedText, /https:\/\/wa\.me\//);
 

@@ -159,7 +159,7 @@ function AdminGlobalSearchModal({
       if (nav.tab === "settings" && role !== "super_admin") return false;
       if (
         role === "cashier" &&
-        !["billing", "sales", "products", "customers"].includes(nav.tab)
+        !["billing", "cancel-sale", "sales", "products", "customers"].includes(nav.tab)
       ) {
         return false;
       }

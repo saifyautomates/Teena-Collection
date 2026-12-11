@@ -283,13 +283,6 @@ function AdminWorkspaceInner({
   const activeVoucherCode = navState.voucherCode;
   const activeShowBulkImport = activeTab === requestedTab ? navState.showBulkImport : false;
 
-  // Lazily load full bootstrap payload only when secondary tabs require it
-  useEffect(() => {
-    if (!hasFullData && (activeTab as string) === "queries") {
-      void ensureFullBootstrap();
-    }
-  }, [activeTab, ensureFullBootstrap, hasFullData]);
-
   const [drillDown, setDrillDown] = useState<string | null>(null);
   const [dashboardDateState, setDashboardDateState] = useState<{
     preset: DatePreset;

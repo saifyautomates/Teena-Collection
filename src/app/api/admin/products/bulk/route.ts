@@ -4,6 +4,7 @@ import {
   jsonOk,
   jsonError,
   generateId,
+  pushAdminNotification,
   syncProductStockFromVariants,
 } from "@/lib/db";
 import { nowISO } from "@/lib/date-utils";
@@ -56,16 +57,12 @@ export async function POST(req: Request) {
           actor: auth.admin.name,
           createdAt: ts,
         });
-        db.notifications.unshift({
-          id: generateId("notif"),
+        pushAdminNotification(db, {
           title: `Cleared Catalog (${count} products)`,
           description: `${auth.admin.name} removed all ${count} products from the catalog.`,
           channel: "system",
-          isRead: false,
-          createdAt: ts,
           targetTab: "products",
         });
-        db.notifications = db.notifications.slice(0, 50);
         return { affected: count, notifications: db.notifications };
       }
 
@@ -77,13 +74,10 @@ export async function POST(req: Request) {
         db.products = db.products.filter((p) => !idSet.has(p.id));
         affected = before - db.products.length;
         if (affected > 0) {
-          db.notifications.unshift({
-            id: generateId("notif"),
+          pushAdminNotification(db, {
             title: `Deleted ${affected} Product${affected > 1 ? "s" : ""}`,
             description: `${auth.admin.name} deleted ${affected} selected product(s).`,
             channel: "system",
-            isRead: false,
-            createdAt: ts,
             targetTab: "products",
           });
         }
@@ -132,19 +126,15 @@ export async function POST(req: Request) {
             action === "set_stock"
               ? `${auth.admin.name} set stock to ${Math.max(0, Math.floor(Number.isFinite(value) ? value : 10))} units across ${affected} product(s).`
               : `${auth.admin.name} ${action}d ${affected} product(s).`;
-          db.notifications.unshift({
-            id: generateId("notif"),
+          pushAdminNotification(db, {
             title,
             description: message,
             channel: "system",
-            isRead: false,
-            createdAt: ts,
             targetTab: "products",
           });
         }
       }
 
-      db.notifications = db.notifications.slice(0, 50);
       return { affected, products: db.products, notifications: db.notifications };
     });
 

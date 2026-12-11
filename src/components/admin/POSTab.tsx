@@ -581,7 +581,7 @@ export function POSTab({
   const [heldDrawerOpen, setHeldDrawerOpen] = useState(false);
   const [detailProduct, setDetailProduct] = useState<Product | null>(null);
   const [clearAllConfirmOpen, setClearAllConfirmOpen] = useState(false);
-  const [customerModalOpen, setCustomerModalOpen] = useState(false);
+  const [customerPanelMode, setCustomerPanelMode] = useState<"closed" | "search" | "create">("closed");
 
   // Success Print Modals
   const [thermalOpen, setThermalOpen] = useState(false);
@@ -1466,7 +1466,7 @@ export function POSTab({
       setNewCustPhone("");
       setNewCustEmail("");
       setCustomerFormError(null);
-      setCustomerModalOpen(false);
+      setCustomerPanelMode("closed");
       toast.info(`Linked existing customer ${localMatch.name} (${localMatch.phone})`);
       return;
     }
@@ -1500,7 +1500,7 @@ export function POSTab({
       setNewCustPhone("");
       setNewCustEmail("");
       setCustomerFormError(null);
-      setCustomerModalOpen(false);
+      setCustomerPanelMode("closed");
       toast.success(
         data.existed
           ? `Linked existing customer ${cust.name}`
@@ -1539,7 +1539,7 @@ export function POSTab({
           setNewCustPhone("");
           setNewCustEmail("");
           setCustomerFormError(null);
-          setCustomerModalOpen(false);
+          setCustomerPanelMode("closed");
           toast.info(`Linked existing customer ${matched.name} (${matched.phone})`);
           return;
         }
@@ -1849,7 +1849,7 @@ export function POSTab({
           // ignore storage quota errors
         }
       }
-      setCustomerModalOpen(false);
+      setCustomerPanelMode("closed");
       setCustomModalOpen(false);
       setCameraOpen(false);
       setThermalOpen(false);
@@ -3047,16 +3047,17 @@ export function POSTab({
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                   <button
                     type="button"
-                    onClick={() =>
+                    onClick={() => {
+                      setCustomerPanelMode("closed");
                       updateActiveTab((t) => ({
                         ...t,
                         customerId: undefined,
                         customerName: "Walk-in Customer",
                         customerPhone: "",
-                      }))
-                    }
+                      }));
+                    }}
                     className={`rounded-xl border py-2 px-2.5 text-xs font-bold transition cursor-pointer ${
-                      !activeTab.customerId
+                      !activeTab.customerId && customerPanelMode === "closed"
                         ? "border-primary bg-primary text-primary-foreground shadow-xs"
                         : "border-[var(--border-strong)] bg-[var(--surface-subtle)] text-foreground hover:bg-[var(--surface-hover)]"
                     }`}
@@ -3067,10 +3068,10 @@ export function POSTab({
                     type="button"
                     onClick={() => {
                       setCustomerFormError(null);
-                      setCustomerModalOpen(true);
+                      setCustomerPanelMode((prev) => (prev === "search" ? "closed" : "search"));
                     }}
                     className={`rounded-xl border py-2 px-2.5 text-xs font-bold transition cursor-pointer truncate ${
-                      activeTab.customerId
+                      customerPanelMode === "search" || activeTab.customerId
                         ? "border-primary bg-primary text-primary-foreground shadow-xs"
                         : "border-[var(--border-strong)] bg-[var(--surface-subtle)] text-foreground hover:bg-[var(--surface-hover)]"
                     }`}
@@ -3081,13 +3082,159 @@ export function POSTab({
                     type="button"
                     onClick={() => {
                       setCustomerFormError(null);
-                      setCustomerModalOpen(true);
+                      setCustomerPanelMode((prev) => (prev === "create" ? "closed" : "create"));
                     }}
-                    className="rounded-xl border border-[var(--border-strong)] bg-[var(--surface-subtle)] py-2 px-2.5 text-xs font-bold text-foreground hover:bg-[var(--surface-hover)] transition cursor-pointer"
+                    className={`rounded-xl border py-2 px-2.5 text-xs font-bold transition cursor-pointer ${
+                      customerPanelMode === "create"
+                        ? "border-primary bg-primary text-primary-foreground shadow-xs"
+                        : "border-[var(--border-strong)] bg-[var(--surface-subtle)] text-foreground hover:bg-[var(--surface-hover)]"
+                    }`}
                   >
                     New Customer
                   </button>
                 </div>
+
+                {customerPanelMode === "search" && (
+                  <div className="rounded-xl border border-border bg-[var(--surface-subtle)] p-3 space-y-2.5 text-xs">
+                    <div className="relative">
+                      <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-3.5 text-muted-foreground" />
+                      <input
+                        type="text"
+                        autoFocus
+                        value={customerSearch}
+                        onChange={(e) => setCustomerSearch(e.target.value)}
+                        placeholder="Search existing customers by name or phone…"
+                        className="w-full rounded-xl border border-[var(--input)] bg-card pl-8 pr-3 py-1.5 font-medium text-foreground outline-none focus:border-primary focus:ring-2 focus:ring-primary/15"
+                      />
+                    </div>
+                    <div className="max-h-44 overflow-y-auto admin-scrollbar divide-y divide-border/70 rounded-xl border border-border bg-card">
+                      {filteredCustomers.length === 0 ? (
+                        <div className="py-5 text-center text-[11px] text-muted-foreground space-y-2">
+                          <p>No matching customers found.</p>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const q = customerSearch.trim();
+                              if (/^\d{6,10}$/.test(q.replace(/\D/g, ""))) {
+                                setNewCustPhone(q.replace(/\D/g, "").slice(-10));
+                              } else if (q) {
+                                setNewCustName(q);
+                              }
+                              setCustomerPanelMode("create");
+                            }}
+                            className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-3 py-1 text-[11px] font-bold text-primary hover:bg-primary/15 cursor-pointer"
+                          >
+                            <UserPlus className="size-3" /> Create New Customer
+                          </button>
+                        </div>
+                      ) : (
+                        filteredCustomers.map((c) => {
+                          const selected = activeTab.customerId === c.id;
+                          return (
+                            <button
+                              key={c.id}
+                              type="button"
+                              onClick={() => {
+                                updateActiveTab((t) => ({
+                                  ...t,
+                                  customerId: c.id,
+                                  customerName: c.name,
+                                  customerPhone: c.phone,
+                                  customerGstin: c.customerGstin || t.customerGstin,
+                                  creditDismissed: false,
+                                }));
+                                setCustomerPanelMode("closed");
+                              }}
+                              className={`flex w-full items-center justify-between px-3 py-2 text-left hover:bg-[var(--surface-hover)] transition cursor-pointer ${
+                                selected ? "bg-primary/[0.06]" : ""
+                              }`}
+                            >
+                              <div>
+                                <p className="font-bold text-foreground">{c.name}</p>
+                                <p className="font-mono text-[10.5px] text-muted-foreground">
+                                  {c.phone} · {c.city}
+                                </p>
+                              </div>
+                              <div className="flex items-center gap-2">
+                                <span className="text-[11px] font-bold text-primary tabular-nums">
+                                  {formatINR(c.totalSpent)}
+                                </span>
+                                {selected && <Check className="size-3.5 text-primary" />}
+                              </div>
+                            </button>
+                          );
+                        })
+                      )}
+                    </div>
+                  </div>
+                )}
+
+                {customerPanelMode === "create" && (
+                  <form
+                    onSubmit={handleCreateCustomer}
+                    className="rounded-xl border border-border bg-[var(--surface-subtle)] p-3 space-y-2.5 text-xs"
+                  >
+                    <div className="flex items-center justify-between">
+                      <p className="font-extrabold text-foreground flex items-center gap-1.5">
+                        <UserPlus className="size-3.5 text-primary" /> Create New Customer
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => setCustomerPanelMode("closed")}
+                        className="text-[11px] font-semibold text-muted-foreground hover:text-foreground cursor-pointer"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                    {customerFormError && (
+                      <div className="rounded-lg border border-rose-500/35 bg-rose-500/10 px-3 py-1.5 text-[11px] font-semibold text-rose-700 dark:text-rose-300">
+                        {customerFormError}
+                      </div>
+                    )}
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      <input
+                        type="text"
+                        required
+                        autoFocus
+                        value={newCustName}
+                        onChange={(e) => setNewCustName(e.target.value)}
+                        placeholder="Full Name *"
+                        className="rounded-xl border border-[var(--input)] bg-card px-3 py-1.5 text-foreground outline-none focus:border-primary"
+                      />
+                      <input
+                        type="tel"
+                        required
+                        value={newCustPhone}
+                        onChange={(e) => setNewCustPhone(e.target.value)}
+                        placeholder="10-digit Mobile *"
+                        className="rounded-xl border border-[var(--input)] bg-card px-3 py-1.5 text-foreground outline-none focus:border-primary"
+                      />
+                      <input
+                        type="email"
+                        value={newCustEmail}
+                        onChange={(e) => setNewCustEmail(e.target.value)}
+                        placeholder="Email (optional)"
+                        className="rounded-xl border border-[var(--input)] bg-card px-3 py-1.5 text-foreground outline-none focus:border-primary"
+                      />
+                      <input
+                        type="text"
+                        value={newCustCity}
+                        onChange={(e) => setNewCustCity(e.target.value)}
+                        placeholder="City"
+                        className="rounded-xl border border-[var(--input)] bg-card px-3 py-1.5 text-foreground outline-none focus:border-primary"
+                      />
+                    </div>
+                    <div className="flex justify-end">
+                      <button
+                        type="submit"
+                        disabled={creatingCustomer}
+                        className="rounded-full bg-primary px-4 py-1.5 font-bold text-primary-foreground shadow-xs hover:bg-[var(--primary-hover)] disabled:opacity-50 transition cursor-pointer"
+                      >
+                        {creatingCustomer ? "Saving…" : "Save & Link Customer"}
+                      </button>
+                    </div>
+                  </form>
+                )}
 
                 <div className="rounded-xl border border-emerald-500/20 bg-emerald-500/[0.06] px-3 py-2 text-[11px] text-emerald-800 dark:text-emerald-300 flex items-center justify-between gap-2">
                   <span>
@@ -3897,128 +4044,6 @@ export function POSTab({
             </button>
           </div>
         </form>
-      </Modal>
-
-      {/* Customer Selector / Inline Create Modal */}
-      <Modal
-        open={customerModalOpen}
-        onClose={() => setCustomerModalOpen(false)}
-        maxWidthClass="max-w-lg"
-        title="Select or Create POS Customer"
-        subtitle="Link customer phone for automated Return Voucher detection & SMS receipt"
-      >
-        <div className="space-y-4 text-xs">
-          <div className="relative">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" />
-            <input
-              type="text"
-              value={customerSearch}
-              onChange={(e) => setCustomerSearch(e.target.value)}
-              placeholder="Search existing customers by name or phone…"
-              className="w-full rounded-xl border border-[var(--input)] bg-[var(--surface-subtle)] pl-9 pr-3 py-2 font-medium text-foreground outline-none focus:bg-card focus:border-primary focus:ring-2 focus:ring-primary/15"
-            />
-          </div>
-
-          <div className="max-h-48 overflow-y-auto admin-scrollbar divide-y divide-border/70 rounded-xl border border-border bg-card">
-            {filteredCustomers.length === 0 ? (
-              <div className="py-8 text-center text-xs text-muted-foreground">
-                No matching customers found. Create a new customer below.
-              </div>
-            ) : (
-              filteredCustomers.map((c) => {
-                const selected = activeTab.customerId === c.id;
-                return (
-                  <button
-                    key={c.id}
-                    type="button"
-                    onClick={() => {
-                      updateActiveTab((t) => ({
-                        ...t,
-                        customerId: c.id,
-                        customerName: c.name,
-                        customerPhone: c.phone,
-                        customerGstin: c.customerGstin || t.customerGstin,
-                        creditDismissed: false,
-                      }));
-                      setCustomerModalOpen(false);
-                    }}
-                    className={`flex w-full items-center justify-between px-3 py-2.5 text-left hover:bg-[var(--surface-hover)] transition cursor-pointer ${
-                      selected ? "bg-primary/[0.06]" : ""
-                    }`}
-                  >
-                    <div>
-                      <p className="font-bold text-foreground">{c.name}</p>
-                      <p className="font-mono text-[11px] text-muted-foreground">
-                        {c.phone} · {c.city}
-                      </p>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <span className="text-[11px] font-bold text-primary tabular-nums">
-                        {formatINR(c.totalSpent)}
-                      </span>
-                      {selected && <Check className="size-4 text-primary" />}
-                    </div>
-                  </button>
-                );
-              })
-            )}
-          </div>
-
-          <form
-            onSubmit={handleCreateCustomer}
-            className="rounded-xl border border-border bg-[var(--surface-subtle)] p-3.5 space-y-2.5"
-          >
-            <p className="font-extrabold text-foreground flex items-center gap-1.5">
-              <UserPlus className="size-3.5 text-primary" /> Or Create New Customer
-            </p>
-            {customerFormError && (
-              <div className="rounded-lg border border-rose-500/35 bg-rose-500/10 px-3 py-2 text-[11px] font-semibold text-rose-700 dark:text-rose-300">
-                {customerFormError}
-              </div>
-            )}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-              <input
-                type="text"
-                required
-                value={newCustName}
-                onChange={(e) => setNewCustName(e.target.value)}
-                placeholder="Full Name *"
-                className="rounded-xl border border-[var(--input)] bg-card px-3 py-2 text-foreground outline-none focus:border-primary"
-              />
-              <input
-                type="tel"
-                required
-                value={newCustPhone}
-                onChange={(e) => setNewCustPhone(e.target.value)}
-                placeholder="10-digit Mobile *"
-                className="rounded-xl border border-[var(--input)] bg-card px-3 py-2 text-foreground outline-none focus:border-primary"
-              />
-              <input
-                type="email"
-                value={newCustEmail}
-                onChange={(e) => setNewCustEmail(e.target.value)}
-                placeholder="Email (optional)"
-                className="rounded-xl border border-[var(--input)] bg-card px-3 py-2 text-foreground outline-none focus:border-primary"
-              />
-              <input
-                type="text"
-                value={newCustCity}
-                onChange={(e) => setNewCustCity(e.target.value)}
-                placeholder="City"
-                className="rounded-xl border border-[var(--input)] bg-card px-3 py-2 text-foreground outline-none focus:border-primary"
-              />
-            </div>
-            <div className="flex justify-end">
-              <button
-                type="submit"
-                disabled={creatingCustomer}
-                className="rounded-full bg-primary px-4 py-2 font-bold text-primary-foreground shadow-xs hover:bg-[var(--primary-hover)] disabled:opacity-50 transition cursor-pointer"
-              >
-                {creatingCustomer ? "Saving…" : "Save & Link Customer"}
-              </button>
-            </div>
-          </form>
-        </div>
       </Modal>
 
       {/* Held Orders Drawer */}

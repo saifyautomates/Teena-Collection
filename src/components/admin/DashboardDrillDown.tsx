@@ -200,8 +200,11 @@ export function DashboardDrillDown({
       for (const ri of r.items) {
         const qty = Math.max(0, Number(ri.quantity || 0));
         if (qty <= 0) continue;
-        const key = `${r.posSaleId}::${ri.productId}::${ri.variantId || ""}`;
-        periodPosReturnedBySaleItem.set(key, (periodPosReturnedBySaleItem.get(key) || 0) + qty);
+        const idxKey =
+          ri.saleItemIndex !== undefined && ri.saleItemIndex !== null
+            ? `${r.posSaleId}::idx::${ri.saleItemIndex}`
+            : `${r.posSaleId}::${ri.productId}::${ri.variantId || ""}`;
+        periodPosReturnedBySaleItem.set(idxKey, (periodPosReturnedBySaleItem.get(idxKey) || 0) + qty);
       }
     }
 
@@ -256,11 +259,13 @@ export function DashboardDrillDown({
     for (const s of validPosSales) {
       const activeItems = s.items
         .map((it, idx) => {
-          const key = `${s.id}::${it.productId}::${it.variantId || ""}`;
-          const availRet = remainingPeriodRetMap.get(key) || 0;
+          const idxKey = `${s.id}::idx::${idx}`;
+          const fallbackKey = `${s.id}::${it.productId}::${it.variantId || ""}`;
+          const usedKey = remainingPeriodRetMap.has(idxKey) ? idxKey : fallbackKey;
+          const availRet = remainingPeriodRetMap.get(usedKey) || 0;
           const origQty = Math.max(0, Number(it.quantity || 0));
           const takeRet = Math.min(origQty, availRet);
-          if (takeRet > 0) remainingPeriodRetMap.set(key, availRet - takeRet);
+          if (takeRet > 0) remainingPeriodRetMap.set(usedKey, availRet - takeRet);
           const netQty = Math.max(0, origQty - takeRet);
           return { it, idx, netQty };
         })

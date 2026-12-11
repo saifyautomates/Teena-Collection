@@ -140,7 +140,7 @@ export async function POST(req: Request) {
     res.cookies.set(
       ADMIN_SESSION_COOKIE,
       signedCookie,
-      getRequestCookieOptions(req, 60 * 60 * 24 * 30),
+      getRequestCookieOptions(req, Math.floor(SESSION_ABSOLUTE_TTL_MS / 1000)),
     );
     res.cookies.set(ADMIN_LOGGED_OUT_COOKIE, "", getRequestCookieOptions(req, 0));
 

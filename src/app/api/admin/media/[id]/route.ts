@@ -1,6 +1,7 @@
 import { withDbWrite, requireAdminPermission, jsonOk, jsonError } from "@/lib/db";
 import { hasGoogleCredentials, resolveStorageDriver } from "@/lib/google-auth";
 import { deleteDriveFile } from "@/lib/google-drive";
+import { deleteFileFromSupabaseStorage, isSupabaseConfigured } from "@/lib/supabase-db";
 import { isSafeMediaUrl } from "@/lib/url-safety";
 import type { MediaAsset } from "@/lib/types";
 
@@ -87,6 +88,15 @@ export async function DELETE(
 
   if (driveFileId && hasGoogleCredentials() && resolveStorageDriver() === "google") {
     await deleteDriveFile(driveFileId).catch(() => false);
+  } else if (isSupabaseConfigured()) {
+    const marker = "/storage/v1/object/public/product-media/";
+    const idx = removedAsset.url.indexOf(marker);
+    if (idx !== -1) {
+      const storagePath = decodeURIComponent(removedAsset.url.slice(idx + marker.length));
+      if (storagePath) {
+        await deleteFileFromSupabaseStorage(storagePath).catch(() => undefined);
+      }
+    }
   }
 
   return jsonOk({ deletedId: id, deletedDriveFileId: driveFileId || undefined });
