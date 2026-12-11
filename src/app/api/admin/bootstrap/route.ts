@@ -84,15 +84,17 @@ export async function GET(req: Request) {
         settings: safeDb.settings,
         admins: canAdmins ? safeDb.admins : [sanitizeAdminForClient(auth.admin)],
         sessions: canSessions ? safeDb.sessions : [],
-        notifications: safeDb.notifications.filter((n) => {
-          const age = Date.now() - new Date(n.createdAt).getTime();
-          if (Number.isFinite(age) && age > 15 * 24 * 60 * 60 * 1000) return false;
-          return (
-            n.channel === "offline_pos" ||
-            n.targetTab === "products" ||
-            n.targetTab === "billing"
-          );
-        }),
+        notifications: safeDb.notifications
+          .filter((n) => {
+            const age = Date.now() - new Date(n.createdAt).getTime();
+            if (Number.isFinite(age) && age > 15 * 24 * 60 * 60 * 1000) return false;
+            return (
+              n.channel === "offline_pos" ||
+              n.targetTab === "products" ||
+              n.targetTab === "billing"
+            );
+          })
+          .slice(0, 30),
         visitors: [],
         activities: canAnalytics ? visibleActivities.slice(0, 15) : [],
         heldPosCarts: safeDb.heldPosCarts,

@@ -99,7 +99,9 @@ export async function GET() {
       policies: SHOP_POLICIES,
     };
 
-    return jsonOk(payload);
+    const res = jsonOk(payload);
+    res.headers.set("Cache-Control", "public, s-maxage=15, stale-while-revalidate=60");
+    return res;
   } catch (err) {
     return jsonError((err as Error).message || "Failed to load boutique data", 500);
   }
