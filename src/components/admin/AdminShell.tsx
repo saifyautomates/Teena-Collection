@@ -30,7 +30,6 @@ import {
   Sun,
   Tag,
   Trash2,
-  UploadCloud,
   Users,
   X,
 } from "lucide-react";
@@ -129,15 +128,6 @@ export const ADMIN_NAV_ITEMS: NavItemConfig[] = [
     description: "Ethnic wear inventory, variants, barcodes & pricing",
     group: "Inventory",
     icon: Package,
-  },
-  {
-    id: "products-import",
-    key: "products",
-    navFilter: "bulk-import",
-    label: "Bulk Import",
-    description: "Import/update catalog via CSV, Excel XML, or JSON",
-    group: "Inventory",
-    icon: UploadCloud,
   },
   {
     id: "categories",
@@ -381,8 +371,6 @@ export function AdminSkeletonShell() {
 export interface AdminShellProps {
   activeTab: AdminTabId;
   activeSubtab?: string;
-  activeFilter?: string;
-  activeShowBulkImport?: boolean;
   onNavigate: (
     tab: string,
     subtab?: string,
@@ -416,8 +404,6 @@ function getServerThemeSnapshot(): boolean {
 export function AdminShell({
   activeTab,
   activeSubtab,
-  activeFilter,
-  activeShowBulkImport,
   onNavigate,
   children,
 }: AdminShellProps) {
@@ -974,7 +960,6 @@ export function AdminShell({
             <div className="space-y-1">
               {items.map((item) => {
                 const Icon = item.icon;
-                const isBulkView = activeTab === "products" && (activeFilter === "bulk-import" || activeShowBulkImport);
                 const active =
                   item.id === "billing-returns"
                     ? activeTab === "billing" && activeSubtab === "returns"
@@ -984,11 +969,7 @@ export function AdminShell({
                         ? activeTab === "billing" &&
                           activeSubtab !== "returns" &&
                           activeSubtab !== "labels"
-                        : item.id === "products-import"
-                          ? isBulkView
-                          : item.id === "products"
-                            ? activeTab === "products" && !isBulkView
-                            : activeTab === item.key;
+                        : activeTab === item.key;
                 return (
                   <button
                     key={item.id}

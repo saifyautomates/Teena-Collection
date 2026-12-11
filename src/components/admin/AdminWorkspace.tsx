@@ -471,8 +471,6 @@ function AdminWorkspaceInner({
     <AdminShell
       activeTab={activeTab}
       activeSubtab={activeSubtab}
-      activeFilter={activeFilter}
-      activeShowBulkImport={activeShowBulkImport}
       onNavigate={handleNavigate}
     >
       <ChunkErrorBoundary
