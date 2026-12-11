@@ -1161,10 +1161,7 @@ export function pushAdminNotification(
     const nTitle = n.title.trim().toLowerCase();
     const nEntity = String(n.entityId || "").trim();
     const nDesc = String(n.description || "").trim().toLowerCase();
-    // Replace any existing unread notification for the same entity/event or exact same content
-    if (!n.isRead && nTitle === titleNorm && nEntity === entityNorm) {
-      return false;
-    }
+    // Only deduplicate exact same title + entity + description so distinct stock transitions (e.g. 9 -> 10 and 10 -> 9) are all preserved
     if (nTitle === titleNorm && nEntity === entityNorm && nDesc === descNorm) {
       return false;
     }

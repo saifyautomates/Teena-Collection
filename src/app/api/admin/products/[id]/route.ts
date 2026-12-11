@@ -244,17 +244,20 @@ export async function PATCH(
       syncProductStockFromVariants(prod);
       prod.updatedAt = nowISO();
 
+      const stockChanged = prevStock !== prod.stock;
       const isStockOnly =
-        body.stock !== undefined && body.name === undefined && body.price === undefined;
+        stockChanged ||
+        (body.stock !== undefined && body.name === undefined && body.price === undefined);
       pushAdminNotification(db, {
         channel: "system",
-        title: isStockOnly
-          ? `Stock Quantity Updated: ${prod.name}`
-          : `Product Updated: ${prod.name}`,
-        description:
-          prevStock !== prod.stock
-            ? `Stock: ${prevStock} → ${prod.stock} · ${prod.sku} · ₹${prod.price.toLocaleString("en-IN")}`
-            : `${prod.sku} · ₹${prod.price.toLocaleString("en-IN")} · Stock ${prod.stock}`,
+        title: stockChanged
+          ? `Stock Updated (${prevStock} → ${prod.stock}): ${prod.name}`
+          : isStockOnly
+            ? `Stock Quantity Updated: ${prod.name}`
+            : `Product Updated: ${prod.name}`,
+        description: stockChanged
+          ? `Stock: ${prevStock} → ${prod.stock} · ${prod.sku} · ₹${prod.price.toLocaleString("en-IN")}`
+          : `${prod.sku} · ₹${prod.price.toLocaleString("en-IN")} · Stock ${prod.stock}`,
         targetTab: "products",
         entityId: prod.id,
         createdAt: prod.updatedAt,

@@ -5,6 +5,7 @@ import {
   jsonError,
   generateId,
   phoneDigits,
+  pushAdminNotification,
   restoreCatalogStockForItems,
 } from "@/lib/db";
 import { nowISO } from "@/lib/date-utils";
@@ -120,6 +121,15 @@ export async function DELETE(
       }
       const exchangeReversal = preserveExchangeCreditOnSaleReversal(db, sale, ts, "deletion");
       db.posSales = db.posSales.filter((s) => s.id !== id);
+      pushAdminNotification(db, {
+        channel: "offline_pos",
+        title: `Deleted POS Invoice: ${sale.invoiceNumber}`,
+        description: `Removed POS invoice & restored unreturned stock · ₹${sale.total.toLocaleString("en-IN")}`,
+        targetTab: "billing",
+        targetSubtab: "sales",
+        entityId: sale.id,
+        createdAt: ts,
+      });
       db.activities.unshift({
         id: generateId("act"),
         type: "pos_sale",
@@ -132,11 +142,21 @@ export async function DELETE(
         deletedId: id,
         voucher: exchangeReversal.voucher,
         linkedReturn: exchangeReversal.linkedReturn,
+        notifications: db.notifications.slice(0, 30),
         status: 200 as const,
       };
     }
 
     db.posSales = db.posSales.filter((s) => s.id !== id);
+    pushAdminNotification(db, {
+      channel: "offline_pos",
+      title: `Deleted POS Invoice: ${sale.invoiceNumber}`,
+      description: `Removed voided POS invoice · ₹${sale.total.toLocaleString("en-IN")}`,
+      targetTab: "billing",
+      targetSubtab: "sales",
+      entityId: sale.id,
+      createdAt: ts,
+    });
 
     db.activities.unshift({
       id: generateId("act"),
@@ -147,7 +167,7 @@ export async function DELETE(
       createdAt: ts,
     });
 
-    return { deletedId: id, status: 200 as const };
+    return { deletedId: id, notifications: db.notifications.slice(0, 30), status: 200 as const };
   });
 
   if ("error" in result && result.error) {
@@ -157,5 +177,6 @@ export async function DELETE(
     deletedId: result.deletedId,
     voucher: "voucher" in result ? result.voucher : undefined,
     linkedReturn: "linkedReturn" in result ? result.linkedReturn : undefined,
+    notifications: result.notifications,
   });
 }

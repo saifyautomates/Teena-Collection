@@ -82,10 +82,12 @@ export async function POST(req: Request) {
           });
         }
       } else {
+        const stockChanges: Array<{ id: string; name: string; prev: number; next: number }> = [];
         for (const prod of db.products) {
           if (!idSet.has(prod.id)) continue;
           affected++;
           if (action === "set_stock") {
+            const prevStock = prod.stock;
             const targetStock = Math.max(0, Math.floor(Number.isFinite(value) ? value : 10));
             if (prod.variants.length > 0) {
               const perVariant = Math.floor(targetStock / prod.variants.length);
@@ -98,6 +100,7 @@ export async function POST(req: Request) {
             }
             syncProductStockFromVariants(prod);
             prod.isActive = targetStock > 0;
+            stockChanges.push({ id: prod.id, name: prod.name, prev: prevStock, next: prod.stock });
           } else if (action === "free_delivery") {
             prod.deliveryFee = 0;
           } else if (action === "archive") {
@@ -116,22 +119,33 @@ export async function POST(req: Request) {
           prod.updatedAt = ts;
         }
         if (affected > 0 && ["set_stock", "archive", "restore"].includes(action)) {
-          const title =
-            action === "set_stock"
-              ? `Bulk Stock Updated (${affected} products)`
-              : action === "archive"
-                ? `Archived ${affected} Product${affected > 1 ? "s" : ""}`
-                : `Restored ${affected} Product${affected > 1 ? "s" : ""}`;
-          const message =
-            action === "set_stock"
-              ? `${auth.admin.name} set stock to ${Math.max(0, Math.floor(Number.isFinite(value) ? value : 10))} units across ${affected} product(s).`
-              : `${auth.admin.name} ${action}d ${affected} product(s).`;
-          pushAdminNotification(db, {
-            title,
-            description: message,
-            channel: "system",
-            targetTab: "products",
-          });
+          if (action === "set_stock" && stockChanges.length === 1) {
+            const sc = stockChanges[0];
+            pushAdminNotification(db, {
+              title: `Stock Updated (${sc.prev} → ${sc.next}): ${sc.name}`,
+              description: `${auth.admin.name} updated stock from ${sc.prev} to ${sc.next} units.`,
+              channel: "system",
+              targetTab: "products",
+              entityId: sc.id,
+            });
+          } else {
+            const title =
+              action === "set_stock"
+                ? `Bulk Stock Updated (${affected} products)`
+                : action === "archive"
+                  ? `Archived ${affected} Product${affected > 1 ? "s" : ""}`
+                  : `Restored ${affected} Product${affected > 1 ? "s" : ""}`;
+            const message =
+              action === "set_stock"
+                ? `${auth.admin.name} set stock to ${Math.max(0, Math.floor(Number.isFinite(value) ? value : 10))} units across ${affected} product(s).`
+                : `${auth.admin.name} ${action}d ${affected} product(s).`;
+            pushAdminNotification(db, {
+              title,
+              description: message,
+              channel: "system",
+              targetTab: "products",
+            });
+          }
         }
       }
 
