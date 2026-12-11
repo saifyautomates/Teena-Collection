@@ -114,11 +114,16 @@ export function ThermalReceipt({
 
   useEffect(() => {
     if (!open || !autoPrint || (!sale && !order)) {
+      let cancelled = false;
       if (!open) {
         autoPrintedKeyRef.current = null;
-        setPrintStatus("idle");
+        queueMicrotask(() => {
+          if (!cancelled) setPrintStatus("idle");
+        });
       }
-      return;
+      return () => {
+        cancelled = true;
+      };
     }
     if (autoPrintedKeyRef.current === docNumber) return;
     autoPrintedKeyRef.current = docNumber;

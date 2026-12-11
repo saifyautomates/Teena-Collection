@@ -380,8 +380,15 @@ export function ProductsTab({
   }, [isSomeSelected]);
 
   useEffect(() => {
-    setSelectedIds(new Set());
-    setLastSelectedId(null);
+    let cancelled = false;
+    queueMicrotask(() => {
+      if (cancelled) return;
+      setSelectedIds(new Set());
+      setLastSelectedId(null);
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [channelTab, statusFilter, categoryFilter, deferredSearch]);
 
   const selectedProducts = useMemo(

@@ -624,9 +624,16 @@ export function AdminShell({
   );
 
   useEffect(() => {
-    if (activeTab === "products") setNotifFilter("stock");
-    else if (activeTab === "billing" || activeTab === "sales") setNotifFilter("pos");
-    else setNotifFilter("all");
+    let cancelled = false;
+    queueMicrotask(() => {
+      if (cancelled) return;
+      if (activeTab === "products") setNotifFilter("stock");
+      else if (activeTab === "billing" || activeTab === "sales") setNotifFilter("pos");
+      else setNotifFilter("all");
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [activeTab]);
 
   const handleMarkNotificationRead = useCallback(

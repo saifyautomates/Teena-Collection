@@ -260,11 +260,15 @@ export function POSCameraScanner({ open, onClose, onScan }: POSCameraScannerProp
   }, [emitScan, stopCamera, stopMediaTracks]);
 
   useEffect(() => {
-    if (!open) {
-      stopMediaTracks();
-      return;
-    }
     let cancelled = false;
+    if (!open) {
+      queueMicrotask(() => {
+        if (!cancelled) stopMediaTracks();
+      });
+      return () => {
+        cancelled = true;
+      };
+    }
     const t = setTimeout(() => {
       if (!cancelled) {
         void startCamera();

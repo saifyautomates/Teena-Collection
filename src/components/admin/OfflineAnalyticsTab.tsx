@@ -115,7 +115,13 @@ export function OfflineAnalyticsTab({
   }, []);
 
   useEffect(() => {
-    void refreshPendingQueue();
+    let cancelled = false;
+    queueMicrotask(() => {
+      if (!cancelled) void refreshPendingQueue();
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [refreshPendingQueue]);
 
   const handleSyncOfflineQueue = useCallback(async () => {

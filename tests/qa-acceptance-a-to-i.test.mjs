@@ -5,7 +5,6 @@ import fsp from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { register } from "node:module";
-import { pathToFileURL } from "node:url";
 
 const ROOT_DIR = process.cwd();
 

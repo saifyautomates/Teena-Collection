@@ -35,13 +35,19 @@ export function CollectDueModal({
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
-    if (sale) {
-      const dueNow = calculateSaleDueSummary(sale, returnsList).balanceDue;
+    if (!sale) return;
+    let cancelled = false;
+    const dueNow = calculateSaleDueSummary(sale, returnsList).balanceDue;
+    queueMicrotask(() => {
+      if (cancelled) return;
       setAmount(dueNow > 0 ? String(dueNow) : "");
       setMethod("Cash");
       setCollectedDate(getISTDateKey());
       setNote("");
-    }
+    });
+    return () => {
+      cancelled = true;
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sale?.id]);
 

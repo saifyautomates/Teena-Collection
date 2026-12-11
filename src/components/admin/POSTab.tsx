@@ -446,30 +446,37 @@ export function POSTab({
   // Re-validate restored drafts against live DB customers so deleted customers never linger
   useEffect(() => {
     if (!db) return;
+    let cancelled = false;
     const custIds = new Set((db.customers || []).map((c) => c.id));
-    let clearedCustomer = false;
-    setTabs((prev) => {
-      let changed = false;
-      const next = prev.map((t) => {
-        if (t.step === "success" || !t.customerId) return t;
-        if (!custIds.has(t.customerId)) {
-          changed = true;
-          clearedCustomer = true;
-          return {
-            ...t,
-            customerId: undefined,
-            customerName: "Walk-in Customer",
-            customerPhone: "",
-            customerGstin: "",
-          };
-        }
-        return t;
+    queueMicrotask(() => {
+      if (cancelled) return;
+      let clearedCustomer = false;
+      setTabs((prev) => {
+        let changed = false;
+        const next = prev.map((t) => {
+          if (t.step === "success" || !t.customerId) return t;
+          if (!custIds.has(t.customerId)) {
+            changed = true;
+            clearedCustomer = true;
+            return {
+              ...t,
+              customerId: undefined,
+              customerName: "Walk-in Customer",
+              customerPhone: "",
+              customerGstin: "",
+            };
+          }
+          return t;
+        });
+        return changed ? next : prev;
       });
-      return changed ? next : prev;
+      if (clearedCustomer) {
+        toast.warning("Previously assigned customer no longer exists — cleared to Walk-in Customer.");
+      }
     });
-    if (clearedCustomer) {
-      toast.warning("Previously assigned customer no longer exists — cleared to Walk-in Customer.");
-    }
+    return () => {
+      cancelled = true;
+    };
   }, [db, toast]);
 
   useEffect(() => {
@@ -921,15 +928,22 @@ export function POSTab({
   // Consume any barcode scanned from another admin tab via AdminShell redirect
   useEffect(() => {
     if (typeof window === "undefined" || products.length === 0) return;
+    let cancelled = false;
     try {
       const pending = window.sessionStorage.getItem("teena_pending_pos_scan");
       if (pending && pending.trim()) {
         window.sessionStorage.removeItem("teena_pending_pos_scan");
-        handleBarcodeLookup(pending.trim());
+        const code = pending.trim();
+        queueMicrotask(() => {
+          if (!cancelled) handleBarcodeLookup(code);
+        });
       }
     } catch {
       // ignore storage errors
     }
+    return () => {
+      cancelled = true;
+    };
   }, [handleBarcodeLookup, products.length]);
 
   const handleCloseCamera = useCallback(() => {
