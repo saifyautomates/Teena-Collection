@@ -101,17 +101,30 @@ export async function printHtmlDocument(
     margin?: string;
     title?: string;
     extraCss?: string;
+    isAuto?: boolean;
   } = {},
 ): Promise<boolean> {
   if (typeof document === "undefined" || typeof window === "undefined") {
     return false;
   }
 
+  // Never open a blocking OS native print dialog automatically inside webdriver/headless sessions
+  if (options.isAuto && typeof navigator !== "undefined" && navigator.webdriver) {
+    return false;
+  }
+
   const fullHtml = buildFullPrintHtml(htmlBody, options);
+
+  // Clean up any leftover print frames before spawning a new one
+  document
+    .querySelectorAll('iframe[data-teena-print-frame="1"]')
+    .forEach((node) => node.remove());
 
   return new Promise<boolean>((resolve) => {
     const iframe = document.createElement("iframe");
     iframe.setAttribute("aria-hidden", "true");
+    iframe.setAttribute("data-teena-print-frame", "1");
+    iframe.tabIndex = -1;
     iframe.style.position = "fixed";
     iframe.style.right = "0";
     iframe.style.bottom = "0";
@@ -125,37 +138,51 @@ export async function printHtmlDocument(
     const cleanup = () => {
       if (cleaned) return;
       cleaned = true;
+      try {
+        window.focus();
+      } catch {
+        // ignore
+      }
       setTimeout(() => {
         iframe.remove();
-      }, 400);
+      }, 300);
     };
+
+    const hardSafetyTimer = setTimeout(() => {
+      cleanup();
+      resolve(false);
+    }, 5000);
 
     iframe.onload = () => {
       try {
         const win = iframe.contentWindow;
         if (!win) {
+          clearTimeout(hardSafetyTimer);
           cleanup();
           resolve(false);
           return;
         }
         win.onafterprint = () => {
+          clearTimeout(hardSafetyTimer);
           cleanup();
           resolve(true);
         };
         setTimeout(() => {
           try {
-            win.focus();
             win.print();
+            clearTimeout(hardSafetyTimer);
             setTimeout(() => {
               cleanup();
               resolve(true);
-            }, 1500);
+            }, 900);
           } catch {
+            clearTimeout(hardSafetyTimer);
             cleanup();
             resolve(false);
           }
         }, 120);
       } catch {
+        clearTimeout(hardSafetyTimer);
         cleanup();
         resolve(false);
       }
@@ -164,6 +191,7 @@ export async function printHtmlDocument(
     document.body.appendChild(iframe);
     const doc = iframe.contentDocument || iframe.contentWindow?.document;
     if (!doc) {
+      clearTimeout(hardSafetyTimer);
       cleanup();
       resolve(false);
       return;

@@ -4,11 +4,12 @@ import {
   jsonOk,
   jsonError,
   generateId,
-  generateBarcode13,
+  generateUniqueBarcode13,
+  pushAdminNotification,
   syncProductStockFromVariants,
 } from "@/lib/db";
 import { nowISO, slugify } from "@/lib/date-utils";
-import { resolveGstRateForHsn } from "@/lib/pricing";
+import { findDuplicateBarcodeConflict, resolveGstRateForHsn } from "@/lib/pricing";
 import { isSafeMediaUrl } from "@/lib/url-safety";
 import type { BulkImportMode, BulkImportResult, BulkImportRow, Product, ProductVariant } from "@/lib/types";
 
@@ -90,18 +91,23 @@ export async function POST(req: Request) {
           return;
         }
 
-        const catInput = String(row.category || "").trim().toLowerCase();
-        const matchedCat = categoryByKey.get(catInput) || db.categories[0];
-
         const mrpRaw =
           row.mrp !== undefined && row.mrp !== null && String(row.mrp).trim() !== ""
             ? Number(row.mrp)
             : price;
-        if (!Number.isFinite(mrpRaw) || mrpRaw < price) {
+        if (!Number.isFinite(mrpRaw) || mrpRaw < 0) {
           failed.push({
             row: index + 1,
             sku,
-            error: "MRP must be a finite number greater than or equal to Selling Price.",
+            error: "MRP cannot be negative.",
+          });
+          return;
+        }
+        if (mrpRaw < price) {
+          failed.push({
+            row: index + 1,
+            sku,
+            error: "MRP must be greater than or equal to Selling Price.",
           });
           return;
         }
@@ -249,22 +255,35 @@ export async function POST(req: Request) {
           }
         }
 
+        const generatedUsed = new Set<string>();
+        const parentBarcodeInput = row.barcode ? String(row.barcode).trim() : "";
+        const resolvedParentBarcode =
+          parentBarcodeInput ||
+          existing?.barcode ||
+          generateUniqueBarcode13(db.products, generatedUsed);
+        generatedUsed.add(resolvedParentBarcode.toUpperCase());
+
         const variants: ProductVariant[] = Array.isArray(row.variants)
           ? row.variants.map((v, vIdx) => {
               const nextSku = String(v.sku || `${sku}-V${vIdx + 1}`).toUpperCase();
-              const nextBarcode = v.barcode ? String(v.barcode) : "";
+              const nextBarcode = v.barcode ? String(v.barcode).trim() : "";
               const matchedExistingVar = existing?.variants.find(
                 (ev) =>
                   ev.sku.toUpperCase() === nextSku ||
                   (nextBarcode && ev.barcode === nextBarcode),
               );
+              const resolvedVarBc =
+                nextBarcode ||
+                matchedExistingVar?.barcode ||
+                generateUniqueBarcode13(db.products, generatedUsed);
+              generatedUsed.add(resolvedVarBc.toUpperCase());
               return {
                 id: matchedExistingVar?.id || generateId("var"),
                 size: String(v.size || "Free Size"),
                 color: String(v.color || "Classic"),
                 colorHex: v.colorHex,
                 sku: nextSku,
-                barcode: nextBarcode || matchedExistingVar?.barcode || generateBarcode13(),
+                barcode: resolvedVarBc,
                 stock: Math.max(0, Math.floor(Number(v.stock ?? 0))),
                 priceOverride:
                   v.priceOverride !== undefined &&
@@ -277,8 +296,61 @@ export async function POST(req: Request) {
             })
           : [];
 
+        const barcodeConflict = findDuplicateBarcodeConflict(db.products, {
+          excludeProductId: existing?.id,
+          barcode: resolvedParentBarcode,
+          variantBarcodes: variants.map((v) => v.barcode),
+        });
+        if (barcodeConflict) {
+          failed.push({
+            row: index + 1,
+            sku,
+            error: barcodeConflict,
+          });
+          return;
+        }
+
+        // Resolve or auto-create category ONLY after all row validations pass
+        const rawCatName = String(row.category || "").trim();
+        const catKey = rawCatName.toLowerCase();
+        const catSlug = slugify(rawCatName);
+        let matchedCat =
+          (catKey ? categoryByKey.get(catKey) : undefined) ||
+          (catSlug ? categoryByKey.get(catSlug) : undefined);
+
+        if (!matchedCat && rawCatName) {
+          const uniqueCatSlug =
+            catSlug && !db.categories.some((c) => c.slug.toLowerCase() === catSlug)
+              ? catSlug
+              : `${catSlug || "cat"}-${Date.now().toString().slice(-4)}`;
+          matchedCat = {
+            id: db.categories.some((c) => c.id === uniqueCatSlug)
+              ? generateId("cat")
+              : uniqueCatSlug,
+            name: rawCatName,
+            slug: uniqueCatSlug,
+            tagline: "",
+            image: "",
+            sortOrder: db.categories.length + 1,
+          };
+          db.categories.push(matchedCat);
+          categoryByKey.set(matchedCat.name.toLowerCase(), matchedCat);
+          categoryByKey.set(matchedCat.slug.toLowerCase(), matchedCat);
+          categoryByKey.set(matchedCat.id.toLowerCase(), matchedCat);
+        }
+        if (!matchedCat) {
+          matchedCat = db.categories[0];
+        }
+
         if (existing) {
           existing.name = name;
+          if (row.slug && slugify(row.slug)) {
+            const explicitSlug = slugify(row.slug);
+            if (!db.products.some((p) => p.id !== existing.id && p.slug === explicitSlug)) {
+              existing.slug = explicitSlug;
+            }
+          }
+          if (parentBarcodeInput) existing.barcode = parentBarcodeInput;
           existing.brand = row.brand || existing.brand;
           existing.categoryId = matchedCat?.id || existing.categoryId;
           existing.category = matchedCat?.name || row.category || existing.category;
@@ -327,7 +399,7 @@ export async function POST(req: Request) {
           const newProd: Product = {
             id: generateId("prod"),
             sku,
-            barcode: String(row.barcode || generateBarcode13()),
+            barcode: resolvedParentBarcode,
             name,
             slug: uniqueSlug,
             brand: String(row.brand || "").trim() || "Teena Collection",
@@ -377,16 +449,13 @@ export async function POST(req: Request) {
       });
 
       if (created > 0 || updated > 0) {
-        db.notifications.unshift({
-          id: generateId("notif"),
+        pushAdminNotification(db, {
           title: `CSV Import: +${created} new, ${updated} updated`,
           description: `${auth.admin.name} imported ${created} new and updated ${updated} products (${skipped} skipped).`,
           channel: "system",
-          isRead: false,
           createdAt: ts,
           targetTab: "products",
         });
-        db.notifications = db.notifications.slice(0, 50);
       }
 
       return {

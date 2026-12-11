@@ -4,6 +4,11 @@ import { withDbWrite, requireAdminPermission, jsonOk, jsonError, generateId } fr
 import { nowISO, slugify } from "@/lib/date-utils";
 import { resolveStorageDriver } from "@/lib/google-auth";
 import { deleteDriveFile, ensureDriveResources, uploadDriveFile } from "@/lib/google-drive";
+import {
+  deleteFileFromSupabaseStorage,
+  isSupabaseConfigured,
+  uploadFileToSupabaseStorage,
+} from "@/lib/supabase-db";
 import type { MediaAsset } from "@/lib/types";
 
 const MAX_UPLOAD_BYTES = 5 * 1024 * 1024; // 5 MB
@@ -236,6 +241,44 @@ export async function POST(req: Request) {
         await deleteDriveFile(driveFile.id).catch(() => false);
         throw dbErr;
       }
+    }
+
+    if (isSupabaseConfigured()) {
+      const uploaded = await uploadFileToSupabaseStorage({
+        buffer,
+        filename: diskFilename,
+        mimeType: canonicalMime,
+      });
+
+      try {
+        const mediaAsset = await withDbWrite((db) => {
+          const asset: MediaAsset = {
+            id: generateId("med"),
+            name: customName || baseName || safeSlug,
+            url: uploaded.url,
+            type: isVideo ? "video" : "image",
+            tags: tags.length > 0 ? tags : ["uploaded"],
+            createdAt: nowISO(),
+          };
+          db.mediaAssets.unshift(asset);
+          return asset;
+        });
+
+        return jsonOk(
+          { url: uploaded.url, storagePath: uploaded.storagePath, mediaAsset },
+          201,
+        );
+      } catch (dbErr) {
+        await deleteFileFromSupabaseStorage(uploaded.storagePath);
+        throw dbErr;
+      }
+    }
+
+    if (process.env.VERCEL === "1") {
+      return jsonError(
+        "Cloud media storage is not configured on this deployment. Check Supabase Storage credentials.",
+        500,
+      );
     }
 
     const uploadsDir = path.join(process.cwd(), "public", "uploads");

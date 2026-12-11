@@ -23,6 +23,8 @@ import {
 import { useAdminStore } from "@/lib/admin-store";
 import type { Customer, Order, POSSale, POSReturn } from "@/lib/types";
 import { formatINR, round2 } from "@/lib/pricing";
+import { calculateSaleDueSummary } from "@/lib/financial-reporting";
+import { CollectDueModal } from "@/components/admin/CollectDueModal";
 import { formatISTDate, formatISTDateTime, toEpochMs } from "@/lib/date-utils";
 import { useToast } from "@/components/admin/ui/Toast";
 import { ConfirmDialog, Modal } from "@/components/admin/ui/Overlays";
@@ -78,6 +80,7 @@ export function CustomersTab({ initialCustomerId, deepLinkToken }: CustomersTabP
   } | null>(null);
   const [failedAvatarUrls, setFailedAvatarUrls] = useState<Set<string>>(() => new Set());
   const [customerToDelete, setCustomerToDelete] = useState<Customer | null>(null);
+  const [collectDueSale, setCollectDueSale] = useState<POSSale | null>(null);
   const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false);
   const [busy, setBusy] = useState(false);
 
@@ -197,7 +200,7 @@ export function CustomersTab({ initialCustomerId, deepLinkToken }: CustomersTabP
 
     const map = new Map<
       string,
-      { orderCount: number; totalSpend: number; orders: Order[]; posSales: POSSale[] }
+      { orderCount: number; totalSpend: number; outstandingDue: number; orders: Order[]; posSales: POSSale[] }
     >();
 
     for (const c of customers) {
@@ -282,10 +285,17 @@ export function CustomersTab({ initialCustomerId, deepLinkToken }: CustomersTabP
       const countFromRecords = activeOrders.length + activePos.length;
       const spendFromRecords = round2(validOrdersSpend + validPosSpend);
       const hasRecords = matchedOrders.length > 0 || matchedPos.length > 0;
+      const outstandingDue = round2(
+        activePos.reduce(
+          (sum, s) => sum + calculateSaleDueSummary(s, posReturns).balanceDue,
+          0,
+        ),
+      );
 
       map.set(c.id, {
         orderCount: hasRecords ? countFromRecords : (c.totalOrders || 0),
         totalSpend: hasRecords ? spendFromRecords : (c.totalSpent || 0),
+        outstandingDue,
         orders: matchedOrders.sort(
           (a, b) => toEpochMs(b.createdAt) - toEpochMs(a.createdAt),
         ),
@@ -741,13 +751,14 @@ export function CustomersTab({ initialCustomerId, deepLinkToken }: CustomersTabP
                     <th className="px-4 py-3.5">Address</th>
                     <th className="px-4 py-3.5">Joined</th>
                     <th className="px-4 py-3.5 text-right">Orders / Spend</th>
+                    <th className="px-4 py-3.5 text-right">Outstanding</th>
                     <th className="px-4 py-3.5 text-center">Actions</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border/70">
                   {paginatedCustomers.length === 0 ? (
                     <tr>
-                      <td colSpan={7} className="py-12 text-center text-muted-foreground">
+                      <td colSpan={8} className="py-12 text-center text-muted-foreground">
                         No customers found matching your search.
                       </td>
                     </tr>
@@ -874,6 +885,18 @@ export function CustomersTab({ initialCustomerId, deepLinkToken }: CustomersTabP
                             </p>
                           </td>
 
+                          <td className="px-4 py-3.5 text-right whitespace-nowrap">
+                            {(st?.outstandingDue || 0) > 0 ? (
+                              <span className="inline-flex rounded-full border border-rose-500/30 bg-rose-500/12 px-2.5 py-0.5 text-xs font-extrabold text-rose-700 dark:text-rose-300 tabular-nums">
+                                {formatINR(st!.outstandingDue)}
+                              </span>
+                            ) : (
+                              <span className="text-xs font-semibold text-muted-foreground tabular-nums">
+                                ₹0
+                              </span>
+                            )}
+                          </td>
+
                           <td className="px-4 py-3.5 text-center whitespace-nowrap">
                             <div className="flex items-center justify-center gap-1.5">
                               <button
@@ -881,14 +904,14 @@ export function CustomersTab({ initialCustomerId, deepLinkToken }: CustomersTabP
                                 onClick={() => openEditCustomerModal(c)}
                                 aria-label={`Edit ${c.name}`}
                                 title="Edit Customer"
-                                className="inline-flex items-center justify-center rounded-xl border border-border bg-card p-1.5 text-foreground hover:bg-[var(--surface-hover)] transition cursor-pointer"
+                                className="inline-flex items-center justify-center rounded-xl border border-border bg-card size-9 text-foreground hover:bg-[var(--surface-hover)] transition cursor-pointer"
                               >
-                                <Pencil className="size-3.5 text-primary" />
+                                <Pencil className="size-4 text-primary" />
                               </button>
                               <button
                                 type="button"
                                 onClick={() => setDetailCustomerId(c.id)}
-                                className="inline-flex items-center gap-1 rounded-xl border border-border bg-card px-3 py-1.5 text-xs font-bold text-foreground hover:bg-[var(--surface-hover)] transition cursor-pointer"
+                                className="inline-flex items-center gap-1 rounded-xl border border-border bg-card px-3 py-2 text-xs font-bold text-foreground hover:bg-[var(--surface-hover)] transition cursor-pointer"
                               >
                                 <Eye className="size-3.5 text-primary" />
                                 <span>View Full Info</span>
@@ -897,9 +920,10 @@ export function CustomersTab({ initialCustomerId, deepLinkToken }: CustomersTabP
                                 type="button"
                                 onClick={() => setCustomerToDelete(c)}
                                 aria-label={`Delete ${c.name}`}
-                                className="inline-flex items-center justify-center rounded-xl border border-rose-500/30 bg-rose-500/10 p-1.5 text-rose-700 dark:text-rose-400 hover:bg-rose-500/20 transition cursor-pointer"
+                                title={`Delete ${c.name}`}
+                                className="inline-flex items-center justify-center rounded-xl border border-rose-500/30 bg-rose-500/10 size-9 text-rose-700 dark:text-rose-400 hover:bg-rose-500/20 transition cursor-pointer"
                               >
-                                <Trash2 className="size-3.5" />
+                                <Trash2 className="size-4" />
                               </button>
                             </div>
                           </td>
@@ -1128,13 +1152,15 @@ export function CustomersTab({ initialCustomerId, deepLinkToken }: CustomersTabP
                     </div>
                   ))}
 
-                  {detailStats?.posSales.map((sale) => (
+                  {detailStats?.posSales.map((sale) => {
+                    const dueBal = calculateSaleDueSummary(sale, posReturns).balanceDue;
+                    return (
                     <div
                       key={sale.id}
                       className="rounded-2xl border border-border bg-card p-3.5"
                     >
                       <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                        <div className="flex items-center gap-2">
+                        <div className="flex items-center gap-2 flex-wrap">
                           <span className="font-mono font-bold text-indigo-600 dark:text-indigo-400">
                             {sale.invoiceNumber}
                           </span>
@@ -1144,20 +1170,43 @@ export function CustomersTab({ initialCustomerId, deepLinkToken }: CustomersTabP
                           <span className="text-muted-foreground">
                             {formatISTDateTime(sale.createdAt)}
                           </span>
+                          {dueBal > 0 && (
+                            <span className="rounded-full border border-rose-500/30 bg-rose-500/12 px-2 py-0.5 text-[10px] font-bold text-rose-700 dark:text-rose-300 tabular-nums">
+                              Due: {formatINR(dueBal)}
+                            </span>
+                          )}
                         </div>
-                        <span className="font-extrabold text-foreground tabular-nums">
-                          {formatINR(sale.total)}
-                        </span>
+                        <div className="flex items-center gap-2">
+                          <span className="font-extrabold text-foreground tabular-nums">
+                            {formatINR(sale.total)}
+                          </span>
+                          {dueBal > 0 && (
+                            <button
+                              type="button"
+                              onClick={() => setCollectDueSale(sale)}
+                              className="rounded-lg bg-rose-600 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-rose-700 cursor-pointer"
+                            >
+                              Collect Due
+                            </button>
+                          )}
+                        </div>
                       </div>
                       <AdminOrderItemsList posSale={sale} products={products} />
                     </div>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
             </div>
           </div>
         )}
       </Modal>
+
+      <CollectDueModal
+        sale={collectDueSale}
+        posReturns={posReturns}
+        onClose={() => setCollectDueSale(null)}
+      />
 
       {/* Avatar Lightbox Modal */}
       <Modal

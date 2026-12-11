@@ -6,6 +6,7 @@ import {
   jsonError,
   generateId,
   phoneDigits,
+  pushAdminNotification,
   validateAndDecrementCatalogStock,
 } from "@/lib/db";
 import { nowISO, getISTDateKey } from "@/lib/date-utils";
@@ -468,22 +469,27 @@ export async function POST(req: Request) {
       const ts = nowISO();
 
       const notifiedLowStockIds = new Set<string>();
+      const fallbackLowAt = Math.max(1, Number(db.settings?.defaultLowStockThreshold || 5));
       for (const item of resolvedItems) {
         if (item.isCustom || notifiedLowStockIds.has(item.productId)) continue;
         const prod = db.products.find((p) => p.id === item.productId);
-        if (prod && prod.stock <= Math.max(1, prod.lowStockAt || 3)) {
+        const lowAt = Math.max(1, prod?.lowStockAt || fallbackLowAt);
+        const zeroVar = prod?.variants.find((v) => Math.max(0, Number(v.stock || 0)) <= 0);
+        const lowVar = prod?.variants.find((v) => {
+          const s = Math.max(0, Number(v.stock || 0));
+          return s > 0 && s <= lowAt;
+        });
+        if (prod && (prod.stock <= lowAt || zeroVar || lowVar)) {
           notifiedLowStockIds.add(prod.id);
-          db.notifications.unshift({
-            id: generateId("notif"),
+          const isOut = prod.stock <= 0 || Boolean(zeroVar);
+          pushAdminNotification(db, {
             channel: "system",
-            title:
-              prod.stock <= 0
-                ? `Out of Stock: ${prod.name}`
-                : `Low Stock Alert: ${prod.name}`,
-            description: `${prod.sku} · Remaining stock: ${prod.stock} (Threshold: ${prod.lowStockAt})`,
+            title: isOut
+              ? `Out of Stock: ${prod.name}`
+              : `Low Stock Alert: ${prod.name}`,
+            description: `${prod.sku}${zeroVar ? ` (${zeroVar.size}/${zeroVar.color}: 0)` : lowVar ? ` (${lowVar.size}/${lowVar.color}: ${lowVar.stock})` : ` · Remaining: ${prod.stock}`} (Threshold: ${lowAt})`,
             targetTab: "products",
             entityId: prod.id,
-            isRead: false,
             createdAt: ts,
           });
         }
@@ -602,6 +608,7 @@ export async function POST(req: Request) {
         roundOff: totals.roundOff,
         total: finalTotal,
         moneyCollected,
+        balanceDue: round2(Math.max(0, totals.moneyCollected - moneyCollected)),
         paymentMethod,
         splitBreakdown,
         cashTendered,
@@ -628,15 +635,13 @@ export async function POST(req: Request) {
         });
       }
 
-      db.notifications.unshift({
-        id: generateId("notif"),
+      pushAdminNotification(db, {
         channel: "offline_pos",
         title: `POS Sale ${invoiceNumber} Completed`,
         description: `Token #${tokenNumber} · ${customerName} · ₹${finalTotal.toLocaleString("en-IN")} (${paymentMethod})`,
         targetTab: "billing",
         targetSubtab: "sales",
         entityId: sale.id,
-        isRead: false,
         createdAt: ts,
       });
 

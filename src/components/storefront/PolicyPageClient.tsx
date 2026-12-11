@@ -104,12 +104,12 @@ function PolicyInner({ slug }: { slug: string }) {
                     {sec.heading}
                   </h2>
                   <p className="text-sm text-[#5C4750] leading-relaxed whitespace-pre-line">
-                    {sec.body}
+                    {sec.body.replace(/\bcustomerGstin\b/g, "Customer GSTIN")}
                   </p>
                   {sec.bullets && sec.bullets.length > 0 && (
                     <ul className="list-disc pl-5 space-y-1.5 text-sm text-[#5C4750]">
                       {sec.bullets.map((b, i) => (
-                        <li key={i}>{b}</li>
+                        <li key={i}>{b.replace(/\bcustomerGstin\b/g, "Customer GSTIN")}</li>
                       ))}
                     </ul>
                   )}

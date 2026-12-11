@@ -187,3 +187,15 @@ export function slugify(text: string): string {
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "");
 }
+
+/**
+ * Interactive slug sanitizer for controlled inputs so typing hyphens ("festive-")
+ * is not stripped before the user finishes typing the next word.
+ */
+export function sanitizeSlugInput(text: string): string {
+  return String(text || "")
+    .toLowerCase()
+    .replace(/[^a-z0-9-]+/g, "-")
+    .replace(/-{2,}/g, "-")
+    .replace(/^-+/, "");
+}

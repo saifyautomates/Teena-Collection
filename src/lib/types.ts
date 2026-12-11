@@ -215,6 +215,12 @@ export interface POSSale {
   splitBreakdown?: { cash: number; upi: number; card: number };
   cashTendered?: number;
   changeDue?: number;
+  balanceDue?: number;
+  dueSettledAt?: string;
+  dueSettledMethod?: "Cash" | "UPI" | "Card";
+  dueCollections?: DueCollectionEntry[];
+  returnStatus?: "none" | "partially_returned" | "returned";
+  returnedAmount?: number;
   status: "completed" | "voided";
   stockRestored?: boolean;
   voidReason?: string;
@@ -223,6 +229,16 @@ export interface POSSale {
   exchangeCreditApplied?: number;
   clientExchangeId?: string;
   createdAt: string;
+}
+
+export interface DueCollectionEntry {
+  id: string;
+  amount: number;
+  method: "Cash" | "UPI" | "Card";
+  collectedAt: string;
+  collectedBy: string;
+  balanceAfter: number;
+  note?: string;
 }
 
 export interface ReturnVoucherLedgerEntry {
@@ -512,6 +528,10 @@ export interface StoreSettings {
   featureSwatches: boolean;
   featureStickyCart: boolean;
   urgencyDispatchCutoffHour: number;
+  defaultLowStockThreshold?: number;
+  notificationLowStockAlerts?: boolean;
+  notificationPosAlerts?: boolean;
+  notificationOrderAlerts?: boolean;
 }
 
 export type PublicStoreSettings = Omit<
@@ -576,7 +596,7 @@ export interface VisitorLog {
 
 export interface ActivityLog {
   id: string;
-  type: "order" | "pos_sale" | "product" | "return" | "settings" | "auth";
+  type: "order" | "pos_sale" | "product" | "customer" | "return" | "settings" | "auth";
   title: string;
   detail: string;
   actor: string;

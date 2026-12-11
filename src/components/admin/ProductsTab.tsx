@@ -76,14 +76,16 @@ function getCategoryInitials(category?: string, name?: string): string {
 }
 
 function ProductRowBadge({ product }: { product: Product }) {
-  const [imgFailed, setImgFailed] = useState(false);
+  const [failedUrl, setFailedUrl] = useState<string | null>(null);
+  const primaryImage = (product.image || product.gallery?.[0]?.url || "").trim();
   const initials = getCategoryInitials(product.category, product.name);
-  if (product.image && !imgFailed) {
+  if (primaryImage && failedUrl !== primaryImage) {
     return (
       <img
-        src={product.image}
+        key={primaryImage}
+        src={primaryImage}
         alt={product.name}
-        onError={() => setImgFailed(true)}
+        onError={() => setFailedUrl(primaryImage)}
         className="size-full object-cover"
       />
     );
@@ -1330,9 +1332,9 @@ export function ProductsTab({
                               onClick={() => setDeleteConfirmProduct(p)}
                               title="Delete Product"
                               aria-label={`Delete ${p.name}`}
-                              className="flex size-8 items-center justify-center rounded-lg border border-rose-500/30 bg-rose-500/12 text-rose-700 hover:bg-rose-500/20 dark:text-rose-300 transition cursor-pointer"
+                              className="flex size-9 items-center justify-center rounded-lg border border-rose-500/30 bg-rose-500/12 text-rose-700 hover:bg-rose-500/20 dark:text-rose-300 transition cursor-pointer"
                             >
-                              <Trash2 className="size-3.5" />
+                              <Trash2 className="size-4" />
                             </button>
                           </>
                         )}
@@ -1452,7 +1454,12 @@ export function ProductsTab({
       {/* Product Photos Modal */}
       <ProductPhotosModal
         open={Boolean(photosModalProduct)}
-        product={photosModalProduct}
+        product={
+          photosModalProduct
+            ? products.find((p) => p.id === photosModalProduct.id) || photosModalProduct
+            : null
+        }
+        onUpdated={(updated) => setPhotosModalProduct(updated)}
         onClose={() => setPhotosModalProduct(null)}
       />
 

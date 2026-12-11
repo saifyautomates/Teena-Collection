@@ -4,6 +4,7 @@ import path from "node:path";
 import crypto from "node:crypto";
 import { NextResponse } from "next/server";
 import type {
+  AdminNotification,
   AdminUser,
   OrderItem,
   Product,
@@ -300,6 +301,31 @@ function normalizeLoadedDb(db: StoreDatabase): void {
     if (!session.publicId) {
       session.publicId = generateId("pubsess");
     }
+  }
+
+  for (const pol of db.policies) {
+    for (const sec of pol.sections || []) {
+      if (typeof sec.body === "string" && sec.body.includes("customerGstin")) {
+        sec.body = sec.body.replace(/\bcustomerGstin\b/g, "Customer GSTIN");
+      }
+      if (Array.isArray(sec.bullets)) {
+        sec.bullets = sec.bullets.map((b) =>
+          typeof b === "string" ? b.replace(/\bcustomerGstin\b/g, "Customer GSTIN") : b,
+        );
+      }
+    }
+  }
+  if (typeof db.settings.defaultLowStockThreshold !== "number") {
+    db.settings.defaultLowStockThreshold = 5;
+  }
+  if (typeof db.settings.notificationLowStockAlerts !== "boolean") {
+    db.settings.notificationLowStockAlerts = true;
+  }
+  if (typeof db.settings.notificationPosAlerts !== "boolean") {
+    db.settings.notificationPosAlerts = true;
+  }
+  if (typeof db.settings.notificationOrderAlerts !== "boolean") {
+    db.settings.notificationOrderAlerts = true;
   }
 
   ensureBootstrapAdmins(db);
@@ -1073,9 +1099,75 @@ export function sanitizeSettingsForClient(settings: StoreSettings): StoreSetting
   void _pin;
   return {
     ...rest,
+    defaultLowStockThreshold: Math.max(
+      1,
+      Math.floor(Number(settings.defaultLowStockThreshold || 5)),
+    ),
+    notificationLowStockAlerts: settings.notificationLowStockAlerts !== false,
+    notificationPosAlerts: settings.notificationPosAlerts !== false,
+    notificationOrderAlerts: settings.notificationOrderAlerts !== false,
     razorpayKeySecret: maskSecretValue(settings.razorpayKeySecret),
     razorpayWebhookSecret: maskSecretValue(settings.razorpayWebhookSecret),
   };
+}
+
+/**
+ * Adds an admin notification while respecting StoreSettings notification preferences
+ * and deduplicating unread / identical alerts so counts cannot balloon with duplicates.
+ */
+export function pushAdminNotification(
+  db: Pick<StoreDatabase, "notifications" | "settings">,
+  input: Omit<AdminNotification, "id" | "isRead" | "createdAt"> & {
+    createdAt?: string;
+    isRead?: boolean;
+  },
+): AdminNotification | null {
+  const settings = db.settings;
+  const isStockAlert =
+    input.targetTab === "products" || /low stock|out of stock|stock/i.test(input.title);
+  if (isStockAlert && settings?.notificationLowStockAlerts === false) {
+    return null;
+  }
+  if (input.channel === "offline_pos" && settings?.notificationPosAlerts === false) {
+    return null;
+  }
+  if (input.channel === "online" && settings?.notificationOrderAlerts === false) {
+    return null;
+  }
+
+  const ts = input.createdAt || nowISO();
+  const titleNorm = input.title.trim().toLowerCase();
+  const entityNorm = String(input.entityId || "").trim();
+  const descNorm = String(input.description || "").trim().toLowerCase();
+
+  db.notifications = (db.notifications || []).filter((n) => {
+    const nTitle = n.title.trim().toLowerCase();
+    const nEntity = String(n.entityId || "").trim();
+    const nDesc = String(n.description || "").trim().toLowerCase();
+    // Replace any existing unread notification for the same entity/event or exact same content
+    if (!n.isRead && nTitle === titleNorm && nEntity === entityNorm) {
+      return false;
+    }
+    if (nTitle === titleNorm && nEntity === entityNorm && nDesc === descNorm) {
+      return false;
+    }
+    return true;
+  });
+
+  const entry: AdminNotification = {
+    id: generateId("notif"),
+    title: input.title,
+    description: input.description,
+    channel: input.channel,
+    targetTab: input.targetTab,
+    targetSubtab: input.targetSubtab,
+    entityId: input.entityId,
+    isRead: Boolean(input.isRead),
+    createdAt: ts,
+  };
+  db.notifications.unshift(entry);
+  db.notifications = db.notifications.slice(0, 30);
+  return entry;
 }
 
 export function sanitizeAdminForClient(admin: AdminUser): AdminUser {
@@ -1747,4 +1839,30 @@ export function adjustCustomerForOrderChange(
 export function generateBarcode13(): string {
   const randomDigits = String(Math.floor(10000000 + Math.random() * 89999999));
   return `89041${randomDigits}`;
+}
+
+export function generateUniqueBarcode13(
+  products: Array<{ barcode?: string; variants?: Array<{ barcode?: string }> }>,
+  extraUsed?: Set<string>,
+): string {
+  const taken = new Set<string>();
+  for (const p of products || []) {
+    if (p.barcode) taken.add(String(p.barcode).trim().toUpperCase());
+    for (const v of p.variants || []) {
+      if (v.barcode) taken.add(String(v.barcode).trim().toUpperCase());
+    }
+  }
+  if (extraUsed) {
+    for (const code of extraUsed) taken.add(code.trim().toUpperCase());
+  }
+  for (let i = 0; i < 40; i++) {
+    const candidate = generateBarcode13();
+    if (!taken.has(candidate.toUpperCase())) {
+      if (extraUsed) extraUsed.add(candidate.toUpperCase());
+      return candidate;
+    }
+  }
+  const fallback = `890${Date.now().toString().slice(-10)}`;
+  if (extraUsed) extraUsed.add(fallback.toUpperCase());
+  return fallback;
 }

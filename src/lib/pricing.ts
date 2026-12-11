@@ -426,3 +426,66 @@ export function calculatePosTotals({
     moneyCollected,
   };
 }
+
+export interface BarcodeCheckProduct {
+  id: string;
+  name: string;
+  sku: string;
+  barcode?: string;
+  variants?: Array<{ barcode?: string }>;
+}
+
+/**
+ * Checks whether a candidate parent barcode or variant barcodes collide
+ * with another catalog product's barcode/variant barcode (or among variants of the same product).
+ */
+export function findDuplicateBarcodeConflict(
+  products: BarcodeCheckProduct[],
+  candidate: {
+    excludeProductId?: string;
+    barcode?: string;
+    variantBarcodes?: Array<string | undefined>;
+  },
+): string | null {
+  const usedByOthers = new Map<string, string>();
+  for (const p of products || []) {
+    if (candidate.excludeProductId && p.id === candidate.excludeProductId) continue;
+    const owner = `${p.name} (${p.sku})`;
+    const parentBc = String(p.barcode || "").trim().toUpperCase();
+    if (parentBc && !usedByOthers.has(parentBc)) {
+      usedByOthers.set(parentBc, owner);
+    }
+    for (const v of p.variants || []) {
+      const vBc = String(v?.barcode || "").trim().toUpperCase();
+      if (vBc && !usedByOthers.has(vBc)) {
+        usedByOthers.set(vBc, owner);
+      }
+    }
+  }
+
+  const cleanParent = String(candidate.barcode || "").trim();
+  if (cleanParent) {
+    const parentUpper = cleanParent.toUpperCase();
+    const conflictOwner = usedByOthers.get(parentUpper);
+    if (conflictOwner) {
+      return `Barcode "${cleanParent}" is already assigned to ${conflictOwner}.`;
+    }
+  }
+
+  const seenVariantBarcodes = new Set<string>();
+  for (const rawVarBc of candidate.variantBarcodes || []) {
+    const cleanVar = String(rawVarBc || "").trim();
+    if (!cleanVar) continue;
+    const varUpper = cleanVar.toUpperCase();
+    const conflictOwner = usedByOthers.get(varUpper);
+    if (conflictOwner) {
+      return `Variant barcode "${cleanVar}" is already assigned to ${conflictOwner}.`;
+    }
+    if (seenVariantBarcodes.has(varUpper)) {
+      return `Duplicate variant barcode "${cleanVar}" within the same product.`;
+    }
+    seenVariantBarcodes.add(varUpper);
+  }
+
+  return null;
+}

@@ -293,14 +293,24 @@ function sanitizeStoredTab(raw: unknown, index: number): POSCartTab | null {
   if (!raw || typeof raw !== "object") return null;
   const obj = raw as Partial<POSCartTab>;
   const base = createEmptyTab(index + 1);
-  const validSteps: CheckoutStep[] = ["cart", "checkout", "success"];
   const validPayments: POSCartTab["paymentMethod"][] = ["Cash", "UPI", "Card", "Split", "Other", "Due"];
   const validDiscounts: POSCartTab["discountType"][] = ["none", "percentage", "fixed"];
+
+  const cleanItems = Array.isArray(obj.items) ? obj.items : [];
+  // Never resurrect a completed sale tab or an empty stale tab as a dirty draft on reload.
+  if (obj.step === "success" || Boolean(obj.completedSale) || cleanItems.length === 0) {
+    return {
+      ...base,
+      id: typeof obj.id === "string" && obj.id.trim() ? obj.id : base.id,
+      name: typeof obj.name === "string" && obj.name.trim() ? obj.name : base.name,
+      printerTarget: obj.printerTarget === "a4" ? "a4" : "thermal",
+    };
+  }
 
   return {
     id: typeof obj.id === "string" && obj.id.trim() ? obj.id : base.id,
     name: typeof obj.name === "string" && obj.name.trim() ? obj.name : base.name,
-    items: Array.isArray(obj.items) ? obj.items : [],
+    items: cleanItems,
     discountType:
       obj.discountType && validDiscounts.includes(obj.discountType)
         ? obj.discountType
@@ -332,13 +342,13 @@ function sanitizeStoredTab(raw: unknown, index: number): POSCartTab | null {
     splitCard: typeof obj.splitCard === "string" ? obj.splitCard : "",
     cashTendered: typeof obj.cashTendered === "string" ? obj.cashTendered : "",
     printerTarget: obj.printerTarget === "a4" ? "a4" : "thermal",
-    step: obj.step && validSteps.includes(obj.step) ? obj.step : "cart",
+    step: obj.step === "checkout" ? "checkout" : "cart",
     idempotencyKey:
       typeof obj.idempotencyKey === "string" && obj.idempotencyKey.trim()
         ? obj.idempotencyKey
         : base.idempotencyKey,
-    completedSale: obj.completedSale ?? null,
-    offlineQueuedPreview: Boolean(obj.offlineQueuedPreview),
+    completedSale: null,
+    offlineQueuedPreview: false,
   };
 }
 
@@ -384,7 +394,7 @@ export function POSTab({
   incomingVoucherCode,
   onConsumeIncomingVoucher,
 }: POSTabProps) {
-  const { db, apiFetch, refresh } = useAdminStore();
+  const { db, loading, error, retryBootstrap, apiFetch, refresh } = useAdminStore();
   const { toast } = useToast();
 
   const products = useMemo(() => (db?.products || []).filter((p) => p.isActive), [db?.products]);
@@ -405,23 +415,62 @@ export function POSTab({
     return tabs[0]?.id || "";
   }, [activeTabId, tabs]);
 
+  const serializeDraftTabsForStorage = useCallback((list: POSCartTab[]) => {
+    return list.map((t) =>
+      t.step === "success" || Boolean(t.completedSale) || t.items.length === 0
+        ? resetTabForNewSale(t)
+        : t,
+    );
+  }, []);
+
   useEffect(() => {
     if (typeof window === "undefined") return;
     const persistNow = () => {
       try {
-        const slimTabs = tabs.map((t) => (t.completedSale ? { ...t, completedSale: null } : t));
-        window.localStorage.setItem(POS_TABS_STORAGE_KEY, JSON.stringify(slimTabs));
+        window.localStorage.setItem(
+          POS_TABS_STORAGE_KEY,
+          JSON.stringify(serializeDraftTabsForStorage(tabs)),
+        );
       } catch {
         // ignore storage quota/access errors
       }
     };
-    const timer = window.setTimeout(persistNow, 250);
+    const timer = window.setTimeout(persistNow, 120);
     window.addEventListener("pagehide", persistNow);
     return () => {
       window.clearTimeout(timer);
       window.removeEventListener("pagehide", persistNow);
     };
-  }, [tabs]);
+  }, [tabs, serializeDraftTabsForStorage]);
+
+  // Re-validate restored drafts against live DB customers so deleted customers never linger
+  useEffect(() => {
+    if (!db) return;
+    const custIds = new Set((db.customers || []).map((c) => c.id));
+    let clearedCustomer = false;
+    setTabs((prev) => {
+      let changed = false;
+      const next = prev.map((t) => {
+        if (t.step === "success" || !t.customerId) return t;
+        if (!custIds.has(t.customerId)) {
+          changed = true;
+          clearedCustomer = true;
+          return {
+            ...t,
+            customerId: undefined,
+            customerName: "Walk-in Customer",
+            customerPhone: "",
+            customerGstin: "",
+          };
+        }
+        return t;
+      });
+      return changed ? next : prev;
+    });
+    if (clearedCustomer) {
+      toast.warning("Previously assigned customer no longer exists — cleared to Walk-in Customer.");
+    }
+  }, [db, toast]);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -535,7 +584,11 @@ export function POSTab({
   // Coupon & Voucher input state
   const [couponInput, setCouponInput] = useState("");
   const [couponLoading, setCouponLoading] = useState(false);
+  const [couponError, setCouponError] = useState<string | null>(null);
   const [voucherInput, setVoucherInput] = useState("");
+  const [voucherError, setVoucherError] = useState<string | null>(null);
+  const [freeSaleConfirmOpen, setFreeSaleConfirmOpen] = useState(false);
+  const freeSaleConfirmedRef = useRef(false);
 
   // Customer search / create state
   const [customerSearch, setCustomerSearch] = useState("");
@@ -672,6 +725,58 @@ export function POSTab({
     return { productById: byId, barcodeIndex: byBarcode, indexedProducts: indexed };
   }, [products]);
 
+  const customerById = useMemo(
+    () => new Map(customers.map((c) => [c.id, c])),
+    [customers],
+  );
+
+  // Authoritative live validation of active draft items & assigned customer (P0-2)
+  const cartValidation = useMemo(() => {
+    const errors: string[] = [];
+    const invalidItemKeys = new Set<string>();
+    if (!db) return { valid: true, errors, invalidItemKeys };
+
+    if (activeTab.customerId && !customerById.has(activeTab.customerId)) {
+      errors.push("Assigned customer has been deleted.");
+    }
+
+    for (const item of activeTab.items) {
+      if (item.isCustom) continue;
+      const itemKey = `${item.productId}:${item.variantId || ""}`;
+      const prod = productById.get(item.productId);
+      if (!prod) {
+        invalidItemKeys.add(itemKey);
+        errors.push(`"${item.name}" is unavailable or archived.`);
+        continue;
+      }
+      if (prod.variants.length > 0) {
+        const variant = item.variantId
+          ? prod.variants.find((v) => v.id === item.variantId)
+          : prod.variants[0];
+        if (!variant) {
+          invalidItemKeys.add(itemKey);
+          errors.push(`"${item.name}" variant is no longer in catalog.`);
+          continue;
+        }
+        if (variant.stock <= 0 || item.quantity > variant.stock) {
+          invalidItemKeys.add(itemKey);
+          errors.push(
+            `"${item.name}" (${[variant.size, variant.color].filter(Boolean).join("/") || variant.sku}) has only ${variant.stock} in stock.`,
+          );
+        }
+      } else if (prod.stock <= 0 || item.quantity > prod.stock) {
+        invalidItemKeys.add(itemKey);
+        errors.push(`"${item.name}" has only ${prod.stock} in stock.`);
+      }
+    }
+
+    return {
+      valid: errors.length === 0,
+      errors,
+      invalidItemKeys,
+    };
+  }, [activeTab.customerId, activeTab.items, customerById, db, productById]);
+
   const tabTotalsById = useMemo(() => {
     const totalsMap = new Map<string, number>();
     for (const t of tabs) {
@@ -712,7 +817,9 @@ export function POSTab({
         (product.variants.length > 0
           ? product.variants.find(
               (v) => v.id === selectedVariantByProduct[product.id],
-            ) || product.variants[0]
+            ) ||
+            product.variants.find((v) => v.stock > 0) ||
+            product.variants[0]
           : undefined);
 
       const availableStock = targetVariant ? targetVariant.stock : product.stock;
@@ -916,6 +1023,7 @@ export function POSTab({
     const code = couponInput.trim().toUpperCase();
     if (!code) return;
     setCouponLoading(true);
+    setCouponError(null);
     try {
       const data = await apiFetch<{
         valid: boolean;
@@ -932,7 +1040,9 @@ export function POSTab({
         }),
       });
       if (!data.valid || !data.coupon) {
-        toast.warning(data.message || "Coupon cannot be applied.");
+        const msg = data.message || `Coupon "${code}" cannot be applied.`;
+        setCouponError(msg);
+        toast.warning(msg);
         return;
       }
       updateActiveTab((tab) => ({
@@ -941,9 +1051,10 @@ export function POSTab({
         finalPaidOverride: "",
       }));
       setCouponInput("");
+      setCouponError(null);
       toast.success(data.message || `Coupon ${code} applied`);
-    } catch {
-      // toast handled by apiFetch
+    } catch (err) {
+      setCouponError(err instanceof Error ? err.message : `Coupon "${code}" is invalid.`);
     } finally {
       setCouponLoading(false);
     }
@@ -954,11 +1065,15 @@ export function POSTab({
     if (!code) return;
     const found = vouchers.find((v) => v.code.toUpperCase() === code);
     if (!found) {
-      toast.error(`Return voucher "${code}" not found.`);
+      const msg = `Voucher "${code}" not found.`;
+      setVoucherError(msg);
+      toast.error(msg);
       return;
     }
     if (found.status !== "active" || found.remainingBalance <= 0) {
-      toast.warning(`Voucher "${code}" is ${found.status} with ₹0 balance.`);
+      const msg = `Voucher "${code}" is ${found.status} with ₹0 balance.`;
+      setVoucherError(msg);
+      toast.warning(msg);
       return;
     }
     updateActiveTab((tab) => ({
@@ -973,6 +1088,7 @@ export function POSTab({
       customerPhone: found.customerPhone || tab.customerPhone,
     }));
     setVoucherInput("");
+    setVoucherError(null);
     toast.success(
       `Applied voucher ${found.code} (Balance: ${formatINR(found.remainingBalance)})`,
     );
@@ -1438,18 +1554,74 @@ export function POSTab({
       const html = isA4
         ? buildA4InvoiceHtml({ posSale: sale, settings })
         : buildThermalReceiptHtml({ sale, settings });
-      void printHtmlDocument(html, {
-        pageSize: isA4 ? "a4" : "thermal-80",
-        title: sale.invoiceNumber,
-      });
+      if (typeof window.requestAnimationFrame === "function") {
+        window.requestAnimationFrame(() => {
+          setTimeout(() => {
+            void printHtmlDocument(html, {
+              pageSize: isA4 ? "a4" : "thermal-80",
+              title: sale.invoiceNumber,
+              isAuto: true,
+            });
+          }, 180);
+        });
+      }
     },
     [db?.settings],
   );
+
+  const negativeCheckoutError = useMemo(() => {
+    if (activeTab.discountType === "percentage" && Number(activeTab.discountValue) < 0) {
+      return "Discount percentage cannot be negative.";
+    }
+    if (
+      activeTab.finalPaidOverride.trim() !== "" &&
+      Number.parseFloat(activeTab.finalPaidOverride) < 0
+    ) {
+      return "Final pay amount cannot be negative.";
+    }
+    if (
+      activeTab.paymentMethod === "Cash" &&
+      activeTab.cashTendered.trim() !== "" &&
+      Number.parseFloat(activeTab.cashTendered) < 0
+    ) {
+      return "Cash received cannot be negative.";
+    }
+    if (activeTab.paymentMethod === "Split") {
+      const sc = Number.parseFloat(activeTab.splitCash || "0");
+      const su = Number.parseFloat(activeTab.splitUpi || "0");
+      const sk = Number.parseFloat(activeTab.splitCard || "0");
+      if (
+        (activeTab.splitCash.trim() !== "" && sc < 0) ||
+        (activeTab.splitUpi.trim() !== "" && su < 0) ||
+        (activeTab.splitCard.trim() !== "" && sk < 0)
+      ) {
+        return "Split tender amounts cannot be negative.";
+      }
+    }
+    return null;
+  }, [
+    activeTab.discountType,
+    activeTab.discountValue,
+    activeTab.finalPaidOverride,
+    activeTab.paymentMethod,
+    activeTab.cashTendered,
+    activeTab.splitCash,
+    activeTab.splitUpi,
+    activeTab.splitCard,
+  ]);
 
   const handleCompleteSale = async () => {
     if (submittingSaleRef.current) return;
     if (activeTab.items.length === 0) {
       toast.error("POS cart is empty.");
+      return;
+    }
+    if (!cartValidation.valid) {
+      toast.error(cartValidation.errors[0] || "Fix invalid or out-of-stock cart items before billing.");
+      return;
+    }
+    if (negativeCheckoutError) {
+      toast.error(negativeCheckoutError);
       return;
     }
 
@@ -1501,6 +1673,12 @@ export function POSTab({
       activeTab.finalPaidOverride.trim() !== "" &&
       Number.isFinite(overrideVal) &&
       overrideVal >= 0;
+
+    if (pricing.total <= 0 && !freeSaleConfirmedRef.current) {
+      setFreeSaleConfirmOpen(true);
+      return;
+    }
+    freeSaleConfirmedRef.current = false;
 
     const idempotencyKey = activeTab.idempotencyKey || makeIdempotencyKey();
     const cashTenderedNum =
@@ -1603,6 +1781,18 @@ export function POSTab({
       };
 
       const completedSale = localPreviewSale;
+      const clearedForStorage = serializeDraftTabsForStorage(
+        tabs.map((t) =>
+          t.id === activeTab.id ? { ...resetTabForNewSale(t), step: "success", completedSale } : t,
+        ),
+      );
+      if (typeof window !== "undefined") {
+        try {
+          window.localStorage.setItem(POS_TABS_STORAGE_KEY, JSON.stringify(clearedForStorage));
+        } catch {
+          // ignore storage quota errors
+        }
+      }
       updateActiveTab((tab) => ({
         ...resetTabForNewSale(tab),
         step: "success",
@@ -1633,6 +1823,24 @@ export function POSTab({
       );
 
       const completedSale = data.sale;
+      const clearedForStorage = serializeDraftTabsForStorage(
+        tabs.map((t) =>
+          t.id === activeTab.id ? { ...resetTabForNewSale(t), step: "success", completedSale } : t,
+        ),
+      );
+      if (typeof window !== "undefined") {
+        try {
+          window.localStorage.setItem(POS_TABS_STORAGE_KEY, JSON.stringify(clearedForStorage));
+        } catch {
+          // ignore storage quota errors
+        }
+      }
+      setCustomerModalOpen(false);
+      setCustomModalOpen(false);
+      setCameraOpen(false);
+      setThermalOpen(false);
+      setA4Open(false);
+      setLabelsOpen(false);
       updateActiveTab((tab) => ({
         ...resetTabForNewSale(tab),
         step: "success",
@@ -1709,6 +1917,37 @@ export function POSTab({
     () => encodeCode128B(detailProduct?.barcode || detailProduct?.sku || "TEENA"),
     [detailProduct],
   );
+
+  if (!db) {
+    return (
+      <div className="flex flex-col items-center justify-center rounded-2xl border border-border bg-card p-10 text-center shadow-[var(--shadow-card)] min-h-[320px]">
+        {loading ? (
+          <>
+            <Loader2 className="size-8 animate-spin text-primary mb-3" />
+            <p className="text-sm font-bold text-foreground">Loading POS counter...</p>
+            <p className="text-xs text-muted-foreground mt-1">
+              Syncing products, variants, and customer credits
+            </p>
+          </>
+        ) : (
+          <>
+            <AlertTriangle className="size-8 text-amber-600 mb-3" />
+            <p className="text-sm font-bold text-foreground">
+              {error || "Unable to load POS data"}
+            </p>
+            <button
+              type="button"
+              onClick={() => void retryBootstrap()}
+              className="mt-4 inline-flex items-center gap-1.5 rounded-xl bg-primary px-4 py-2 text-xs font-bold text-primary-foreground hover:bg-[var(--primary-hover)] cursor-pointer"
+            >
+              <RefreshCw className="size-3.5" />
+              <span>Retry Connection</span>
+            </button>
+          </>
+        )}
+      </div>
+    );
+  }
 
   return (
     <div className="flex flex-col gap-4">
@@ -2025,9 +2264,19 @@ export function POSTab({
                 </div>
               ) : (
                 filteredProducts.slice(0, 10).map((p, sIdx) => {
+                  const qLower = searchQuery.trim().toLowerCase();
                   const selectedVar =
                     p.variants.length > 0
                       ? p.variants.find((v) => v.id === selectedVariantByProduct[p.id]) ||
+                        (qLower
+                          ? p.variants.find(
+                              (v) =>
+                                v.stock > 0 &&
+                                (v.sku?.toLowerCase().includes(qLower) ||
+                                  v.barcode?.toLowerCase().includes(qLower)),
+                            )
+                          : undefined) ||
+                        p.variants.find((v) => v.stock > 0) ||
                         p.variants[0]
                       : undefined;
                   const activeStock = selectedVar ? selectedVar.stock : p.stock;
@@ -2053,6 +2302,16 @@ export function POSTab({
                       }`}
                     >
                       <div className="min-w-0 flex items-center gap-2">
+                        {p.image ? (
+                          <img
+                            src={p.image}
+                            alt={p.name}
+                            onError={(e) => {
+                              e.currentTarget.style.display = "none";
+                            }}
+                            className="size-7 rounded-lg object-cover border border-border shrink-0"
+                          />
+                        ) : null}
                         <span className="font-bold text-foreground truncate">{p.name}</span>
                         <span className="hidden sm:inline font-mono text-[10.5px] text-muted-foreground shrink-0">
                           {selectedVar?.sku || p.sku}
@@ -2201,6 +2460,16 @@ export function POSTab({
                           <div className="flex items-start justify-between gap-2">
                             <div className="min-w-0">
                               <div className="flex flex-wrap items-center gap-1.5">
+                                {(item.image || prod?.image) ? (
+                                  <img
+                                    src={item.image || prod?.image}
+                                    alt={item.name}
+                                    onError={(e) => {
+                                      e.currentTarget.style.display = "none";
+                                    }}
+                                    className="size-7 rounded-lg object-cover border border-border shrink-0"
+                                  />
+                                ) : null}
                                 <button
                                   type="button"
                                   onClick={() => {
@@ -2323,7 +2592,17 @@ export function POSTab({
                             <React.Fragment key={`${item.productId}-${item.variantId || ""}-${idx}`}>
                               <tr className="hover:bg-[var(--surface-subtle)]/40 transition-colors">
                                 <td className="py-3 px-3">
-                                  <div className="flex items-center gap-1.5">
+                                  <div className="flex items-center gap-2">
+                                    {(item.image || prod?.image) ? (
+                                      <img
+                                        src={item.image || prod?.image}
+                                        alt={item.name}
+                                        onError={(e) => {
+                                          e.currentTarget.style.display = "none";
+                                        }}
+                                        className="size-7 rounded-lg object-cover border border-border shrink-0"
+                                      />
+                                    ) : null}
                                     <p className="font-extrabold text-foreground">
                                       {item.name}
                                       {[item.size, item.color].filter(Boolean).length > 0
@@ -2413,6 +2692,22 @@ export function POSTab({
                     </table>
                   </div>
 
+                  {!cartValidation.valid && (
+                    <div className="rounded-xl border border-rose-500/35 bg-rose-500/10 px-3.5 py-2.5 text-xs text-rose-800 dark:text-rose-200 flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <p className="font-extrabold">Cannot checkout — stock or customer issue:</p>
+                        <p className="text-[11px]">{cartValidation.errors[0]}</p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => updateActiveTab((tab) => resetTabForNewSale(tab))}
+                        className="rounded-lg bg-rose-600 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-rose-700 cursor-pointer"
+                      >
+                        Reset Cart
+                      </button>
+                    </div>
+                  )}
+
                   {/* Bottom Action Bar */}
                   <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-3">
                     <div>
@@ -2443,8 +2738,9 @@ export function POSTab({
                       </button>
                       <button
                         type="button"
+                        disabled={!cartValidation.valid}
                         onClick={() => updateActiveTab((t) => ({ ...t, step: "checkout" }))}
-                        className="inline-flex items-center gap-1.5 rounded-xl bg-primary px-5 py-2.5 text-sm font-extrabold text-primary-foreground shadow-xs hover:bg-[var(--primary-hover)] transition cursor-pointer"
+                        className="inline-flex items-center gap-1.5 rounded-xl bg-primary px-5 py-2.5 text-sm font-extrabold text-primary-foreground shadow-xs hover:bg-[var(--primary-hover)] disabled:opacity-45 transition cursor-pointer"
                       >
                         <span>Proceed to Checkout</span>
                         <ChevronRight className="size-4" />
@@ -2618,7 +2914,7 @@ export function POSTab({
                             value={activeTab.discountValue || ""}
                             onChange={(e) => {
                               const raw = e.target.value;
-                              const num = Math.max(0, Math.min(100, Number(raw) || 0));
+                              const num = Math.min(100, Number(raw) || 0);
                               updateActiveTab((t) => ({
                                 ...t,
                                 discountType: "percentage",
@@ -2689,14 +2985,14 @@ export function POSTab({
                                 return;
                               }
                               const num = Number(raw);
-                              const clamped = Number.isFinite(num)
-                                ? String(Math.max(0, Math.min(pricing.subtotal, num)))
+                              const normalized = Number.isFinite(num)
+                                ? String(Math.min(pricing.subtotal, num))
                                 : "";
                               updateActiveTab((t) => ({
                                 ...t,
                                 discountType: "none",
                                 discountValue: 0,
-                                finalPaidOverride: clamped,
+                                finalPaidOverride: normalized,
                                 appliedCoupon: null,
                               }));
                             }}
@@ -2958,28 +3254,43 @@ export function POSTab({
                     </button>
                   </div>
                 ) : (
-                  <div className="flex items-center gap-1.5">
-                    <input
-                      type="text"
-                      value={voucherInput}
-                      onChange={(e) => setVoucherInput(e.target.value.toUpperCase())}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter" && voucherInput.trim()) {
-                          e.preventDefault();
-                          handleApplyVoucherManual();
-                        }
-                      }}
-                      placeholder="Return Voucher (TC-CR-XXXX)"
-                      className="flex-1 rounded-lg border border-[var(--input)] bg-card px-2.5 py-1.5 font-mono text-xs font-semibold uppercase text-foreground outline-none focus:border-primary"
-                    />
-                    <button
-                      type="button"
-                      disabled={!voucherInput.trim()}
-                      onClick={handleApplyVoucherManual}
-                      className="rounded-lg border border-[var(--border-strong)] bg-card px-3 py-1.5 text-xs font-bold text-foreground hover:bg-[var(--surface-hover)] disabled:opacity-45 transition cursor-pointer"
-                    >
-                      Apply
-                    </button>
+                  <div className="space-y-1.5">
+                    <div className="flex items-center gap-1.5">
+                      <input
+                        type="text"
+                        value={voucherInput}
+                        onChange={(e) => {
+                          setVoucherInput(e.target.value.toUpperCase());
+                          if (voucherError) setVoucherError(null);
+                        }}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter" && voucherInput.trim()) {
+                            e.preventDefault();
+                            handleApplyVoucherManual();
+                          }
+                        }}
+                        placeholder="Return Voucher (TC-CR-XXXX)"
+                        className="flex-1 rounded-lg border border-[var(--input)] bg-card px-2.5 py-1.5 font-mono text-xs font-semibold uppercase text-foreground outline-none focus:border-primary"
+                      />
+                      <button
+                        type="button"
+                        disabled={!voucherInput.trim()}
+                        onClick={handleApplyVoucherManual}
+                        className="rounded-lg border border-[var(--border-strong)] bg-card px-3 py-1.5 text-xs font-bold text-foreground hover:bg-[var(--surface-hover)] disabled:opacity-45 transition cursor-pointer"
+                      >
+                        Apply
+                      </button>
+                    </div>
+                    {voucherError && (
+                      <p className="text-[11px] font-bold text-rose-600 dark:text-rose-400">
+                        {voucherError}
+                      </p>
+                    )}
+                    {couponError && (
+                      <p className="text-[11px] font-bold text-rose-600 dark:text-rose-400">
+                        {couponError}
+                      </p>
+                    )}
                   </div>
                 )}
               </div>
@@ -3353,10 +3664,16 @@ export function POSTab({
                     </div>
                   </div>
 
+                  {(!cartValidation.valid || negativeCheckoutError) && (
+                    <div className="rounded-xl border border-rose-500/35 bg-rose-500/10 px-3 py-2 text-[11px] font-bold text-rose-800 dark:text-rose-200">
+                      {negativeCheckoutError || cartValidation.errors[0]}
+                    </div>
+                  )}
+
                   {/* ✓ Complete Sale */}
                   <button
                     type="button"
-                    disabled={submittingSale}
+                    disabled={submittingSale || !cartValidation.valid || Boolean(negativeCheckoutError)}
                     onClick={() => void handleCompleteSale()}
                     className="w-full rounded-xl bg-primary py-3 text-sm font-extrabold text-primary-foreground shadow-xs hover:bg-[var(--primary-hover)] disabled:opacity-50 transition cursor-pointer tabular-nums"
                   >
@@ -3930,6 +4247,20 @@ export function POSTab({
         }}
       />
 
+      <ConfirmDialog
+        open={freeSaleConfirmOpen}
+        variant="warning"
+        title="Confirm ₹0 / 100% Discounted Sale?"
+        message={`This invoice has a payable total of ₹0 (Subtotal ${formatINR(pricing.subtotal)}, Discount ${formatINR(pricing.discountAmount)}). Continue recording this zero-value sale?`}
+        confirmLabel="Confirm ₹0 Sale"
+        onCancel={() => setFreeSaleConfirmOpen(false)}
+        onConfirm={() => {
+          setFreeSaleConfirmOpen(false);
+          freeSaleConfirmedRef.current = true;
+          void handleCompleteSale();
+        }}
+      />
+
       {/* Print Modals */}
       <ThermalReceipt
         open={thermalOpen}
@@ -4117,6 +4448,7 @@ export function OneStepExchangeModal({
   const [replacementItems, setReplacementItems] = useState<ExchangeReplacementItem[]>([]);
   const [editedCustomerGstin, setEditedCustomerGstin] = useState<string | null>(null);
   const [paymentMethod, setPaymentMethod] = useState<"Cash" | "UPI" | "Card" | "Split">("Cash");
+  const [remainderRefundMethod, setRemainderRefundMethod] = useState<"Cash" | "UPI" | "StoreCredit">("Cash");
   const [splitCash, setSplitCash] = useState("");
   const [splitUpi, setSplitUpi] = useState("");
   const [splitCard, setSplitCard] = useState("");
@@ -4144,6 +4476,7 @@ export function OneStepExchangeModal({
     setReplacementItems([]);
     setEditedCustomerGstin(null);
     setPaymentMethod("Cash");
+    setRemainderRefundMethod("Cash");
     setSplitCash("");
     setSplitUpi("");
     setSplitCard("");
@@ -4391,6 +4724,7 @@ export function OneStepExchangeModal({
             hsnCode: i.hsnCode,
           })),
           paymentMethod,
+          remainderRefundMethod: remainderCredit > 0 ? remainderRefundMethod : "StoreCredit",
           splitBreakdown,
           customerGstin: normalizedGstin || undefined,
           restockItems,
@@ -4869,9 +5203,33 @@ export function OneStepExchangeModal({
                     )}
                   </>
                 ) : remainderCredit > 0 ? (
-                  <div className="flex justify-between border-t border-border pt-1.5 font-black text-sm text-emerald-700 dark:text-emerald-400">
-                    <span>Remainder Store Credit Voucher</span>
-                    <span className="tabular-nums">{formatINR(remainderCredit)}</span>
+                  <div className="space-y-2 border-t border-border pt-1.5">
+                    <div className="flex justify-between font-black text-sm text-emerald-700 dark:text-emerald-400">
+                      <span>Refund Customer Difference</span>
+                      <span className="tabular-nums">{formatINR(remainderCredit)}</span>
+                    </div>
+                    <div className="grid grid-cols-3 gap-1.5">
+                      {(
+                        [
+                          { id: "Cash", label: "Cash Refund" },
+                          { id: "UPI", label: "UPI Refund" },
+                          { id: "StoreCredit", label: "Credit Voucher" },
+                        ] as const
+                      ).map((rm) => (
+                        <button
+                          key={rm.id}
+                          type="button"
+                          onClick={() => setRemainderRefundMethod(rm.id)}
+                          className={`rounded-lg border py-1.5 text-[11px] font-bold cursor-pointer ${
+                            remainderRefundMethod === rm.id
+                              ? "border-emerald-600 bg-emerald-600 text-white"
+                              : "border-border bg-[var(--surface-subtle)] text-foreground"
+                          }`}
+                        >
+                          {rm.label}
+                        </button>
+                      ))}
+                    </div>
                   </div>
                 ) : (
                   <div className="flex justify-between border-t border-border pt-1.5 font-black text-sm text-emerald-700 dark:text-emerald-400">

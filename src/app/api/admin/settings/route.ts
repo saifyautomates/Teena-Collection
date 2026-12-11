@@ -45,6 +45,9 @@ const BOOLEAN_SETTINGS_KEYS: Array<keyof StoreSettings> = [
   "featureUrgencyBadges",
   "featureSwatches",
   "featureStickyCart",
+  "notificationLowStockAlerts",
+  "notificationPosAlerts",
+  "notificationOrderAlerts",
 ];
 
 function parseNonNegativeNumber(value: unknown, fallback: number): number | null {
@@ -97,6 +100,10 @@ export async function PUT(req: Request) {
         body.urgencyDispatchCutoffHour,
         db.settings.urgencyDispatchCutoffHour,
       );
+      const lowStockThresholdRaw = parseNonNegativeNumber(
+        body.defaultLowStockThreshold,
+        db.settings.defaultLowStockThreshold ?? 5,
+      );
 
       if (
         freeDeliveryThreshold === null ||
@@ -104,9 +111,11 @@ export async function PUT(req: Request) {
         codFee === null ||
         codMinOrder === null ||
         codMaxOrder === null ||
-        urgencyRaw === null
+        urgencyRaw === null ||
+        lowStockThresholdRaw === null ||
+        lowStockThresholdRaw < 1
       ) {
-        return { error: "Numeric settings must be valid non-negative numbers.", status: 400 as const };
+        return { error: "Numeric settings must be valid numbers (Low-stock threshold >= 1).", status: 400 as const };
       }
 
       const nextSettings: StoreSettings = {
@@ -117,6 +126,7 @@ export async function PUT(req: Request) {
         codMinOrder,
         codMaxOrder,
         urgencyDispatchCutoffHour: Math.min(23, Math.floor(urgencyRaw)),
+        defaultLowStockThreshold: Math.max(1, Math.floor(lowStockThresholdRaw)),
       };
 
       for (const key of STRING_SETTINGS_KEYS) {

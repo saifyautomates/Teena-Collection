@@ -13,6 +13,7 @@ import {
 import { useAdminStore } from "@/lib/admin-store";
 import type { POSSale } from "@/lib/types";
 import { formatINR } from "@/lib/pricing";
+import { getEffectiveSaleReturnStatus } from "@/lib/financial-reporting";
 import { formatISTDateTime, toEpochMs } from "@/lib/date-utils";
 import { useToast } from "@/components/admin/ui/Toast";
 
@@ -39,8 +40,11 @@ export function CancelSaleTab() {
   }, [db?.posSales]);
 
   const activeSales = useMemo(
-    () => allSales.filter((s) => s.status !== "voided"),
-    [allSales],
+    () =>
+      allSales.filter(
+        (s) => getEffectiveSaleReturnStatus(s, db?.posReturns || []) === "completed",
+      ),
+    [allSales, db?.posReturns],
   );
 
   const cancelledSales = useMemo(

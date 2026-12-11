@@ -4,10 +4,12 @@ import {
   jsonOk,
   jsonError,
   generateId,
-  generateBarcode13,
+  generateUniqueBarcode13,
+  pushAdminNotification,
   syncProductStockFromVariants,
 } from "@/lib/db";
 import { nowISO, slugify } from "@/lib/date-utils";
+import { findDuplicateBarcodeConflict } from "@/lib/pricing";
 import { isSafeMediaUrl } from "@/lib/url-safety";
 import type { ProductGalleryItem, ProductVariant } from "@/lib/types";
 
@@ -122,7 +124,50 @@ export async function PATCH(
         prod.slug = nextSlug || prod.slug;
       }
       if (body.brand !== undefined) prod.brand = String(body.brand).trim();
-      if (body.barcode !== undefined) prod.barcode = String(body.barcode).trim() || prod.barcode;
+      const nextParentBarcode =
+        body.barcode !== undefined ? String(body.barcode).trim() : prod.barcode;
+      if (body.barcode !== undefined && !nextParentBarcode) {
+        return { error: "Barcode cannot be empty.", status: 400 as const };
+      }
+
+      const generatedUsed = new Set<string>();
+      if (nextParentBarcode) generatedUsed.add(nextParentBarcode.toUpperCase());
+
+      let nextVariants: ProductVariant[] | undefined;
+      if (Array.isArray(body.variants)) {
+        nextVariants = body.variants.map((v: Partial<ProductVariant>, i: number) => {
+          const explicitVarBc = String(v.barcode || "").trim();
+          const varBc =
+            explicitVarBc || generateUniqueBarcode13(db.products, generatedUsed);
+          generatedUsed.add(varBc.toUpperCase());
+          return {
+            id: v.id || generateId("var"),
+            size: String(v.size || "Free Size"),
+            color: String(v.color || "Classic"),
+            colorHex: v.colorHex ? String(v.colorHex) : undefined,
+            sku: String(v.sku || `${prod.sku}-V${i + 1}`).toUpperCase(),
+            barcode: varBc,
+            stock: Math.max(0, Math.floor(Number(v.stock ?? 0))),
+            priceOverride:
+              v.priceOverride !== undefined && Number(v.priceOverride) > 0
+                ? Number(v.priceOverride)
+                : undefined,
+          };
+        });
+      }
+
+      if (body.barcode !== undefined || Array.isArray(body.variants)) {
+        const barcodeConflict = findDuplicateBarcodeConflict(db.products, {
+          excludeProductId: id,
+          barcode: nextParentBarcode,
+          variantBarcodes: (nextVariants || prod.variants || []).map((v) => v.barcode),
+        });
+        if (barcodeConflict) {
+          return { error: barcodeConflict, status: 409 as const };
+        }
+      }
+
+      if (body.barcode !== undefined) prod.barcode = nextParentBarcode;
       if (body.collectionTag !== undefined) prod.collectionTag = body.collectionTag || undefined;
 
       if (body.categoryId !== undefined || body.category !== undefined) {
@@ -164,20 +209,8 @@ export async function PATCH(
         prod.relatedProductIds = body.relatedProductIds.map(String);
       }
 
-      if (Array.isArray(body.variants)) {
-        prod.variants = body.variants.map((v: Partial<ProductVariant>, i: number) => ({
-          id: v.id || generateId("var"),
-          size: String(v.size || "Free Size"),
-          color: String(v.color || "Classic"),
-          colorHex: v.colorHex ? String(v.colorHex) : undefined,
-          sku: String(v.sku || `${prod.sku}-V${i + 1}`).toUpperCase(),
-          barcode: String(v.barcode || generateBarcode13()),
-          stock: Math.max(0, Math.floor(Number(v.stock ?? 0))),
-          priceOverride:
-            v.priceOverride !== undefined && Number(v.priceOverride) > 0
-              ? Number(v.priceOverride)
-              : undefined,
-        }));
+      if (nextVariants !== undefined) {
+        prod.variants = nextVariants;
       }
 
       const prevStock = prod.stock;
@@ -213,8 +246,7 @@ export async function PATCH(
 
       const isStockOnly =
         body.stock !== undefined && body.name === undefined && body.price === undefined;
-      db.notifications.unshift({
-        id: generateId("notif"),
+      pushAdminNotification(db, {
         channel: "system",
         title: isStockOnly
           ? `Stock Quantity Updated: ${prod.name}`
@@ -225,13 +257,26 @@ export async function PATCH(
             : `${prod.sku} · ₹${prod.price.toLocaleString("en-IN")} · Stock ${prod.stock}`,
         targetTab: "products",
         entityId: prod.id,
-        isRead: false,
+        createdAt: prod.updatedAt,
+      });
+
+      db.activities.unshift({
+        id: generateId("act"),
+        type: "product",
+        title: isStockOnly
+          ? `Updated Stock: ${prod.sku}`
+          : `Updated Product: ${prod.sku}`,
+        detail:
+          prevStock !== prod.stock
+            ? `${prod.name} · Stock ${prevStock} → ${prod.stock}`
+            : `${prod.name} · ₹${prod.price.toLocaleString("en-IN")}`,
+        actor: auth.admin.name,
         createdAt: prod.updatedAt,
       });
 
       return {
         product: prod,
-        notifications: db.notifications.slice(0, 30),
+        notifications: db.notifications,
         status: 200 as const,
       };
     });
@@ -259,13 +304,12 @@ export async function DELETE(
     if (!prod) return null;
     const ts = nowISO();
     db.products = db.products.filter((p) => p.id !== id);
-    db.notifications.unshift({
-      id: generateId("notif"),
+    pushAdminNotification(db, {
       channel: "system",
       title: `Product Deleted: ${prod.name}`,
       description: `${prod.sku} removed from catalog by ${auth.admin.name}.`,
       targetTab: "products",
-      isRead: false,
+      entityId: prod.id,
       createdAt: ts,
     });
     db.activities.unshift({

@@ -64,11 +64,10 @@ export async function POST(req: Request) {
       }
 
       const ts = nowISO();
+      db.posReturns = db.posReturns.filter((r) => !idSet.has(r.id));
       for (const ret of targets) {
         reverseReturnSideEffects(db, ret, ts);
       }
-
-      db.posReturns = db.posReturns.filter((r) => !idSet.has(r.id));
 
       db.activities.unshift({
         id: generateId("act"),

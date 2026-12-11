@@ -35,7 +35,8 @@ import {
 } from "@/lib/financial-reporting";
 import { formatINR, round2 } from "@/lib/pricing";
 import { formatISTDateTime, toEpochMs } from "@/lib/date-utils";
-import type { DatePreset, Order, Product, SalesChannel } from "@/lib/types";
+import type { DatePreset, Order, POSSale, Product, SalesChannel } from "@/lib/types";
+import { CollectDueModal } from "@/components/admin/CollectDueModal";
 
 interface RevenueLineRow {
   rowKey: string;
@@ -126,6 +127,7 @@ export function DashboardDrillDown({
   // Visitors Clear Confirmation
   const [confirmClearVisitors, setConfirmClearVisitors] = useState(false);
   const [clearingVisitors, setClearingVisitors] = useState(false);
+  const [collectDueSale, setCollectDueSale] = useState<POSSale | null>(null);
 
   const orders = useMemo(() => db?.orders || [], [db?.orders]);
   const posSales = useMemo(() => db?.posSales || [], [db?.posSales]);
@@ -615,7 +617,7 @@ export function DashboardDrillDown({
                 className="pointer-events-none absolute inset-x-0 top-0 h-[3px] bg-gradient-to-r from-indigo-500 to-violet-500"
               />
               <p className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
-                Online Store Revenue
+                Online Store Revenue (Gross)
               </p>
               <p className="mt-1 text-xl font-black text-indigo-700 dark:text-indigo-300 tabular-nums">
                 {formatINR(metrics.onlineGrossSales)}
@@ -630,13 +632,13 @@ export function DashboardDrillDown({
                 className="pointer-events-none absolute inset-x-0 top-0 h-[3px] bg-gradient-to-r from-teal-500 to-emerald-500"
               />
               <p className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
-                Offline POS Revenue
+                Offline POS Revenue (Gross)
               </p>
               <p className="mt-1 text-xl font-black text-teal-700 dark:text-teal-300 tabular-nums">
                 {formatINR(metrics.posGrossSales)}
               </p>
               <p className="text-[11px] text-muted-foreground mt-0.5 tabular-nums">
-                {metrics.posSalesCount} invoices · Credit used: {formatINR(metrics.creditUsed)}
+                {metrics.posSalesCount} active bills · Returns: -{formatINR(metrics.totalReturns)} · Credit: {formatINR(metrics.creditUsed)}
               </p>
             </div>
             <div className="relative overflow-hidden rounded-2xl border border-emerald-500/35 bg-emerald-500/[0.08] p-4 shadow-xs">
@@ -935,10 +937,10 @@ export function DashboardDrillDown({
               className="pointer-events-none absolute inset-x-0 top-0 h-[3px] bg-gradient-to-r from-teal-500 to-emerald-500"
             />
             <p className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
-              Offline POS Sales
+              Offline POS Sales (Net)
             </p>
             <p className="mt-1 text-xl font-black text-teal-700 dark:text-teal-300 tabular-nums">
-              {validPosSales.length} bills · {formatINR(metrics.posGrossSales)}
+              {metrics.posSalesCount} active bills · {formatINR(metrics.netSales)}
             </p>
           </div>
           <div className="relative overflow-hidden rounded-2xl border border-border bg-[var(--surface-subtle)] p-4 shadow-xs">
@@ -1325,12 +1327,13 @@ export function DashboardDrillDown({
                 <th className="px-4 py-3">Payment</th>
                 <th className="px-4 py-3">Order Status</th>
                 <th className="px-4 py-3 text-right">Amount</th>
+                <th className="px-4 py-3 text-right">Action</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border/70">
               {filtered.length === 0 && filteredPosDue.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="py-10 text-center text-muted-foreground">
+                  <td colSpan={8} className="py-10 text-center text-muted-foreground">
                     No matching unpaid or pending orders.
                   </td>
                 </tr>
@@ -1368,6 +1371,15 @@ export function DashboardDrillDown({
                       </td>
                       <td className="px-4 py-3 text-right font-black text-rose-700 dark:text-rose-300 tabular-nums">
                         {formatINR(saleDue)}
+                      </td>
+                      <td className="px-4 py-3 text-right whitespace-nowrap">
+                        <button
+                          type="button"
+                          onClick={() => setCollectDueSale(sale)}
+                          className="inline-flex items-center gap-1 rounded-lg bg-rose-600 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-rose-700 cursor-pointer transition"
+                        >
+                          Collect Due
+                        </button>
                       </td>
                     </tr>
                   ))}
@@ -1421,6 +1433,7 @@ export function DashboardDrillDown({
                     <td className="px-4 py-3 text-right font-black text-rose-700 dark:text-rose-300 tabular-nums">
                       {formatINR(o.total)}
                     </td>
+                    <td className="px-4 py-3 text-right text-muted-foreground">—</td>
                   </tr>
                 ))}
                 </>
@@ -1434,9 +1447,14 @@ export function DashboardDrillDown({
 
   const renderInventoryDrilldown = (mode: "stock" | "low_stock" | "active-catalog") => {
     const q = deferredSearch.toLowerCase().trim();
+    const defaultLowAt = Math.max(1, db?.settings?.defaultLowStockThreshold || 5);
     const baseList =
       mode === "low_stock"
-        ? products.filter((p) => p.isActive && p.stock <= Math.max(1, p.lowStockAt || 5))
+        ? products.filter((p) => {
+            if (!p.isActive) return false;
+            const lowAt = Math.max(1, p.lowStockAt || defaultLowAt);
+            return p.stock <= lowAt || (p.variants || []).some((v) => v.stock <= lowAt);
+          })
         : mode === "active-catalog"
           ? products.filter((p) => p.isActive)
           : products;
@@ -1647,9 +1665,11 @@ export function DashboardDrillDown({
                 </tr>
               ) : (
                 filtered.map((p) => {
-                  const lowAt = Math.max(1, p.lowStockAt || 5);
-                  const isOut = p.stock <= 0;
-                  const isLow = p.stock > 0 && p.stock <= lowAt;
+                  const lowAt = Math.max(1, p.lowStockAt || db?.settings?.defaultLowStockThreshold || 5);
+                  const zeroVarCount = (p.variants || []).filter((v) => v.stock <= 0).length;
+                  const lowVarCount = (p.variants || []).filter((v) => v.stock > 0 && v.stock <= lowAt).length;
+                  const isOut = p.stock <= 0 || zeroVarCount > 0;
+                  const isLow = !isOut && (p.stock <= lowAt || lowVarCount > 0);
                   const isBusy = busyProductId === p.id;
                   const isEditingThis = editingStockId === p.id;
 
@@ -1805,6 +1825,11 @@ export function DashboardDrillDown({
                               <Plus className="size-3" />
                             </button>
                           </div>
+                        )}
+                        {(zeroVarCount > 0 || lowVarCount > 0) && (
+                          <p className="mt-1 text-[10px] font-bold text-rose-700 dark:text-rose-300 tabular-nums">
+                            {zeroVarCount > 0 ? `${zeroVarCount} var out` : `${lowVarCount} var low`}
+                          </p>
                         )}
                       </td>
                       <td className="px-4 py-3 text-right font-extrabold text-emerald-700 dark:text-emerald-300 tabular-nums">
@@ -2129,6 +2154,12 @@ export function DashboardDrillDown({
         loading={clearingVisitors}
         onConfirm={() => void handleClearVisitors()}
         onCancel={() => setConfirmClearVisitors(false)}
+      />
+
+      <CollectDueModal
+        sale={collectDueSale}
+        posReturns={posReturns}
+        onClose={() => setCollectDueSale(null)}
       />
     </div>
   );

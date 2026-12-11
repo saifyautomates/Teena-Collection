@@ -61,8 +61,8 @@ export async function DELETE(
     }
 
     const ts = nowISO();
-    reverseReturnSideEffects(db, target, ts);
     db.posReturns = db.posReturns.filter((r) => r.id !== id);
+    reverseReturnSideEffects(db, target, ts);
 
     db.activities.unshift({
       id: generateId("act"),

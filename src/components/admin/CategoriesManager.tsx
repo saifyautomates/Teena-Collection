@@ -15,7 +15,7 @@ import { useAdminStore } from "@/lib/admin-store";
 import { useToast } from "@/components/admin/ui/Toast";
 import { ConfirmDialog } from "@/components/admin/ui/Overlays";
 import { MediaLibraryPicker } from "@/components/admin/MediaLibrary";
-import { slugify } from "@/lib/date-utils";
+import { sanitizeSlugInput, slugify } from "@/lib/date-utils";
 
 async function compressCategoryImage(file: File): Promise<File> {
   if (!file.type.startsWith("image/") || file.type === "image/svg+xml" || file.type === "image/gif") {
@@ -440,7 +440,7 @@ export function CategoriesManager() {
               onChange={(e) =>
                 setDraft((prev) => ({
                   ...prev,
-                  slug: slugify(e.target.value),
+                  slug: sanitizeSlugInput(e.target.value),
                   slugEdited: true,
                 }))
               }
@@ -702,7 +702,7 @@ function CategoryRowEditor({
         <input
           className={`${inputCls} font-mono text-xs`}
           value={row.slug}
-          onChange={(e) => onChange({ ...row, slug: slugify(e.target.value) })}
+          onChange={(e) => onChange({ ...row, slug: sanitizeSlugInput(e.target.value) })}
           aria-label={`Category slug for ${row.name}`}
           placeholder="category-slug"
         />

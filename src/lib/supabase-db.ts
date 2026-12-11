@@ -745,3 +745,64 @@ export async function saveSupabaseDb(
     typeof data?.updated_at === "string" ? data.updated_at : nextUpdatedAt;
   scheduleNormalizedSync(client, db);
 }
+
+const MEDIA_BUCKET = "product-media";
+let mediaBucketReady = false;
+
+async function ensureMediaBucket(client: SupabaseClient): Promise<void> {
+  if (mediaBucketReady) return;
+  const { error: getErr } = await client.storage.getBucket(MEDIA_BUCKET);
+  if (!getErr) {
+    mediaBucketReady = true;
+    return;
+  }
+  const { error: createErr } = await client.storage.createBucket(MEDIA_BUCKET, {
+    public: true,
+    fileSizeLimit: 6 * 1024 * 1024,
+  });
+  if (
+    createErr &&
+    !/already exists|duplicate|409/i.test(createErr.message || "")
+  ) {
+    throw new Error(`Supabase media bucket setup failed: ${createErr.message}`);
+  }
+  mediaBucketReady = true;
+}
+
+export async function uploadFileToSupabaseStorage({
+  buffer,
+  filename,
+  mimeType,
+}: {
+  buffer: Buffer;
+  filename: string;
+  mimeType: string;
+}): Promise<{ url: string; storagePath: string }> {
+  const client = getSupabaseClient();
+  await ensureMediaBucket(client);
+  const storagePath = `uploads/${filename}`;
+  const { error } = await client.storage
+    .from(MEDIA_BUCKET)
+    .upload(storagePath, buffer, {
+      contentType: mimeType,
+      cacheControl: "31536000",
+      upsert: false,
+    });
+  if (error) {
+    throw new Error(`Supabase media upload failed: ${error.message}`);
+  }
+  const { data } = client.storage.from(MEDIA_BUCKET).getPublicUrl(storagePath);
+  if (!data?.publicUrl) {
+    throw new Error("Supabase did not return a public URL for uploaded media.");
+  }
+  return { url: data.publicUrl, storagePath };
+}
+
+export async function deleteFileFromSupabaseStorage(storagePath: string): Promise<void> {
+  try {
+    const client = getSupabaseClient();
+    await client.storage.from(MEDIA_BUCKET).remove([storagePath]);
+  } catch {
+    // best-effort cleanup
+  }
+}

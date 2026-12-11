@@ -79,6 +79,33 @@ export function findMatchingSaleItemIndices(
   return { indices: [] };
 }
 
+export function recomputeSaleReturnState(
+  sale: POSSale,
+  allPosReturns: POSReturn[],
+): void {
+  let returnedAmt = 0;
+  for (const r of allPosReturns || []) {
+    if ((r as { isDeleted?: boolean }).isDeleted || r.posSaleId !== sale.id) continue;
+    returnedAmt = round2(returnedAmt + Math.max(0, Number(r.totalRefund || 0)));
+  }
+  sale.returnedAmount = returnedAmt;
+  const hasItems = Array.isArray(sale.items) && sale.items.length > 0;
+  const allItemsReturned =
+    hasItems &&
+    sale.items.every(
+      (si) => Math.max(0, Number(si.returnedQty || 0)) >= Math.max(0, Number(si.quantity || 0)),
+    );
+  const anyItemReturned =
+    hasItems && sale.items.some((si) => Math.max(0, Number(si.returnedQty || 0)) > 0);
+  if (allItemsReturned || (sale.total > 0 && returnedAmt >= sale.total - 0.01)) {
+    sale.returnStatus = "returned";
+  } else if (returnedAmt > 0.01 || anyItemReturned) {
+    sale.returnStatus = "partially_returned";
+  } else {
+    sale.returnStatus = "none";
+  }
+}
+
 export function generateUniqueVoucherCode(db: StoreDatabase): string | null {
   for (let attempt = 0; attempt < 20; attempt++) {
     const suffix = crypto.randomBytes(4).toString("hex").toUpperCase();
@@ -197,6 +224,8 @@ export function reverseReturnSideEffects(
         }
       }
     }
+    const remainingReturns = db.posReturns.filter((r) => r.id !== ret.id);
+    recomputeSaleReturnState(sale, remainingReturns);
   }
 
   if (ret.voucherCode) {

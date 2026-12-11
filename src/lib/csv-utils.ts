@@ -717,26 +717,43 @@ export function validateBulkImportRows(
       errors.push("Missing Category.");
     } else if (!matchedCat) {
       warnings.push(
-        `Category "${categoryRaw}" not in existing categories; will default to "${categories[0]?.name || "Designer Suits"}" or create match.`,
+        `New category "${categoryRaw}" will be created automatically on import.`,
       );
     }
 
     const cleanNum = (raw?: string) => (raw || "").replace(/[^\d.-]/g, "");
     const price = Number.parseFloat(cleanNum(first.price) || "0");
+    const hasMrpInput = Boolean((first.mrp || "").trim());
     const mrpRaw = Number.parseFloat(cleanNum(first.mrp));
-    const mrp = Number.isFinite(mrpRaw) && mrpRaw > 0 ? mrpRaw : price;
+    const mrp = hasMrpInput ? mrpRaw : price;
+    const hasCostInput = Boolean((first.cost_price || "").trim());
     const costPriceRaw = Number.parseFloat(cleanNum(first.cost_price) || "0");
-    const costPrice = Number.isFinite(costPriceRaw) && costPriceRaw >= 0 ? costPriceRaw : 0;
+    const costPrice = hasCostInput ? costPriceRaw : 0;
+    const hasDeliveryInput = Boolean((first.delivery_fee || "").trim());
+    const deliveryFeeRaw = Number.parseFloat(cleanNum(first.delivery_fee) || "0");
+    const deliveryFee = hasDeliveryInput ? deliveryFeeRaw : 0;
 
     if (!Number.isFinite(price) || price <= 0) {
       errors.push("Selling Price must be greater than ₹0.");
     }
-    if (Number.isFinite(price) && mrp < price) {
+    if (hasMrpInput && (!Number.isFinite(mrpRaw) || mrpRaw < 0)) {
+      errors.push("MRP cannot be negative.");
+    } else if (Number.isFinite(price) && Number.isFinite(mrp) && mrp < price) {
       errors.push("MRP must be greater than or equal to Selling Price.");
+    }
+    if (hasCostInput && (!Number.isFinite(costPriceRaw) || costPriceRaw < 0)) {
+      errors.push("Cost Price cannot be negative.");
+    }
+    if (hasDeliveryInput && (!Number.isFinite(deliveryFeeRaw) || deliveryFeeRaw < 0)) {
+      errors.push("Delivery Fee cannot be negative.");
     }
 
     const hsnCode = (first.hsn_code || "6204").trim();
+    const hasGstInput = Boolean((first.gst_rate || "").trim());
     const gstRaw = Number.parseFloat(first.gst_rate || "");
+    if (hasGstInput && (!Number.isFinite(gstRaw) || gstRaw < 0 || gstRaw > 100)) {
+      errors.push("GST Rate must be between 0 and 100.");
+    }
     const gstRate =
       Number.isFinite(gstRaw) && gstRaw >= 0
         ? gstRaw
@@ -745,9 +762,18 @@ export function validateBulkImportRows(
     const variants: BulkImportVariantInput[] = [];
     for (const r of group.rows) {
       if (r.size || r.color || r.variant_sku || r.variant_stock) {
-        const vStockRaw = r.variant_stock ? cleanNum(r.variant_stock) : group.rows.length === 1 ? cleanNum(r.stock) : "0";
-        const vStock = Math.max(0, Number.parseInt(vStockRaw || "0", 10) || 0);
+        const hasVStock = Boolean((r.variant_stock || "").trim()) || (group.rows.length === 1 && Boolean((r.stock || "").trim()));
+        const vStockRawStr = r.variant_stock ? cleanNum(r.variant_stock) : group.rows.length === 1 ? cleanNum(r.stock) : "0";
+        const vStockNum = Number.parseInt(vStockRawStr || "0", 10);
+        if (hasVStock && (!Number.isFinite(vStockNum) || vStockNum < 0)) {
+          errors.push(`Variant stock (${r.variant_sku || r.size || sku}) cannot be negative.`);
+        }
+        const vStock = Math.max(0, Number.isFinite(vStockNum) ? vStockNum : 0);
+        const hasVPrice = Boolean((r.variant_price || "").trim());
         const vPrice = Number.parseFloat(cleanNum(r.variant_price));
+        if (hasVPrice && (!Number.isFinite(vPrice) || vPrice <= 0)) {
+          errors.push(`Variant price (${r.variant_sku || r.size || sku}) must be greater than ₹0.`);
+        }
         variants.push({
           size: r.size || "Free Size",
           color: r.color || "Boutique Classic",
@@ -759,7 +785,12 @@ export function validateBulkImportRows(
       }
     }
 
-    const parsedStock = Math.max(0, Number.parseInt(first.stock || "0", 10) || 0);
+    const hasStockInput = Boolean((first.stock || "").trim());
+    const parsedStockRaw = Number.parseInt(cleanNum(first.stock) || "0", 10);
+    if (variants.length === 0 && hasStockInput && (!Number.isFinite(parsedStockRaw) || parsedStockRaw < 0)) {
+      errors.push("Stock cannot be negative.");
+    }
+    const parsedStock = Math.max(0, Number.isFinite(parsedStockRaw) ? parsedStockRaw : 0);
     const totalStock =
       variants.length > 0
         ? variants.reduce((sum, v) => sum + Math.max(0, v.stock || 0), 0)
@@ -786,20 +817,20 @@ export function validateBulkImportRows(
       sku,
       name,
       brand: first.brand || "Teena Collection",
-      category: matchedCat?.name || categoryRaw || "Designer Suits",
+      category: matchedCat?.name || categoryRaw || categories[0]?.name || "Designer Suits",
       collectionTag: first.collection_tag || undefined,
       price: Number.isFinite(price) ? price : 0,
       mrp: Number.isFinite(mrp) ? mrp : 0,
-      costPrice,
+      costPrice: Number.isFinite(costPrice) ? costPrice : 0,
       gstRate,
       hsnCode,
-      deliveryFee: Math.max(0, Number.parseFloat(first.delivery_fee || "0") || 0),
+      deliveryFee: Number.isFinite(deliveryFee) ? deliveryFee : 0,
       stock: totalStock,
       lowStockAt: Math.max(1, Number.parseInt(first.low_stock_at || "5", 10) || 5),
       salesChannel,
       isActive: first.is_active ? first.is_active.toUpperCase() !== "FALSE" : true,
       isFeatured: first.is_featured ? first.is_featured.toUpperCase() === "TRUE" : false,
-      slug: first.slug || slugify(name || sku),
+      slug: first.slug ? slugify(first.slug) : slugify(name || sku),
       barcode: first.barcode || undefined,
       description: first.description || `${name} crafted for Teena Collection.`,
       highlights: first.highlights

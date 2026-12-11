@@ -19,8 +19,9 @@ import {
 import { DashboardTab } from "@/components/admin/DashboardTab";
 
 const TabLoader = () => (
-  <div className="flex items-center justify-center py-20 text-xs font-medium text-muted-foreground">
-    Loading...
+  <div className="flex flex-col items-center justify-center gap-2.5 py-20 text-xs font-semibold text-muted-foreground">
+    <span className="size-6 rounded-full border-2 border-primary/25 border-t-primary animate-spin" />
+    <span>Loading workspace…</span>
   </div>
 );
 
@@ -470,6 +471,8 @@ function AdminWorkspaceInner({
     <AdminShell
       activeTab={activeTab}
       activeSubtab={activeSubtab}
+      activeFilter={activeFilter}
+      activeShowBulkImport={activeShowBulkImport}
       onNavigate={handleNavigate}
     >
       <ChunkErrorBoundary

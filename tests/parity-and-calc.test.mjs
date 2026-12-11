@@ -102,7 +102,8 @@ describe("Parity & Calculation Regressions (TDD)", () => {
       "utf8",
     );
     assert.ok(
-      importSrc.includes("productBySku.set(") && importSrc.includes("db.notifications.unshift"),
+      importSrc.includes("productBySku.set(") &&
+        (importSrc.includes("pushAdminNotification(") || importSrc.includes("db.notifications.unshift")),
       "import/route.ts must update productBySku on create and emit notification",
     );
   });

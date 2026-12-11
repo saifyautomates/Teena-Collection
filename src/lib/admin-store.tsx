@@ -17,6 +17,7 @@ import type {
   Coupon,
   Customer,
   HeldPOSCart,
+  MediaAsset,
   PolicyPage,
   POSSale,
   POSReturn,
@@ -199,6 +200,7 @@ function applyReturnQtyDeltaToSale(
     quantity: number;
   }>,
   sign: 1 | -1,
+  refundAmountDelta: number = 0,
 ): POSSale {
   const nextItems = sale.items.map((it) => ({ ...it }));
   for (const rItem of returnItems) {
@@ -233,7 +235,25 @@ function applyReturnQtyDeltaToSale(
       );
     }
   }
-  return { ...sale, items: nextItems };
+  const saleTotal = Math.max(0, round2Local(Number(sale.total || 0)));
+  const prevReturned = Math.max(0, Number(sale.returnedAmount || 0));
+  const nextReturned =
+    refundAmountDelta > 0
+      ? Math.max(0, round2Local(prevReturned + sign * refundAmountDelta))
+      : prevReturned;
+  const allItemsReturned =
+    nextItems.length > 0 &&
+    nextItems.every(
+      (it) => Math.max(0, Number(it.returnedQty || 0)) >= Math.max(0, Number(it.quantity || 0)),
+    );
+  const anyItemReturned = nextItems.some((it) => Number(it.returnedQty || 0) > 0);
+  const returnStatus: POSSale["returnStatus"] =
+    allItemsReturned || (saleTotal > 0 && nextReturned >= saleTotal - 0.01)
+      ? "returned"
+      : nextReturned > 0.01 || anyItemReturned
+        ? "partially_returned"
+        : "none";
+  return { ...sale, items: nextItems, returnedAmount: nextReturned, returnStatus };
 }
 
 function updateCustomerOnList(
@@ -276,6 +296,9 @@ function isMutationDeterministicallyHandled(
     return true;
   }
   if (/^\/api\/admin\/pos\/sales\/[^/]+\/void$/.test(path) && method === "POST") {
+    return Boolean(data.sale && typeof data.sale === "object");
+  }
+  if (/^\/api\/admin\/pos\/sales\/[^/]+\/collect$/.test(path) && method === "POST") {
     return Boolean(data.sale && typeof data.sale === "object");
   }
   if (/^\/api\/admin\/pos\/sales\/[^/]+$/.test(path) && method === "DELETE") {
@@ -339,6 +362,9 @@ function isMutationDeterministicallyHandled(
         (method === "DELETE" && typeof data.deletedId === "string") ||
         Array.isArray(data.deletedIds),
     );
+  }
+  if (path === "/api/admin/upload" && method === "POST") {
+    return Boolean(data.mediaAsset && typeof data.mediaAsset === "object");
   }
   if (path.startsWith("/api/admin/admins")) {
     return Boolean(
@@ -495,7 +521,7 @@ function applyMutationPatch(
     if (!isDuplicate) {
       nextSales = nextSales.map((s) =>
         s.id === posReturn.posSaleId
-          ? applyReturnQtyDeltaToSale(s, posReturn.items, 1)
+          ? applyReturnQtyDeltaToSale(s, posReturn.items, 1, posReturn.totalRefund || 0)
           : s,
       );
       if (posReturn.restockItems) {
@@ -735,6 +761,13 @@ function applyMutationPatch(
     };
   }
 
+  if (/^\/api\/admin\/pos\/sales\/[^/]+\/collect$/.test(path) && method === "POST" && data.sale && typeof data.sale === "object") {
+    return {
+      ...prev,
+      posSales: upsertById(prev.posSales, data.sale as POSSale),
+    };
+  }
+
   if (path === "/api/admin/pos/returns/bulk-delete" && method === "POST") {
     const reqBody = parseBodyJson(rawBody);
     const ids: string[] = Array.isArray(reqBody?.ids) ? reqBody.ids.map(String) : [];
@@ -748,7 +781,7 @@ function applyMutationPatch(
     for (const target of targets) {
       nextSales = nextSales.map((s) =>
         s.id === target.posSaleId
-          ? applyReturnQtyDeltaToSale(s, target.items, -1)
+          ? applyReturnQtyDeltaToSale(s, target.items, -1, target.totalRefund || 0)
           : s,
       );
       if (target.restockItems) {
@@ -787,7 +820,9 @@ function applyMutationPatch(
       return { ...prev, posReturns: prev.posReturns.filter((r) => r.id !== deletedId) };
     }
     const nextSales = prev.posSales.map((s) =>
-      s.id === target.posSaleId ? applyReturnQtyDeltaToSale(s, target.items, -1) : s,
+      s.id === target.posSaleId
+        ? applyReturnQtyDeltaToSale(s, target.items, -1, target.totalRefund || 0)
+        : s,
     );
     const nextProducts = target.restockItems
       ? adjustProductsStock(prev.products, target.items, -1)
@@ -830,7 +865,7 @@ function applyMutationPatch(
       if (!isDuplicate) {
         nextSales = nextSales.map((s) =>
           s.id === posReturn.posSaleId
-            ? applyReturnQtyDeltaToSale(s, posReturn.items, 1)
+            ? applyReturnQtyDeltaToSale(s, posReturn.items, 1, posReturn.totalRefund || 0)
             : s,
         );
         if (posReturn.restockItems) {
@@ -894,6 +929,18 @@ function applyMutationPatch(
         };
       }
     }
+  }
+
+  if (
+    path === "/api/admin/upload" &&
+    method === "POST" &&
+    data.mediaAsset &&
+    typeof data.mediaAsset === "object"
+  ) {
+    return {
+      ...prev,
+      mediaAssets: upsertById(prev.mediaAssets, data.mediaAsset as MediaAsset, true),
+    };
   }
 
   if (path.startsWith("/api/admin/admins")) {
@@ -1053,11 +1100,22 @@ export function AdminDataProvider({ children }: { children: React.ReactNode }) {
         try {
           const endpoint =
             scope === "full" ? "/api/admin/bootstrap" : "/api/admin/bootstrap?scope=core";
-          let res = await fetch(endpoint, {
-            method: "GET",
-            cache: "no-store",
-            credentials: "same-origin",
-          });
+          const controller = new AbortController();
+          const timeoutId =
+            typeof window !== "undefined"
+              ? window.setTimeout(() => controller.abort(), 9500)
+              : null;
+          let res: Response;
+          try {
+            res = await fetch(endpoint, {
+              method: "GET",
+              cache: "no-store",
+              credentials: "same-origin",
+              signal: controller.signal,
+            });
+          } finally {
+            if (timeoutId !== null) window.clearTimeout(timeoutId);
+          }
 
           if (res.status === 401) {
             const supabase = getSupabaseBrowserClient();
@@ -1164,7 +1222,11 @@ export function AdminDataProvider({ children }: { children: React.ReactNode }) {
           setError(null);
           return true;
         } catch (err) {
-          const msg = (err as Error).message || "Failed to load admin data.";
+          const isAbort =
+            err instanceof Error && (err.name === "AbortError" || /aborted/i.test(err.message));
+          const msg = isAbort
+            ? "Request timed out after 10 seconds. Please check connection and retry."
+            : (err as Error).message || "Failed to load admin data.";
           if (mountedRef.current) {
             setError(msg);
             if (!silent) {
@@ -1416,12 +1478,32 @@ export function AdminDataProvider({ children }: { children: React.ReactNode }) {
         headers.set("Content-Type", "application/json");
       }
 
-      const res = await fetch(url, {
-        ...rest,
-        method,
-        headers,
-        credentials: "same-origin",
-      });
+      const controller = new AbortController();
+      const timeoutId =
+        typeof window !== "undefined" && !rest.signal
+          ? window.setTimeout(() => controller.abort(), 12000)
+          : null;
+      let res: Response;
+      try {
+        res = await fetch(url, {
+          ...rest,
+          method,
+          headers,
+          credentials: "same-origin",
+          signal: rest.signal || controller.signal,
+        });
+      } catch (fetchErr) {
+        const isAbort =
+          fetchErr instanceof Error &&
+          (fetchErr.name === "AbortError" || /aborted/i.test(fetchErr.message));
+        const msg = isAbort
+          ? "Request timed out. Please check your connection and try again."
+          : (fetchErr as Error).message || "Network request failed.";
+        if (!silent) toast.error(msg);
+        throw new Error(msg);
+      } finally {
+        if (timeoutId !== null) window.clearTimeout(timeoutId);
+      }
 
       if (res.status === 401) {
         if (typeof window !== "undefined") {

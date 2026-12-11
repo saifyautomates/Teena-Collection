@@ -27,6 +27,7 @@ import { PrintLabelsModal } from "@/components/admin/PrintLabelsModal";
 import {
   HSN_PRESET_LIST,
   calculateProfitAndMargin,
+  findDuplicateBarcodeConflict,
   formatINR,
   normalizeGstRate,
   resolveGstRateForHsn,
@@ -623,6 +624,28 @@ function ProductFormInner({
         toast.error("Selling price must be greater than ₹0.");
         return;
       }
+      if (Number(draft.costPrice) < 0 || Number(draft.mrp) < 0 || Number(draft.stock) < 0) {
+        toast.error("Cost price, MRP, and stock cannot be negative.");
+        return;
+      }
+      if (
+        draft.variants.some(
+          (v) =>
+            Number(v.stock) < 0 ||
+            (v.priceOverride !== undefined && Number(v.priceOverride) < 0),
+        )
+      ) {
+        toast.error("Variant stock and price override cannot be negative.");
+        return;
+      }
+      if (
+        allProducts.some(
+          (p) => (!isEditing || p.id !== product?.id) && p.sku.toUpperCase() === cleanSku,
+        )
+      ) {
+        toast.error(`A product with SKU "${cleanSku}" already exists.`);
+        return;
+      }
 
       setIsSaving(true);
       try {
@@ -654,6 +677,17 @@ function ProductFormInner({
           normalizedVariants.length > 0
             ? normalizedVariants.reduce((sum, v) => sum + v.stock, 0)
             : Math.max(0, Math.floor(Number(draft.stock) || 0));
+
+        const barcodeConflict = findDuplicateBarcodeConflict(allProducts, {
+          excludeProductId: isEditing ? product?.id : undefined,
+          barcode: cleanBarcode,
+          variantBarcodes: normalizedVariants.map((v) => v.barcode),
+        });
+        if (barcodeConflict) {
+          toast.error(barcodeConflict);
+          setIsSaving(false);
+          return;
+        }
 
         const basePayload: Record<string, unknown> = {
           name: cleanName,
@@ -1008,10 +1042,16 @@ function ProductFormInner({
                   className={inputCls}
                   value={draft.costPrice === 0 ? "" : draft.costPrice}
                   placeholder="0"
-                  onChange={(e) =>
-                    setField("costPrice", Math.max(0, Number(e.target.value) || 0))
-                  }
+                  onChange={(e) => {
+                    const raw = e.target.value;
+                    setField("costPrice", raw === "" ? 0 : Number(raw));
+                  }}
                 />
+                {Number(draft.costPrice) < 0 && (
+                  <span className="mt-1 block text-[10px] font-bold text-rose-600 dark:text-rose-400">
+                    Cannot be negative
+                  </span>
+                )}
               </label>
 
               <label className="text-xs font-bold text-muted-foreground">
@@ -1023,10 +1063,15 @@ function ProductFormInner({
                   value={draft.price === 0 ? "" : draft.price}
                   placeholder="0"
                   onChange={(e) => {
-                    const nextPrice = Math.max(0, Number(e.target.value) || 0);
-                    setField("price", nextPrice);
+                    const raw = e.target.value;
+                    setField("price", raw === "" ? 0 : Number(raw));
                   }}
                 />
+                {Number(draft.price) < 0 && (
+                  <span className="mt-1 block text-[10px] font-bold text-rose-600 dark:text-rose-400">
+                    Cannot be negative
+                  </span>
+                )}
               </label>
 
               <div>
@@ -1045,10 +1090,16 @@ function ProductFormInner({
                   className={inputCls}
                   value={draft.mrp === 0 ? "" : draft.mrp}
                   placeholder={draft.price > 0 ? String(draft.price) : "0"}
-                  onChange={(e) =>
-                    setField("mrp", Math.max(0, Number(e.target.value) || 0))
-                  }
+                  onChange={(e) => {
+                    const raw = e.target.value;
+                    setField("mrp", raw === "" ? 0 : Number(raw));
+                  }}
                 />
+                {Number(draft.mrp) < 0 && (
+                  <span className="mt-1 block text-[10px] font-bold text-rose-600 dark:text-rose-400">
+                    MRP cannot be negative
+                  </span>
+                )}
                 {draft.price > 0 && (
                   <div className="mt-1 flex gap-1">
                     {[
@@ -1076,12 +1127,18 @@ function ProductFormInner({
                   min={0}
                   disabled={draft.variants.length > 0}
                   value={draft.variants.length > 0 ? effectiveTotalStock : draft.stock}
-                  onChange={(e) =>
-                    setField("stock", Math.max(0, Math.floor(Number(e.target.value) || 0)))
-                  }
+                  onChange={(e) => {
+                    const raw = e.target.value;
+                    setField("stock", raw === "" ? 0 : Math.floor(Number(raw) || 0));
+                  }}
                   aria-label="Stock"
                   className={`${inputCls} font-bold text-center tabular-nums disabled:opacity-60`}
                 />
+                {Number(draft.stock) < 0 && (
+                  <span className="mt-1 block text-[10px] font-bold text-rose-600 dark:text-rose-400">
+                    Stock cannot be negative
+                  </span>
+                )}
               </label>
             </div>
 
@@ -1442,7 +1499,8 @@ function ProductFormInner({
                           min={0}
                           value={v.stock}
                           onChange={(e) => {
-                            const val = Math.max(0, Math.floor(Number(e.target.value) || 0));
+                            const raw = e.target.value;
+                            const val = raw === "" ? 0 : Math.floor(Number(raw) || 0);
                             setDraft((prev) => {
                               const nextVars = prev.variants.map((item, i) =>
                                 i === idx ? { ...item, stock: val } : item,
@@ -1455,7 +1513,9 @@ function ProductFormInner({
                             });
                           }}
                           aria-label="Variant stock"
-                          className="sm:col-span-1 rounded-lg border border-border bg-card px-1.5 py-1 text-xs font-bold text-center text-foreground outline-none focus:border-primary tabular-nums"
+                          className={`sm:col-span-1 rounded-lg border ${
+                            Number(v.stock) < 0 ? "border-rose-500 text-rose-600" : "border-border text-foreground"
+                          } bg-card px-1.5 py-1 text-xs font-bold text-center outline-none focus:border-primary tabular-nums`}
                         />
                         <input
                           type="number"

@@ -19,7 +19,9 @@ import {
   Menu,
   Moon,
   Package,
+  Printer,
   RefreshCw,
+  RotateCcw,
   Search,
   Settings,
   Shield,
@@ -28,6 +30,7 @@ import {
   Sun,
   Tag,
   Trash2,
+  UploadCloud,
   Users,
   X,
 } from "lucide-react";
@@ -65,7 +68,10 @@ export const VALID_ADMIN_TABS: readonly AdminTabId[] = [
 ];
 
 interface NavItemConfig {
+  id: string;
   key: AdminTabId;
+  navSubtab?: string;
+  navFilter?: string;
   label: string;
   description: string;
   group: "Operations" | "Inventory" | "System";
@@ -74,6 +80,7 @@ interface NavItemConfig {
 
 export const ADMIN_NAV_ITEMS: NavItemConfig[] = [
   {
+    id: "dashboard",
     key: "dashboard",
     label: "Dashboard",
     description: "Track your store performance in real-time",
@@ -81,13 +88,34 @@ export const ADMIN_NAV_ITEMS: NavItemConfig[] = [
     icon: Home,
   },
   {
+    id: "billing",
     key: "billing",
+    navSubtab: "pos",
     label: "Billing",
-    description: "Boutique point of sale, returns, labels & offline analytics",
+    description: "Boutique point of sale counter & multi-tab cart",
     group: "Operations",
     icon: ShoppingCart,
   },
   {
+    id: "billing-returns",
+    key: "billing",
+    navSubtab: "returns",
+    label: "Returns & Exchange",
+    description: "Process POS returns, vouchers & 1-step direct exchanges",
+    group: "Operations",
+    icon: RotateCcw,
+  },
+  {
+    id: "billing-labels",
+    key: "billing",
+    navSubtab: "labels",
+    label: "Barcode Labels",
+    description: "Print Code128 garment tags & multi-size label sheets",
+    group: "Operations",
+    icon: Printer,
+  },
+  {
+    id: "sales",
     key: "sales",
     label: "Sales & Invoices",
     description: "POS invoices, return credits & thermal/A4 receipts",
@@ -95,13 +123,24 @@ export const ADMIN_NAV_ITEMS: NavItemConfig[] = [
     icon: FileText,
   },
   {
+    id: "products",
     key: "products",
     label: "Products & Stock",
-    description: "Ethnic wear inventory, variants, barcodes & bulk import",
+    description: "Ethnic wear inventory, variants, barcodes & pricing",
     group: "Inventory",
     icon: Package,
   },
   {
+    id: "products-import",
+    key: "products",
+    navFilter: "bulk-import",
+    label: "Bulk Import",
+    description: "Import/update catalog via CSV, Excel XML, or JSON",
+    group: "Inventory",
+    icon: UploadCloud,
+  },
+  {
+    id: "categories",
     key: "categories",
     label: "Categories",
     description: "Manage boutique collections & display ordering",
@@ -109,6 +148,7 @@ export const ADMIN_NAV_ITEMS: NavItemConfig[] = [
     icon: LayoutGrid,
   },
   {
+    id: "customers",
     key: "customers",
     label: "Customers",
     description: "Boutique customer profiles, credits & POS purchase history",
@@ -116,6 +156,7 @@ export const ADMIN_NAV_ITEMS: NavItemConfig[] = [
     icon: Users,
   },
   {
+    id: "cancel-sale",
     key: "cancel-sale",
     label: "Cancel Sale",
     description: "Scan QR/barcode or search customer to cancel POS sale",
@@ -123,13 +164,15 @@ export const ADMIN_NAV_ITEMS: NavItemConfig[] = [
     icon: X,
   },
   {
+    id: "settings",
     key: "settings",
     label: "Settings",
-    description: "Store identity, address, contact & store hours",
+    description: "Store identity, address, stock threshold & alerts",
     group: "System",
     icon: Settings,
   },
   {
+    id: "admins",
     key: "admins",
     label: "Admin & Sessions",
     description: "Manage admin accounts & active logged-in devices",
@@ -252,7 +295,7 @@ function SidebarBrandCrest({ compact = false }: { compact?: boolean }) {
       {!compact && (
         <>
           <div className="mt-1 font-serif text-[19px] font-semibold tracking-tight text-[#FAF7F2] leading-tight">
-            Teena Collections
+            Teena Collection
           </div>
           <div className="mt-0.5 text-[11px] font-normal tracking-wide text-[#C8C2B6]">
             Wear Your Style ♡
@@ -338,6 +381,8 @@ export function AdminSkeletonShell() {
 export interface AdminShellProps {
   activeTab: AdminTabId;
   activeSubtab?: string;
+  activeFilter?: string;
+  activeShowBulkImport?: boolean;
   onNavigate: (
     tab: string,
     subtab?: string,
@@ -371,6 +416,8 @@ function getServerThemeSnapshot(): boolean {
 export function AdminShell({
   activeTab,
   activeSubtab,
+  activeFilter,
+  activeShowBulkImport,
   onNavigate,
   children,
 }: AdminShellProps) {
@@ -927,16 +974,36 @@ export function AdminShell({
             <div className="space-y-1">
               {items.map((item) => {
                 const Icon = item.icon;
-                const active = activeTab === item.key;
+                const isBulkView = activeTab === "products" && (activeFilter === "bulk-import" || activeShowBulkImport);
+                const active =
+                  item.id === "billing-returns"
+                    ? activeTab === "billing" && activeSubtab === "returns"
+                    : item.id === "billing-labels"
+                      ? activeTab === "billing" && activeSubtab === "labels"
+                      : item.id === "billing"
+                        ? activeTab === "billing" &&
+                          activeSubtab !== "returns" &&
+                          activeSubtab !== "labels"
+                        : item.id === "products-import"
+                          ? isBulkView
+                          : item.id === "products"
+                            ? activeTab === "products" && !isBulkView
+                            : activeTab === item.key;
                 return (
                   <button
-                    key={item.key}
+                    key={item.id}
                     type="button"
+                    aria-current={active ? "page" : undefined}
                     title={sidebarCollapsed && !isMobile ? item.label : undefined}
                     onMouseEnter={() => preloadAdminTab(item.key)}
                     onFocus={() => preloadAdminTab(item.key)}
                     onClick={() => {
-                      onNavigate(item.key, item.key === "billing" ? activeSubtab || "pos" : undefined);
+                      onNavigate(
+                        item.key,
+                        item.navSubtab ??
+                          (item.key === "billing" ? activeSubtab || "pos" : undefined),
+                        item.navFilter,
+                      );
                       if (isMobile) setIsMobileMenuOpen(false);
                     }}
                     className={`group relative flex w-full items-center gap-3 rounded-full px-3.5 py-2 text-[12.5px] transition-all cursor-pointer ${

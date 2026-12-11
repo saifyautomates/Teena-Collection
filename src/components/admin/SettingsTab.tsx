@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
-import { Building2, Loader2, Save } from "lucide-react";
+import { Bell, Building2, Loader2, Save } from "lucide-react";
 import { useAdminStore } from "@/lib/admin-store";
 import { useToast } from "@/components/admin/ui/Toast";
 import { DEFAULT_STORE_SETTINGS } from "@/lib/seed-data";
@@ -22,6 +22,11 @@ export function SettingsTab() {
   const handleSaveAll = async () => {
     if (!form.brandName.trim()) {
       toast.error("Brand name cannot be empty.");
+      return;
+    }
+    const lowStockVal = Number(form.defaultLowStockThreshold ?? 5);
+    if (!Number.isFinite(lowStockVal) || lowStockVal < 1) {
+      toast.error("Default low-stock threshold must be at least 1 unit.");
       return;
     }
     setSaving(true);
@@ -175,6 +180,93 @@ export function SettingsTab() {
             {saving ? <Loader2 className="size-4 animate-spin" /> : <Save className="size-4" />}
             <span>{saving ? "Saving…" : "Save Changes"}</span>
           </button>
+        </div>
+      </div>
+
+      {/* Inventory & Notification Preferences */}
+      <div className="relative overflow-hidden rounded-3xl border border-border bg-card p-6 shadow-[var(--shadow-card)] space-y-5">
+        <div className="flex items-center gap-3 border-b border-border pb-4">
+          <div className="size-10 rounded-xl border border-amber-500/25 bg-amber-500/10 text-amber-700 dark:text-amber-300 flex items-center justify-center shrink-0">
+            <Bell className="size-5" />
+          </div>
+          <div>
+            <h3 className="text-base font-extrabold text-foreground">
+              Inventory Threshold &amp; Notifications
+            </h3>
+            <p className="text-xs text-muted-foreground">
+              Control default low-stock watchlist alerts and choose which admin notifications are recorded.
+            </p>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-start">
+          <div>
+            <label
+              htmlFor="setting-low-stock-threshold"
+              className="block text-[11px] font-bold uppercase tracking-wider text-muted-foreground mb-1"
+            >
+              Default Low-Stock Alert Threshold (Units)
+            </label>
+            <input
+              id="setting-low-stock-threshold"
+              type="number"
+              min={1}
+              value={form.defaultLowStockThreshold ?? 5}
+              onChange={(e) => {
+                const n = Number(e.target.value);
+                setForm((p) => ({
+                  ...p,
+                  defaultLowStockThreshold: Number.isFinite(n) ? Math.floor(n) : 1,
+                }));
+              }}
+              className={`${inputCls} max-w-[180px] font-bold tabular-nums`}
+            />
+            <p className="mt-1 text-[11px] text-muted-foreground">
+              Applies as fallback threshold across low-stock watchlists and alerts.
+            </p>
+          </div>
+
+          <div className="space-y-2.5 text-xs">
+            <label className="flex items-center gap-2.5 cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={form.notificationLowStockAlerts !== false}
+                onChange={(e) =>
+                  setForm((p) => ({ ...p, notificationLowStockAlerts: e.target.checked }))
+                }
+                className="size-4 accent-primary cursor-pointer"
+              />
+              <span className="font-semibold text-foreground">
+                Low-stock &amp; out-of-stock inventory alerts
+              </span>
+            </label>
+            <label className="flex items-center gap-2.5 cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={form.notificationPosAlerts !== false}
+                onChange={(e) =>
+                  setForm((p) => ({ ...p, notificationPosAlerts: e.target.checked }))
+                }
+                className="size-4 accent-primary cursor-pointer"
+              />
+              <span className="font-semibold text-foreground">
+                POS billing, return &amp; Udhaar collection alerts
+              </span>
+            </label>
+            <label className="flex items-center gap-2.5 cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={form.notificationOrderAlerts !== false}
+                onChange={(e) =>
+                  setForm((p) => ({ ...p, notificationOrderAlerts: e.target.checked }))
+                }
+                className="size-4 accent-primary cursor-pointer"
+              />
+              <span className="font-semibold text-foreground">
+                Storefront &amp; inquiry alerts
+              </span>
+            </label>
+          </div>
         </div>
       </div>
     </div>

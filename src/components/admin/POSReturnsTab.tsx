@@ -738,9 +738,17 @@ export function POSReturnsTab({ onUseCreditInPOS }: POSReturnsTabProps) {
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
-          <span className="text-xs font-medium text-muted-foreground">
+          <span className="hidden lg:inline text-xs font-medium text-muted-foreground">
             Pro-rata historical net unit pricing &amp; strict returnable quantity enforcement
           </span>
+          <button
+            type="button"
+            onClick={() => setExchangeModalOpen(true)}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-primary px-3.5 py-2 text-xs font-extrabold text-primary-foreground shadow-xs hover:bg-[var(--primary-hover)] transition cursor-pointer"
+          >
+            <ArrowLeftRight className="size-3.5" />
+            <span>1-Step Direct Exchange (Return + New Item)</span>
+          </button>
         </div>
       </div>
 
@@ -1499,9 +1507,10 @@ export function POSReturnsTab({ onUseCreditInPOS }: POSReturnsTabProps) {
                                 type="button"
                                 onClick={() => setDeleteTargetIds([ret.id])}
                                 aria-label={`Delete ${ret.returnNumber}`}
-                                className="rounded-lg border border-rose-500/30 bg-rose-500/10 p-1.5 text-rose-600 dark:text-rose-400 hover:bg-rose-500/20 transition cursor-pointer"
+                                title={`Delete ${ret.returnNumber}`}
+                                className="inline-flex size-9 items-center justify-center rounded-lg border border-rose-500/30 bg-rose-500/10 text-rose-600 dark:text-rose-400 hover:bg-rose-500/20 transition cursor-pointer"
                               >
-                                <Trash2 className="size-3.5" />
+                                <Trash2 className="size-4" />
                               </button>
                             </div>
                           </td>
@@ -1624,6 +1633,12 @@ export function POSReturnsTab({ onUseCreditInPOS }: POSReturnsTabProps) {
         posReturn={receiptReturn}
         onClose={() => setReceiptReturn(null)}
         onUseCreditInPOS={onUseCreditInPOS}
+      />
+
+      {/* Direct 1-Step Exchange Modal (Return Item -> Replacement Item -> Pay/Refund Difference) */}
+      <OneStepExchangeModal
+        open={exchangeModalOpen}
+        onClose={() => setExchangeModalOpen(false)}
       />
     </div>
   );

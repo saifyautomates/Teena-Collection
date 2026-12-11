@@ -5,6 +5,7 @@ import {
   jsonError,
   generateId,
   phoneDigits,
+  pushAdminNotification,
   restoreCatalogStockForItems,
   syncProductStockFromVariants,
 } from "@/lib/db";
@@ -138,15 +139,13 @@ export async function POST(
         customer.totalSpent = Math.max(0, round2(customer.totalSpent - sale.total));
       }
 
-      db.notifications.unshift({
-        id: generateId("notif"),
+      pushAdminNotification(db, {
         channel: "offline_pos",
         title: `POS Sale Cancelled: ${sale.invoiceNumber}`,
         description: `${reason}${restoreStock ? " · Stock restored" : ""} · ₹${sale.total.toLocaleString("en-IN")}`,
         targetTab: "billing",
         targetSubtab: "sales",
         entityId: sale.id,
-        isRead: false,
         createdAt: ts,
       });
 

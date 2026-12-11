@@ -6,6 +6,7 @@ import {
   jsonError,
   generateId,
   phoneDigits,
+  pushAdminNotification,
   restoreCatalogStockForItems,
   syncProductStockFromVariants,
 } from "@/lib/db";
@@ -13,7 +14,11 @@ import { nowISO } from "@/lib/date-utils";
 import { round2 } from "@/lib/pricing";
 import type { POSReturn, POSReturnItem, ReturnVoucher } from "@/lib/types";
 import { parseIndianPhone } from "../_phone";
-import { findMatchingSaleItemIndices, generateUniqueVoucherCode } from "./_helpers";
+import {
+  findMatchingSaleItemIndices,
+  generateUniqueVoucherCode,
+  recomputeSaleReturnState,
+} from "./_helpers";
 
 export async function GET(req: Request) {
   const auth = await requireAdminPermission(req, "pos:read");
@@ -412,6 +417,10 @@ export async function POST(req: Request) {
       };
 
       db.posReturns.unshift(posReturn);
+      recomputeSaleReturnState(sale, db.posReturns);
+      if (dueOffsetAmount > 0 && typeof sale.balanceDue === "number") {
+        sale.balanceDue = Math.max(0, round2(sale.balanceDue - dueOffsetAmount));
+      }
 
       if (customerPhone && parseIndianPhone(customerPhone).ok) {
         db.smsLogs.unshift({
@@ -430,15 +439,13 @@ export async function POST(req: Request) {
         });
       }
 
-      db.notifications.unshift({
-        id: generateId("notif"),
+      pushAdminNotification(db, {
         channel: "offline_pos",
         title: `POS Return ${returnNumber}`,
         description: `${customerName} returned ${returnItems.length} item(s) for ₹${totalRefund.toLocaleString("en-IN")} (${refundMethod}).`,
         targetTab: "billing",
         targetSubtab: "returns",
         entityId: posReturn.id,
-        isRead: false,
         createdAt: ts,
       });
 

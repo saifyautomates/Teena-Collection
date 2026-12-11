@@ -217,6 +217,245 @@ export function isValidPOSSale(sale: POSSale): boolean {
   return sale.status === "completed";
 }
 
+export type EffectiveSaleReturnStatus =
+  | "voided"
+  | "returned"
+  | "partially_returned"
+  | "completed";
+
+export function getEffectiveSaleReturnStatus(
+  sale: POSSale,
+  posReturns: POSReturn[] = [],
+): EffectiveSaleReturnStatus {
+  if (!sale || sale.status === "voided") return "voided";
+  if (sale.returnStatus === "returned") return "returned";
+
+  let returnedAmt = 0;
+  for (const r of posReturns || []) {
+    if ((r as { isDeleted?: boolean }).isDeleted || r.posSaleId !== sale.id) continue;
+    returnedAmt = round2(returnedAmt + Math.max(0, Number(r.totalRefund || 0)));
+  }
+
+  const storedReturned = Number(sale.returnedAmount || 0);
+  const totalReturned = Math.max(returnedAmt, Number.isFinite(storedReturned) ? storedReturned : 0);
+  const hasItems = Array.isArray(sale.items) && sale.items.length > 0;
+  const allItemsReturned =
+    hasItems &&
+    sale.items.every((it) => Math.max(0, Number(it.returnedQty || 0)) >= Math.max(0, Number(it.quantity || 0)));
+
+  if (
+    allItemsReturned ||
+    (Number(sale.total || 0) > 0 && totalReturned >= Number(sale.total || 0) - 0.01)
+  ) {
+    return "returned";
+  }
+  if (
+    sale.returnStatus === "partially_returned" ||
+    totalReturned > 0.01 ||
+    (hasItems && sale.items.some((it) => Number(it.returnedQty || 0) > 0))
+  ) {
+    return "partially_returned";
+  }
+  return "completed";
+}
+
+export interface SaleDueSummary {
+  saleTotal: number;
+  saleReturnedTotal: number;
+  netSaleAfterReturns: number;
+  saleCredit: number;
+  expectedBeforeReturns: number;
+  saleCollectedGross: number;
+  cashRefundedTotal: number;
+  netCollected: number;
+  expectedNetAfterCredit: number;
+  balanceDue: number;
+}
+
+export function calculateSaleDueSummary(
+  sale: POSSale,
+  posReturns: POSReturn[],
+): SaleDueSummary {
+  const saleTotal = Math.max(0, Number(sale.total || 0));
+  let saleReturnedTotal = 0;
+  let cashRefundedTotal = 0;
+
+  for (const r of posReturns || []) {
+    if ((r as { isDeleted?: boolean }).isDeleted || r.posSaleId !== sale.id) continue;
+    const totalRef = Math.max(0, Number(r.totalRefund || 0));
+    saleReturnedTotal = round2(saleReturnedTotal + totalRef);
+    if (r.refundMethod !== "StoreCredit") {
+      const cashRef = Math.max(
+        0,
+        round2(totalRef - Number(r.dueOffsetAmount || 0)),
+      );
+      cashRefundedTotal = round2(cashRefundedTotal + cashRef);
+    }
+  }
+
+  const netSaleAfterReturns = Math.max(0, round2(saleTotal - saleReturnedTotal));
+  const saleCredit = Math.min(saleTotal, Math.max(0, Number(sale.creditApplied || 0)));
+  const expectedBeforeReturns = Math.max(0, round2(saleTotal - saleCredit));
+  const saleCollectedGross =
+    sale.paymentMethod === "Due"
+      ? sale.moneyCollected !== undefined && Number.isFinite(Number(sale.moneyCollected))
+        ? Math.min(expectedBeforeReturns, Math.max(0, round2(Number(sale.moneyCollected))))
+        : 0
+      : sale.moneyCollected !== undefined && Number.isFinite(Number(sale.moneyCollected))
+        ? Math.min(expectedBeforeReturns, Math.max(0, round2(Number(sale.moneyCollected))))
+        : expectedBeforeReturns;
+
+  const netCollected = Math.max(0, round2(saleCollectedGross - cashRefundedTotal));
+  const expectedNetAfterCredit = Math.max(
+    0,
+    round2(netSaleAfterReturns - Math.min(netSaleAfterReturns, saleCredit)),
+  );
+  const balanceDue =
+    sale.status === "voided"
+      ? 0
+      : Math.max(0, round2(expectedNetAfterCredit - netCollected));
+
+  return {
+    saleTotal,
+    saleReturnedTotal,
+    netSaleAfterReturns,
+    saleCredit,
+    expectedBeforeReturns,
+    saleCollectedGross,
+    cashRefundedTotal,
+    netCollected,
+    expectedNetAfterCredit,
+    balanceDue,
+  };
+}
+
+export interface PosTenderBucket {
+  count: number;
+  amount: number;
+}
+
+export interface PosTenderBreakdown {
+  Cash: PosTenderBucket;
+  UPI: PosTenderBucket;
+  Card: PosTenderBucket;
+  Other: PosTenderBucket;
+  Due: PosTenderBucket;
+  dueCollectedCount: number;
+  dueCollectedAmount: number;
+  totalNetCollected: number;
+}
+
+export function calculatePosTenderTotals(
+  posSales: POSSale[],
+  posReturns: POSReturn[],
+  filterDate?: (dateStr: string | null | undefined) => boolean,
+): PosTenderBreakdown {
+  const inPeriod = filterDate || (() => true);
+  const result: PosTenderBreakdown = {
+    Cash: { count: 0, amount: 0 },
+    UPI: { count: 0, amount: 0 },
+    Card: { count: 0, amount: 0 },
+    Other: { count: 0, amount: 0 },
+    Due: { count: 0, amount: 0 },
+    dueCollectedCount: 0,
+    dueCollectedAmount: 0,
+    totalNetCollected: 0,
+  };
+
+  for (const s of posSales || []) {
+    if (!isValidPOSSale(s)) continue;
+    const dueCols = Array.isArray(s.dueCollections) ? s.dueCollections : [];
+    const totalCollectedViaHistory = round2(
+      dueCols.reduce((sum, c) => sum + Math.max(0, Number(c.amount || 0)), 0),
+    );
+
+    if (inPeriod(s.createdAt)) {
+      const summary = calculateSaleDueSummary(s, posReturns);
+      const initialCollected = Math.max(
+        0,
+        round2(summary.saleCollectedGross - totalCollectedViaHistory),
+      );
+
+      if (s.paymentMethod === "Split" && s.splitBreakdown) {
+        const cashPart = Math.max(0, round2(Number(s.splitBreakdown.cash || 0)));
+        const upiPart = Math.max(0, round2(Number(s.splitBreakdown.upi || 0)));
+        const cardPart = Math.max(0, round2(Number(s.splitBreakdown.card || 0)));
+        if (cashPart > 0) {
+          result.Cash.count += 1;
+          result.Cash.amount = round2(result.Cash.amount + cashPart);
+        }
+        if (upiPart > 0) {
+          result.UPI.count += 1;
+          result.UPI.amount = round2(result.UPI.amount + upiPart);
+        }
+        if (cardPart > 0) {
+          result.Card.count += 1;
+          result.Card.amount = round2(result.Card.amount + cardPart);
+        }
+      } else if (s.paymentMethod === "Due") {
+        if (summary.balanceDue > 0) {
+          result.Due.count += 1;
+          result.Due.amount = round2(result.Due.amount + summary.balanceDue);
+        }
+        if (initialCollected > 0) {
+          result.Cash.count += 1;
+          result.Cash.amount = round2(result.Cash.amount + initialCollected);
+        }
+      } else {
+        const bucket =
+          s.paymentMethod === "UPI"
+            ? result.UPI
+            : s.paymentMethod === "Card"
+              ? result.Card
+              : s.paymentMethod === "Other"
+                ? result.Other
+                : result.Cash;
+        bucket.count += 1;
+        bucket.amount = round2(bucket.amount + initialCollected);
+      }
+    }
+
+    for (const col of dueCols) {
+      if (!inPeriod(col.collectedAt)) continue;
+      const amt = Math.max(0, round2(Number(col.amount || 0)));
+      if (amt <= 0) continue;
+      const target =
+        col.method === "UPI"
+          ? result.UPI
+          : col.method === "Card"
+            ? result.Card
+            : result.Cash;
+      target.count += 1;
+      target.amount = round2(target.amount + amt);
+      result.dueCollectedCount += 1;
+      result.dueCollectedAmount = round2(result.dueCollectedAmount + amt);
+    }
+  }
+
+  for (const r of posReturns || []) {
+    if ((r as { isDeleted?: boolean }).isDeleted || !inPeriod(r.createdAt)) continue;
+    const cashOrUpiRef = Math.max(
+      0,
+      round2(
+        Number(r.totalRefund || 0) -
+          Number(r.dueOffsetAmount || 0) -
+          Number(r.exchangeCreditApplied || 0),
+      ),
+    );
+    if (cashOrUpiRef <= 0) continue;
+    if (r.refundMethod === "Cash") {
+      result.Cash.amount = Math.max(0, round2(result.Cash.amount - cashOrUpiRef));
+    } else if (r.refundMethod === "UPI") {
+      result.UPI.amount = Math.max(0, round2(result.UPI.amount - cashOrUpiRef));
+    }
+  }
+
+  result.totalNetCollected = round2(
+    result.Cash.amount + result.UPI.amount + result.Card.amount + result.Other.amount,
+  );
+  return result;
+}
+
 export interface StockValuationSummary {
   totalUnits: number;
   retailValue: number;
@@ -231,7 +470,10 @@ export interface StockValuationSummary {
   totalCatalogCount: number;
 }
 
-export function calculateStockValuation(products: Product[]): StockValuationSummary {
+export function calculateStockValuation(
+  products: Product[],
+  defaultLowStockAt: number = 5,
+): StockValuationSummary {
   let totalUnits = 0;
   let retailValue = 0;
   let costValue = 0;
@@ -240,6 +482,7 @@ export function calculateStockValuation(products: Product[]): StockValuationSumm
   let outOfStockCount = 0;
   let inStockCount = 0;
   let activeCatalogCount = 0;
+  const fallbackThreshold = Math.max(1, Math.floor(Number(defaultLowStockAt || 5)));
 
   for (const p of products || []) {
     if (p.isActive) {
@@ -248,18 +491,27 @@ export function calculateStockValuation(products: Product[]): StockValuationSumm
       const price = Math.max(0, Number(p.price || 0));
       const cost = Math.max(0, Number(p.costPrice || 0));
       const mrp = Math.max(price, Number(p.mrp || price));
-      const lowAt = Math.max(1, Number(p.lowStockAt || 5));
+      const lowAt = Math.max(1, Number(p.lowStockAt || fallbackThreshold));
 
       totalUnits += stock;
       retailValue = round2(retailValue + stock * price);
       costValue = round2(costValue + stock * cost);
       mrpValue = round2(mrpValue + stock * mrp);
 
-      if (stock === 0) {
+      const vars = Array.isArray(p.variants) ? p.variants : [];
+      const hasZeroVariant = vars.some((v) => Math.max(0, Number(v?.stock || 0)) <= 0);
+      const hasLowVariant = vars.some((v) => {
+        const vs = Math.max(0, Number(v?.stock || 0));
+        return vs > 0 && vs <= lowAt;
+      });
+
+      if (stock === 0 || hasZeroVariant) {
         outOfStockCount++;
       } else {
         inStockCount++;
-        if (stock <= lowAt) lowStockCount++;
+      }
+      if ((stock > 0 && stock <= lowAt) || hasLowVariant) {
+        lowStockCount++;
       }
     }
   }
@@ -316,6 +568,7 @@ export function calculateFinancialMetrics({
   returnVouchers = [],
   products = [],
   filterDate,
+  defaultLowStockThreshold = 5,
 }: {
   orders?: Order[];
   posSales?: POSSale[];
@@ -324,6 +577,7 @@ export function calculateFinancialMetrics({
   returnVouchers?: ReturnVoucher[];
   products?: Product[];
   filterDate?: (dateStr: string | null | undefined) => boolean;
+  defaultLowStockThreshold?: number;
 }): ReconciledFinancialMetrics {
   const inPeriod = filterDate || (() => true);
 
@@ -368,13 +622,21 @@ export function calculateFinancialMetrics({
       onlinePartialRefundsTotal,
   );
 
-  // Money collected & credit used (subtract all period Cash/UPI POS refunds excl. dueOffsetAmount)
+  // Money collected & credit used (subtract all period Cash/UPI POS refunds excl. dueOffset & exchangeCredit)
   const posCashUpiRefunds = round2(
     periodReturns
       .filter((r) => r.refundMethod === "Cash" || r.refundMethod === "UPI")
       .reduce(
         (sum, r) =>
-          sum + Math.max(0, round2(Number(r.totalRefund || 0) - Number(r.dueOffsetAmount || 0))),
+          sum +
+          Math.max(
+            0,
+            round2(
+              Number(r.totalRefund || 0) -
+                Number(r.dueOffsetAmount || 0) -
+                Number(r.exchangeCreditApplied || 0),
+            ),
+          ),
         0,
       ),
   );
@@ -390,7 +652,11 @@ export function calculateFinancialMetrics({
     if (r.refundMethod !== "StoreCredit") {
       const cashRef = Math.max(
         0,
-        round2(Number(r.totalRefund || 0) - Number(r.dueOffsetAmount || 0)),
+        round2(
+          Number(r.totalRefund || 0) -
+            Number(r.dueOffsetAmount || 0) -
+            Number(r.exchangeCreditApplied || 0),
+        ),
       );
       if (cashRef > 0) {
         cashRefundedBySale.set(
@@ -406,33 +672,27 @@ export function calculateFinancialMetrics({
   let posCashOutstanding = 0;
   let posDueCount = 0;
   for (const sale of validPos) {
-    const saleTotal = Math.max(0, Number(sale.total || 0));
-    const saleReturnedTotal = allReturnedBySale.get(sale.id) || 0;
-    const netSaleAfterReturns = Math.max(0, round2(saleTotal - saleReturnedTotal));
-    const saleCredit = Math.min(saleTotal, Math.max(0, Number(sale.creditApplied || 0)));
-    const expectedBeforeReturns = Math.max(0, round2(saleTotal - saleCredit));
-    const saleCollected =
-      sale.paymentMethod === "Due"
-        ? sale.moneyCollected !== undefined && Number.isFinite(Number(sale.moneyCollected))
-          ? Math.min(expectedBeforeReturns, Math.max(0, round2(Number(sale.moneyCollected))))
-          : 0
-        : sale.moneyCollected !== undefined && Number.isFinite(Number(sale.moneyCollected))
-          ? Math.min(expectedBeforeReturns, Math.max(0, round2(Number(sale.moneyCollected))))
-          : expectedBeforeReturns;
-    const netCollectedAfterCashRefunds = Math.max(
-      0,
-      round2(saleCollected - (cashRefundedBySale.get(sale.id) || 0)),
+    const summary = calculateSaleDueSummary(sale, posReturns || []);
+    const dueCols = Array.isArray(sale.dueCollections) ? sale.dueCollections : [];
+    const totalColsOnSale = round2(
+      dueCols.reduce((sum, c) => sum + Math.max(0, Number(c.amount || 0)), 0),
     );
-    const expectedNetAfterCredit = Math.max(
+    const initialCollected = Math.max(
       0,
-      round2(netSaleAfterReturns - Math.min(netSaleAfterReturns, saleCredit)),
+      round2(summary.saleCollectedGross - totalColsOnSale),
     );
-    const saleDue = Math.max(0, round2(expectedNetAfterCredit - netCollectedAfterCashRefunds));
-    creditUsed = round2(creditUsed + saleCredit);
-    posGrossCollected = round2(posGrossCollected + saleCollected);
-    if (saleDue > 0) {
-      posCashOutstanding = round2(posCashOutstanding + saleDue);
+    creditUsed = round2(creditUsed + summary.saleCredit);
+    posGrossCollected = round2(posGrossCollected + initialCollected);
+    if (summary.balanceDue > 0) {
+      posCashOutstanding = round2(posCashOutstanding + summary.balanceDue);
       posDueCount++;
+    }
+  }
+  for (const sale of posSales) {
+    if (!isValidPOSSale(sale)) continue;
+    for (const col of sale.dueCollections || []) {
+      if (!inPeriod(col.collectedAt)) continue;
+      posGrossCollected = round2(posGrossCollected + Math.max(0, round2(Number(col.amount || 0))));
     }
   }
   const posMoneyCollected = round2(posGrossCollected - posCashUpiRefunds);
@@ -595,7 +855,15 @@ export function calculateFinancialMetrics({
       .filter((r) => r.refundMethod === "StoreCredit")
       .reduce(
         (sum, r) =>
-          sum + Math.max(0, round2(Number(r.totalRefund || 0) - Number(r.dueOffsetAmount || 0))),
+          sum +
+          Math.max(
+            0,
+            round2(
+              Number(r.totalRefund || 0) -
+                Number(r.dueOffsetAmount || 0) -
+                Number(r.exchangeCreditApplied || 0),
+            ),
+          ),
         0,
       ) + onlineCreditIssued,
   );
@@ -631,12 +899,12 @@ export function calculateFinancialMetrics({
     cashOutstanding,
     pendingCodCount: unpaidOrders.length + posDueCount,
     onlineOrdersCount: validOrders.length,
-    posSalesCount: validPos.length,
+    posSalesCount: activePosSalesCount,
     totalTransactionsCount,
     returnsCount: periodReturns.length + onlineReturnsCount,
     unitsSold,
     avgOrderValue,
-    stockValuation: calculateStockValuation(products),
+    stockValuation: calculateStockValuation(products, defaultLowStockThreshold),
   };
 }
 
@@ -715,6 +983,8 @@ export function buildSalesTrend(
   posSales: POSSale[],
   days: number = 7,
   referenceNow: Date = new Date(),
+  posReturns: POSReturn[] = [],
+  onlineReturns: OnlineReturnRequest[] = [],
 ): SalesTrendPoint[] {
   const windowDays = Math.max(1, Math.min(365, Math.floor(days || 7)));
   const istNow = new Date(referenceNow.getTime() + IST_OFFSET_MS);
@@ -752,13 +1022,46 @@ export function buildSalesTrend(
     }
   }
 
+  const returnedBySale = new Map<string, number>();
+  for (const r of posReturns || []) {
+    if ((r as { isDeleted?: boolean }).isDeleted) continue;
+    if (r.posSaleId) {
+      returnedBySale.set(
+        r.posSaleId,
+        round2((returnedBySale.get(r.posSaleId) || 0) + Math.max(0, Number(r.totalRefund || 0))),
+      );
+    }
+    const rKey = getISTDateKey(r.createdAt);
+    const pt = byKey.get(rKey);
+    if (pt) {
+      pt.posRevenue = Math.max(0, round2(pt.posRevenue - Math.max(0, Number(r.totalRefund || 0))));
+      pt.totalRevenue = round2(pt.onlineRevenue + pt.posRevenue);
+    }
+  }
+
+  const orderById = new Map(orders.map((o) => [o.id, o]));
+  for (const r of onlineReturns || []) {
+    if (r.status !== "refunded") continue;
+    const linked = orderById.get(r.orderId);
+    if (!linked || !isValidOnlineOrder(linked)) continue;
+    const rKey = getISTDateKey(r.updatedAt || r.createdAt);
+    const pt = byKey.get(rKey);
+    if (pt) {
+      pt.onlineRevenue = Math.max(0, round2(pt.onlineRevenue - Math.max(0, Number(r.refundAmount || 0))));
+      pt.totalRevenue = round2(pt.onlineRevenue + pt.posRevenue);
+    }
+  }
+
   for (const s of posSales) {
     if (!isValidPOSSale(s)) continue;
     const key = getISTDateKey(s.createdAt);
     const pt = byKey.get(key);
     if (pt) {
       pt.posRevenue = round2(pt.posRevenue + Number(s.total || 0));
-      pt.posCount++;
+      const netRemaining = round2(Number(s.total || 0) - (returnedBySale.get(s.id) || 0));
+      if (netRemaining > 0.01) {
+        pt.posCount++;
+      }
       pt.totalRevenue = round2(pt.onlineRevenue + pt.posRevenue);
     }
   }
@@ -828,6 +1131,8 @@ export function buildChannelBreakdown(
   orders: Order[],
   posSales: POSSale[],
   filterDate?: (dateStr: string | null | undefined) => boolean,
+  posReturns: POSReturn[] = [],
+  onlineReturns: OnlineReturnRequest[] = [],
 ): ChannelBreakdownItem[] {
   const inPeriod = filterDate || (() => true);
   let onlineRev = 0;
@@ -837,6 +1142,7 @@ export function buildChannelBreakdown(
   let posRev = 0;
   let posCount = 0;
 
+  const orderById = new Map(orders.map((o) => [o.id, o]));
   for (const o of orders) {
     if (!isValidOnlineOrder(o) || !inPeriod(o.createdAt)) continue;
     if (o.channel === "WhatsApp") {
@@ -848,11 +1154,44 @@ export function buildChannelBreakdown(
     }
   }
 
+  for (const r of onlineReturns || []) {
+    if (r.status !== "refunded" || !inPeriod(r.updatedAt || r.createdAt)) continue;
+    const linked = orderById.get(r.orderId);
+    if (!linked || !isValidOnlineOrder(linked)) continue;
+    const refAmt = Math.min(Math.max(0, Number(linked.total || 0)), Math.max(0, Number(r.refundAmount || 0)));
+    if (linked.channel === "WhatsApp") {
+      whatsappRev = Math.max(0, round2(whatsappRev - refAmt));
+    } else {
+      onlineRev = Math.max(0, round2(onlineRev - refAmt));
+    }
+  }
+
+  const allReturnedBySale = new Map<string, number>();
+  let posPeriodReturns = 0;
+  for (const r of posReturns || []) {
+    if ((r as { isDeleted?: boolean }).isDeleted) continue;
+    if (r.posSaleId) {
+      allReturnedBySale.set(
+        r.posSaleId,
+        round2((allReturnedBySale.get(r.posSaleId) || 0) + Math.max(0, Number(r.totalRefund || 0))),
+      );
+    }
+    if (inPeriod(r.createdAt)) {
+      posPeriodReturns = round2(posPeriodReturns + Math.max(0, Number(r.totalRefund || 0)));
+    }
+  }
+
   for (const s of posSales) {
     if (!isValidPOSSale(s) || !inPeriod(s.createdAt)) continue;
-    posRev = round2(posRev + Number(s.total || 0));
-    posCount++;
+    const saleTotal = Math.max(0, Number(s.total || 0));
+    posRev = round2(posRev + saleTotal);
+    const remaining = round2(saleTotal - (allReturnedBySale.get(s.id) || 0));
+    if (remaining > 0.01) {
+      posCount++;
+    }
   }
+
+  posRev = Math.max(0, round2(posRev - posPeriodReturns));
 
   const total = round2(onlineRev + posRev + whatsappRev);
   const pct = (val: number) => (total > 0 ? round2((val / total) * 100) : 0);
@@ -941,15 +1280,17 @@ export function buildDashboardCsvReport(
     db.orders,
     db.posSales,
     bounds.inCurrentPeriod,
+    db.posReturns,
+    db.onlineReturns,
   );
 
   const rows: Array<Array<unknown>> = [
     ["TEENA COLLECTION — FINANCIAL REPORT", bounds.dateRangeText, "", "", "", "", ""],
     [],
     ["SUMMARY KPI", "VALUE", "", "", "", "", ""],
-    ["Gross Sales (INR)", metrics.grossSales],
+    ["Total Sales / Net Sales (INR)", metrics.netSales],
+    ["Gross Billed (excl. Cancels, INR)", metrics.grossSales],
     ["Returns / Refunds (INR)", metrics.totalReturns],
-    ["Net Sales (INR)", metrics.netSales],
     ["Money Collected (INR)", metrics.moneyCollected],
     ["Store Credit Used (INR)", metrics.creditUsed],
     ["COGS / My Cost (INR)", metrics.totalCogs],

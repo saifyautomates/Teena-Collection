@@ -47,8 +47,12 @@ import { SmartSelectionSummary } from "@/components/admin/SmartSelectionSummary"
 import {
   buildHourlyFootfall,
   calculateISTDateBounds,
+  calculatePosTenderTotals,
+  calculateSaleDueSummary,
+  getEffectiveSaleReturnStatus,
   isValidPOSSale,
 } from "@/lib/financial-reporting";
+import { CollectDueModal } from "@/components/admin/CollectDueModal";
 import { formatISTDateTime } from "@/lib/date-utils";
 import { formatINR, round2 } from "@/lib/pricing";
 import { ThermalReceipt } from "@/components/admin/ThermalReceipt";
@@ -208,9 +212,10 @@ export function OfflineAnalyticsTab({
     };
   }, [initialSaleId, deepLinkToken, allPosSales]);
 
-  // Reprint modals
+  // Reprint & Due Collect modals
   const [thermalSale, setThermalSale] = useState<POSSale | null>(null);
   const [a4Sale, setA4Sale] = useState<POSSale | null>(null);
+  const [collectDueSale, setCollectDueSale] = useState<POSSale | null>(null);
 
   // Void Sale Modal
   const [voidTarget, setVoidTarget] = useState<POSSale | null>(null);
@@ -245,19 +250,26 @@ export function OfflineAnalyticsTab({
 
   // Analytics KPIs (aligned 1:1 with financial-reporting.ts)
   const analytics = useMemo(() => {
+    const tenderTotals = calculatePosTenderTotals(
+      allPosSales,
+      allPosReturns,
+      bounds.inCurrentPeriod,
+    );
     let grossRevenue = 0;
-    let moneyCollected = 0;
     let creditUsed = 0;
     let totalDiscount = 0;
     let unitsSold = 0;
 
-    const methodMap: Record<"Cash" | "UPI" | "Card" | "Split" | "Other" | "Due", { count: number; amount: number }> = {
-      Cash: { count: 0, amount: 0 },
-      UPI: { count: 0, amount: 0 },
-      Card: { count: 0, amount: 0 },
+    const methodMap: Record<
+      "Cash" | "UPI" | "Card" | "Split" | "Other" | "Due",
+      { count: number; amount: number }
+    > = {
+      Cash: tenderTotals.Cash,
+      UPI: tenderTotals.UPI,
+      Card: tenderTotals.Card,
       Split: { count: 0, amount: 0 },
-      Other: { count: 0, amount: 0 },
-      Due: { count: 0, amount: 0 },
+      Other: tenderTotals.Other,
+      Due: tenderTotals.Due,
     };
 
     const topProductMap = new Map<
@@ -268,27 +280,13 @@ export function OfflineAnalyticsTab({
     for (const s of periodValidSales) {
       const saleTotal = Math.max(0, Number(s.total || 0));
       const saleCredit = Math.min(saleTotal, Math.max(0, Number(s.creditApplied || 0)));
-      const saleCollected =
-        s.paymentMethod === "Due"
-          ? 0
-          : s.moneyCollected !== undefined && Number.isFinite(Number(s.moneyCollected))
-            ? Math.max(0, Number(s.moneyCollected))
-            : Math.max(0, round2(saleTotal - saleCredit));
 
       grossRevenue = round2(grossRevenue + saleTotal);
-      moneyCollected = round2(moneyCollected + saleCollected);
       creditUsed = round2(creditUsed + saleCredit);
       totalDiscount = round2(totalDiscount + (s.discountAmount || 0));
-
       if (s.paymentMethod === "Split") {
         methodMap.Split.count += 1;
-        methodMap.Split.amount = round2(methodMap.Split.amount + saleCollected);
-      } else {
-        const pm = methodMap[s.paymentMethod];
-        if (pm) {
-          pm.count += 1;
-          pm.amount = round2(pm.amount + saleCollected);
-        }
+        methodMap.Split.amount = round2(methodMap.Split.amount + Number(s.moneyCollected || 0));
       }
 
       const saleScale = s.subtotal > 0 ? saleTotal / s.subtotal : 1;
@@ -310,31 +308,18 @@ export function OfflineAnalyticsTab({
       }
     }
 
-    const periodCashRefunds = round2(
+    const returnsTotal = round2(
       periodReturns
-        .filter((r) => r.refundMethod === "Cash")
-        .reduce(
-          (sum, r) =>
-            sum + Math.max(0, round2(Number(r.totalRefund || 0) - Number(r.dueOffsetAmount || 0))),
-          0,
-        ),
+        .filter((r) => !(r as { isDeleted?: boolean }).isDeleted)
+        .reduce((sum, r) => sum + Math.max(0, Number(r.totalRefund || 0)), 0),
     );
-    const periodUpiRefunds = round2(
-      periodReturns
-        .filter((r) => r.refundMethod === "UPI")
-        .reduce(
-          (sum, r) =>
-            sum + Math.max(0, round2(Number(r.totalRefund || 0) - Number(r.dueOffsetAmount || 0))),
-          0,
-        ),
-    );
-
-    moneyCollected = Math.max(0, round2(moneyCollected - periodCashRefunds - periodUpiRefunds));
-    methodMap.Cash.amount = Math.max(0, round2(methodMap.Cash.amount - periodCashRefunds));
-    methodMap.UPI.amount = Math.max(0, round2(methodMap.UPI.amount - periodUpiRefunds));
+    const netRevenue = Math.max(0, round2(grossRevenue - returnsTotal));
+    const activeBillsCount = periodValidSales.filter(
+      (s) => getEffectiveSaleReturnStatus(s, allPosReturns) !== "returned",
+    ).length;
 
     const avgBasket =
-      periodValidSales.length > 0 ? round2(grossRevenue / periodValidSales.length) : 0;
+      activeBillsCount > 0 ? round2(netRevenue / activeBillsCount) : 0;
 
     const topProducts = Array.from(topProductMap.values())
       .sort((a, b) => b.revenue - a.revenue)
@@ -342,7 +327,11 @@ export function OfflineAnalyticsTab({
 
     return {
       grossRevenue,
-      moneyCollected,
+      returnsTotal,
+      netRevenue,
+      activeBillsCount,
+      dueCollectedAmount: tenderTotals.dueCollectedAmount,
+      moneyCollected: tenderTotals.totalNetCollected,
       creditUsed,
       totalDiscount,
       unitsSold,
@@ -350,7 +339,7 @@ export function OfflineAnalyticsTab({
       methodMap,
       topProducts,
     };
-  }, [periodReturns, periodValidSales]);
+  }, [allPosReturns, allPosSales, bounds, periodReturns, periodValidSales]);
 
   // Hourly footfall chart data (reuse already-filtered periodValidSales)
   const hourlyBuckets = useMemo(
@@ -549,16 +538,19 @@ export function OfflineAnalyticsTab({
           />
           <div className="relative flex items-center justify-between pt-0.5">
             <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
-              POS Gross Revenue
+              POS Net Revenue
             </span>
             <div className="flex size-8 items-center justify-center rounded-xl bg-rose-500/12 border border-rose-500/25 text-rose-700 dark:text-rose-300">
               <TrendingUp className="size-4" />
             </div>
           </div>
           <p className="relative mt-2 text-2xl font-black text-foreground tabular-nums">
-            {formatINR(analytics.grossRevenue)}
+            {formatINR(analytics.netRevenue)}
           </p>
           <p className="relative mt-1 text-[11px] text-muted-foreground tabular-nums">
+            {analytics.returnsTotal > 0
+              ? `Gross ${formatINR(analytics.grossRevenue)} · -${formatINR(analytics.returnsTotal)} ret · `
+              : ""}
             Collected: {formatINR(analytics.moneyCollected)}
             {analytics.creditUsed > 0 ? ` · Credit: ${formatINR(analytics.creditUsed)}` : ""}
           </p>
@@ -582,10 +574,10 @@ export function OfflineAnalyticsTab({
             </div>
           </div>
           <p className="relative mt-2 text-2xl font-black text-emerald-700 dark:text-emerald-300 tabular-nums">
-            {periodValidSales.length}
+            {analytics.activeBillsCount}
           </p>
           <p className="relative mt-1 text-[11px] text-muted-foreground tabular-nums">
-            {analytics.unitsSold} garment{analytics.unitsSold === 1 ? "" : "s"} billed
+            {analytics.unitsSold} net garment{analytics.unitsSold === 1 ? "" : "s"} ({periodValidSales.length} gross bills)
           </p>
         </div>
 
@@ -665,7 +657,7 @@ export function OfflineAnalyticsTab({
               accent: "text-amber-800 dark:text-amber-300",
             },
             {
-              id: "Split",
+              id: "Due",
               icon: Sparkles,
               well: "bg-rose-500/12 border-rose-500/25 text-rose-700 dark:text-rose-300",
               accent: "text-rose-700 dark:text-rose-300",
@@ -815,6 +807,13 @@ export function OfflineAnalyticsTab({
             if (hit.status === "voided") {
               setIncludeVoided(true);
               toast.info(`Sale ${hit.invoiceNumber} is already cancelled.`);
+              return;
+            }
+            const effStatus = getEffectiveSaleReturnStatus(hit, allPosReturns);
+            if (effStatus === "returned" || effStatus === "partially_returned") {
+              toast.warning(
+                `Sale ${hit.invoiceNumber} already has return entries (${effStatus === "returned" ? "Fully Returned" : "Partially Returned"}) and cannot be cancelled.`,
+              );
               return;
             }
             setVoidTarget(hit);
@@ -1012,26 +1011,58 @@ export function OfflineAnalyticsTab({
                           {formatINR(sale.total)}
                         </td>
                         <td className="px-4 py-3 text-center">
-                          <span
-                            className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[10px] font-bold uppercase ${
-                              sale.status === "voided"
+                          {(() => {
+                            const effStatus = getEffectiveSaleReturnStatus(sale, allPosReturns);
+                            const badgeStyle =
+                              effStatus === "voided"
                                 ? "bg-rose-500/12 border-rose-500/30 text-rose-800 dark:text-rose-300"
-                                : "bg-emerald-500/12 border-emerald-500/30 text-emerald-800 dark:text-emerald-300"
-                            }`}
-                          >
-                            <span
-                              className={`size-1.5 rounded-full ${
-                                sale.status === "voided" ? "bg-rose-500" : "bg-emerald-500"
-                              }`}
-                            />
-                            {sale.status}
-                          </span>
+                                : effStatus === "returned"
+                                  ? "bg-amber-500/15 border-amber-500/35 text-amber-800 dark:text-amber-300"
+                                  : effStatus === "partially_returned"
+                                    ? "bg-sky-500/12 border-sky-500/30 text-sky-800 dark:text-sky-300"
+                                    : "bg-emerald-500/12 border-emerald-500/30 text-emerald-800 dark:text-emerald-300";
+                            const dotStyle =
+                              effStatus === "voided"
+                                ? "bg-rose-500"
+                                : effStatus === "returned"
+                                  ? "bg-amber-500"
+                                  : effStatus === "partially_returned"
+                                    ? "bg-sky-500"
+                                    : "bg-emerald-500";
+                            const statusLabel =
+                              effStatus === "voided"
+                                ? "Cancelled"
+                                : effStatus === "returned"
+                                  ? "Fully Returned"
+                                  : effStatus === "partially_returned"
+                                    ? "Partially Returned"
+                                    : sale.status;
+                            return (
+                              <span
+                                className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[10px] font-bold uppercase ${badgeStyle}`}
+                              >
+                                <span className={`size-1.5 rounded-full ${dotStyle}`} />
+                                {statusLabel}
+                              </span>
+                            );
+                          })()}
                         </td>
                         <td
                           className="px-4 py-3 text-right"
                           onClick={(e) => e.stopPropagation()}
                         >
                           <div className="inline-flex items-center gap-1.5">
+                            {sale.status !== "voided" &&
+                              calculateSaleDueSummary(sale, allPosReturns).balanceDue > 0 && (
+                                <button
+                                  type="button"
+                                  onClick={() => setCollectDueSale(sale)}
+                                  title="Collect Due / Udhaar"
+                                  className="inline-flex items-center gap-1 rounded-lg bg-rose-600 px-2 py-1 text-[11px] font-bold text-white hover:bg-rose-700 cursor-pointer"
+                                >
+                                  <span>Collect Due</span>
+                                </button>
+                              )}
                             <button
                               type="button"
                               onClick={() => setThermalSale(sale)}
@@ -1050,7 +1081,7 @@ export function OfflineAnalyticsTab({
                               <FileText className="size-3 text-primary" />
                               <span>A4</span>
                             </button>
-                            {sale.status !== "voided" && (
+                            {getEffectiveSaleReturnStatus(sale, allPosReturns) === "completed" && (
                               <button
                                 type="button"
                                 onClick={() => setVoidTarget(sale)}
@@ -1064,9 +1095,10 @@ export function OfflineAnalyticsTab({
                               type="button"
                               onClick={() => setDeleteTarget(sale)}
                               title="Delete Sale"
-                              className="rounded-lg border border-rose-500/30 bg-rose-500/10 p-1.5 text-rose-700 dark:text-rose-300 hover:bg-rose-500/20 cursor-pointer"
+                              aria-label={`Delete ${sale.invoiceNumber}`}
+                              className="inline-flex size-9 items-center justify-center rounded-lg border border-rose-500/30 bg-rose-500/10 text-rose-700 dark:text-rose-300 hover:bg-rose-500/20 cursor-pointer"
                             >
-                              <Trash2 className="size-3.5" />
+                              <Trash2 className="size-4" />
                             </button>
                           </div>
                         </td>
@@ -1219,6 +1251,11 @@ export function OfflineAnalyticsTab({
         open={Boolean(a4Sale)}
         posSale={a4Sale}
         onClose={() => setA4Sale(null)}
+      />
+      <CollectDueModal
+        sale={collectDueSale}
+        posReturns={allPosReturns}
+        onClose={() => setCollectDueSale(null)}
       />
     </div>
   );

@@ -24,8 +24,10 @@ import { useToast } from "@/components/admin/ui/Toast";
 import { AdminOrderItemsList } from "@/components/admin/AdminOrderItemsList";
 import { formatISTDateTime } from "@/lib/date-utils";
 import { formatINR, round2 } from "@/lib/pricing";
+import { calculateSaleDueSummary } from "@/lib/financial-reporting";
 import { ThermalReceipt } from "@/components/admin/ThermalReceipt";
 import { A4Invoice } from "@/components/admin/A4Invoice";
+import { CollectDueModal } from "@/components/admin/CollectDueModal";
 
 interface AggregatedPOSCustomer {
   key: string;
@@ -35,6 +37,7 @@ interface AggregatedPOSCustomer {
   email: string;
   totalOrders: number;
   totalSpent: number;
+  outstandingDue: number;
   activeCreditBalance: number;
   lastVisit: string;
   lastInvoice: string;
@@ -68,6 +71,7 @@ export function CustomerHistoryPanel() {
 
   const [thermalSale, setThermalSale] = useState<POSSale | null>(null);
   const [a4Sale, setA4Sale] = useState<POSSale | null>(null);
+  const [collectDueSale, setCollectDueSale] = useState<POSSale | null>(null);
 
   const aggregatedCustomers = useMemo<AggregatedPOSCustomer[]>(() => {
     const map = new Map<string, AggregatedPOSCustomer>();
@@ -127,6 +131,7 @@ export function CustomerHistoryPanel() {
     }
 
     for (const sale of posSales) {
+      if (sale.status === "voided") continue;
       const digits = phoneDigits(sale.customerPhone);
       const name = sale.customerName?.trim() || "Walk-in Customer";
       const key = sale.customerId
@@ -134,11 +139,13 @@ export function CustomerHistoryPanel() {
         : digits.length >= 8
           ? `phone:${digits}`
           : `name:${name.toLowerCase()}`;
+      const saleDue = calculateSaleDueSummary(sale, posReturns).balanceDue;
 
       const existing = map.get(key);
       if (existing) {
         existing.totalOrders += 1;
         existing.totalSpent = round2(existing.totalSpent + sale.total);
+        existing.outstandingDue = round2(existing.outstandingDue + saleDue);
         existing.sales.push(sale);
         if (!existing.customerId && sale.customerId) {
           existing.customerId = sale.customerId;
@@ -165,6 +172,7 @@ export function CustomerHistoryPanel() {
           email: findCustomerEmail(sale.customerId, sale.customerPhone),
           totalOrders: 1,
           totalSpent: round2(sale.total),
+          outstandingDue: saleDue,
           activeCreditBalance: 0,
           lastVisit: sale.createdAt,
           lastInvoice: sale.invoiceNumber,
@@ -238,7 +246,10 @@ export function CustomerHistoryPanel() {
         .filter((v) => v.status === "active")
         .reduce((sum, v) => sum + v.remainingBalance, 0),
     );
-    return { totalCustomers, repeatBuyers, vipBuyers, activeCredits };
+    const totalOutstanding = round2(
+      aggregatedCustomers.reduce((sum, c) => sum + c.outstandingDue, 0),
+    );
+    return { totalCustomers, repeatBuyers, vipBuyers, activeCredits, totalOutstanding };
   }, [aggregatedCustomers, vouchers]);
 
   const filteredCustomers = useMemo(() => {
@@ -353,7 +364,12 @@ export function CustomerHistoryPanel() {
           <p className="mt-2 text-2xl font-black text-primary tabular-nums">
             {formatINR(summary.activeCredits)}
           </p>
-          <p className="mt-0.5 text-[11px] text-muted-foreground">Open TC-CR vouchers</p>
+          <p className="mt-0.5 text-[11px] text-muted-foreground">
+            Open TC-CR vouchers · Due:{" "}
+            <strong className={summary.totalOutstanding > 0 ? "text-rose-600 dark:text-rose-400" : "text-foreground"}>
+              {formatINR(summary.totalOutstanding)}
+            </strong>
+          </p>
         </div>
       </div>
 
@@ -404,6 +420,7 @@ export function CustomerHistoryPanel() {
                   <th className="px-5 py-3">Phone</th>
                   <th className="px-5 py-3 text-center">POS Visits</th>
                   <th className="px-5 py-3 text-right">Total Spend</th>
+                  <th className="px-5 py-3 text-right">Outstanding</th>
                   <th className="px-5 py-3 text-right">Active Credit</th>
                   <th className="px-5 py-3">Last Visit</th>
                   <th className="px-5 py-3 text-right">Action</th>
@@ -412,7 +429,7 @@ export function CustomerHistoryPanel() {
               <tbody className="divide-y divide-border/70">
                 {filteredCustomers.length === 0 ? (
                   <tr>
-                    <td colSpan={7} className="py-12 text-center text-muted-foreground">
+                    <td colSpan={8} className="py-12 text-center text-muted-foreground">
                       No POS customers match your filter.
                     </td>
                   </tr>
@@ -450,6 +467,15 @@ export function CustomerHistoryPanel() {
                       </td>
                       <td className="px-5 py-3.5 text-right font-black text-foreground tabular-nums">
                         {formatINR(c.totalSpent)}
+                      </td>
+                      <td className="px-5 py-3.5 text-right">
+                        {c.outstandingDue > 0 ? (
+                          <span className="inline-flex items-center gap-1 rounded-full border border-rose-500/30 bg-rose-500/12 px-2.5 py-0.5 font-bold text-rose-700 dark:text-rose-300 tabular-nums">
+                            {formatINR(c.outstandingDue)}
+                          </span>
+                        ) : (
+                          <span className="text-muted-foreground tabular-nums">₹0</span>
+                        )}
                       </td>
                       <td className="px-5 py-3.5 text-right">
                         {c.activeCreditBalance > 0 ? (
@@ -516,7 +542,21 @@ export function CustomerHistoryPanel() {
                 </div>
               </div>
 
-              <div className="flex items-center gap-6 text-right">
+              <div className="flex flex-wrap items-center gap-6 text-right">
+                <div>
+                  <p className="text-[10px] font-bold uppercase text-muted-foreground">
+                    Outstanding (Udhaar)
+                  </p>
+                  <p
+                    className={`text-lg font-black tabular-nums ${
+                      selectedCustomer.outstandingDue > 0
+                        ? "text-rose-600 dark:text-rose-400"
+                        : "text-muted-foreground"
+                    }`}
+                  >
+                    {formatINR(selectedCustomer.outstandingDue)}
+                  </p>
+                </div>
                 <div>
                   <p className="text-[10px] font-bold uppercase text-muted-foreground">
                     Active Credit
@@ -654,7 +694,9 @@ export function CustomerHistoryPanel() {
               POS Purchase History ({selectedCustomer.sales.length})
             </h4>
             <div className="space-y-3">
-              {selectedCustomer.sales.map((sale) => (
+              {selectedCustomer.sales.map((sale) => {
+                const dueSummary = calculateSaleDueSummary(sale, posReturns);
+                return (
                 <div
                   key={sale.id}
                   className="rounded-xl border border-border bg-[var(--surface-subtle)] p-4"
@@ -667,14 +709,29 @@ export function CustomerHistoryPanel() {
                       <span className="ml-2 rounded-full bg-primary px-2.5 py-0.5 text-[10px] font-bold text-primary-foreground tabular-nums">
                         Token #{sale.tokenNumber}
                       </span>
+                      {dueSummary.balanceDue > 0 && (
+                        <span className="ml-2 rounded-full border border-rose-500/30 bg-rose-500/12 px-2 py-0.5 text-[10px] font-bold text-rose-700 dark:text-rose-300 tabular-nums">
+                          Due: {formatINR(dueSummary.balanceDue)}
+                        </span>
+                      )}
                       <p className="text-[11px] text-muted-foreground mt-0.5">
                         {formatISTDateTime(sale.createdAt)} · {sale.paymentMethod}
                       </p>
                     </div>
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
                       <span className="text-sm font-black text-primary tabular-nums">
                         {formatINR(sale.total)}
                       </span>
+                      {dueSummary.balanceDue > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => setCollectDueSale(sale)}
+                          className="inline-flex items-center gap-1 rounded-lg bg-rose-600 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-rose-700 cursor-pointer transition"
+                        >
+                          <IndianRupee className="size-3" />
+                          <span>Collect Due</span>
+                        </button>
+                      )}
                       <button
                         type="button"
                         onClick={() => setThermalSale(sale)}
@@ -693,9 +750,24 @@ export function CustomerHistoryPanel() {
                       </button>
                     </div>
                   </div>
+                  {(sale.dueCollections || []).length > 0 && (
+                    <div className="mt-2 rounded-lg border border-emerald-500/25 bg-emerald-500/[0.05] px-3 py-1.5 text-[11px] space-y-0.5">
+                      <p className="font-bold text-emerald-800 dark:text-emerald-300">
+                        Udhaar Collections:
+                      </p>
+                      {(sale.dueCollections || []).map((col) => (
+                        <p key={col.id} className="text-muted-foreground tabular-nums">
+                          {formatISTDateTime(col.collectedAt)} · Collected{" "}
+                          <strong className="text-foreground">{formatINR(col.amount)}</strong> via{" "}
+                          {col.method} · Balance after: {formatINR(col.balanceAfter)}
+                        </p>
+                      ))}
+                    </div>
+                  )}
                   <AdminOrderItemsList posSale={sale} products={products} />
                 </div>
-              ))}
+                );
+              })}
             </div>
           </div>
         </div>
@@ -710,6 +782,11 @@ export function CustomerHistoryPanel() {
         open={Boolean(a4Sale)}
         posSale={a4Sale}
         onClose={() => setA4Sale(null)}
+      />
+      <CollectDueModal
+        sale={collectDueSale}
+        posReturns={posReturns}
+        onClose={() => setCollectDueSale(null)}
       />
     </div>
   );

@@ -5,11 +5,12 @@ import {
   jsonOk,
   jsonError,
   generateId,
-  generateBarcode13,
+  generateUniqueBarcode13,
+  pushAdminNotification,
   syncProductStockFromVariants,
 } from "@/lib/db";
 import { nowISO, slugify } from "@/lib/date-utils";
-import { resolveGstRateForHsn } from "@/lib/pricing";
+import { findDuplicateBarcodeConflict, resolveGstRateForHsn } from "@/lib/pricing";
 import { isSafeMediaUrl } from "@/lib/url-safety";
 import type { Product, ProductGalleryItem, ProductVariant } from "@/lib/types";
 
@@ -154,6 +155,43 @@ export async function POST(req: Request) {
         return { error: `A product with SKU "${sku}" already exists.`, status: 409 as const };
       }
 
+      const generatedUsed = new Set<string>();
+      const explicitBarcode = String(body?.barcode || "").trim();
+      const parentBarcode =
+        explicitBarcode || generateUniqueBarcode13(db.products, generatedUsed);
+      generatedUsed.add(parentBarcode.toUpperCase());
+
+      const variants: ProductVariant[] = rawVariants.map((v: Partial<ProductVariant>, idx: number) => {
+        const rawVarBarcode = String(v.barcode || "").trim();
+        const varBarcode =
+          rawVarBarcode || generateUniqueBarcode13(db.products, generatedUsed);
+        generatedUsed.add(varBarcode.toUpperCase());
+        return {
+          id: v.id || generateId("var"),
+          size: String(v.size || "Free Size"),
+          color: String(v.color || "Classic"),
+          colorHex: v.colorHex ? String(v.colorHex) : undefined,
+          sku: String(v.sku || `${sku}-V${idx + 1}`).toUpperCase(),
+          barcode: varBarcode,
+          stock: Math.max(0, Math.floor(Number(v.stock ?? 0))),
+          priceOverride:
+            v.priceOverride !== undefined &&
+            v.priceOverride !== null &&
+            String(v.priceOverride).trim() !== "" &&
+            Number(v.priceOverride) > 0
+              ? Number(v.priceOverride)
+              : undefined,
+        };
+      });
+
+      const barcodeConflict = findDuplicateBarcodeConflict(db.products, {
+        barcode: parentBarcode,
+        variantBarcodes: variants.map((v) => v.barcode),
+      });
+      if (barcodeConflict) {
+        return { error: barcodeConflict, status: 409 as const };
+      }
+
       const categoryInput = String(body?.categoryId || body?.category || "").trim();
       const matchedCat =
         db.categories.find(
@@ -162,23 +200,6 @@ export async function POST(req: Request) {
             c.slug.toLowerCase() === categoryInput.toLowerCase() ||
             c.name.toLowerCase() === categoryInput.toLowerCase(),
         ) || db.categories[0];
-
-      const variants: ProductVariant[] = rawVariants.map((v: Partial<ProductVariant>, idx: number) => ({
-        id: v.id || generateId("var"),
-        size: String(v.size || "Free Size"),
-        color: String(v.color || "Classic"),
-        colorHex: v.colorHex ? String(v.colorHex) : undefined,
-        sku: String(v.sku || `${sku}-V${idx + 1}`).toUpperCase(),
-        barcode: String(v.barcode || generateBarcode13()),
-        stock: Math.max(0, Math.floor(Number(v.stock ?? 0))),
-        priceOverride:
-          v.priceOverride !== undefined &&
-          v.priceOverride !== null &&
-          String(v.priceOverride).trim() !== "" &&
-          Number(v.priceOverride) > 0
-            ? Number(v.priceOverride)
-            : undefined,
-      }));
 
       const ts = nowISO();
       const baseSlug = slugify(body?.slug || name) || slugify(sku);
@@ -194,7 +215,7 @@ export async function POST(req: Request) {
       const newProduct: Product = {
         id: generateId("prod"),
         sku,
-        barcode: String(body?.barcode || generateBarcode13()),
+        barcode: parentBarcode,
         name,
         slug: uniqueSlug,
         brand: String(body?.brand || "").trim() || "Teena Collection",
@@ -233,14 +254,12 @@ export async function POST(req: Request) {
       syncProductStockFromVariants(newProduct);
       db.products.unshift(newProduct);
 
-      db.notifications.unshift({
-        id: generateId("notif"),
+      pushAdminNotification(db, {
         channel: "system",
         title: `Product Added: ${newProduct.name}`,
         description: `${newProduct.sku} · ₹${newProduct.price.toLocaleString("en-IN")} · Stock ${newProduct.stock}`,
         targetTab: "products",
         entityId: newProduct.id,
-        isRead: false,
         createdAt: ts,
       });
 

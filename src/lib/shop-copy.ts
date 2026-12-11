@@ -115,7 +115,7 @@ export const SHOP_POLICIES: PolicyPage[] = [
         heading: "2. Storefront & Walk-In POS Data Collection",
         body: "Our public website is strictly a physical boutique showcase — we do not run online cart payments or collect payment card numbers, CVVs, or UPI PINs online. For walk-in purchases, exchanges, and bespoke tailoring at our Kota boutique, we record only the minimum details needed for billing and service:",
         bullets: [
-          "Customer billing, 1-step exchange, and return records: customer name, phone number, optional B2B customerGstin (15-character Indian GSTIN for tax invoices), and itemized GST/HSN invoice details.",
+          "Customer billing, 1-step exchange, and return records: customer name, phone number, optional B2B Customer GSTIN (15-character Indian GSTIN for tax invoices), and itemized invoice details.",
           "Bespoke tailoring measurements, alteration notes, and boutique visit inquiries submitted with your consent.",
           "Basic anonymous storefront session telemetry (page path, device category, city) to keep our showcase reliable.",
         ],

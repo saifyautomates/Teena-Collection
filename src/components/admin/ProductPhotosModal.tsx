@@ -97,7 +97,7 @@ export function ProductPhotosModal({
 
   return (
     <ProductPhotosModalInner
-      key={`${product.id}-${product.updatedAt}`}
+      key={product.id}
       product={product}
       onClose={onClose}
       onEditProduct={onEditProduct}
@@ -153,6 +153,7 @@ function ProductPhotosModalInner({
   const [zoomScale, setZoomScale] = useState(1);
   const [isUploading, setIsUploading] = useState(false);
   const [isBusy, setIsBusy] = useState(false);
+  const [uploadError, setUploadError] = useState<string | null>(null);
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
   const [mediaPickerOpen, setMediaPickerOpen] = useState(false);
 
@@ -183,6 +184,7 @@ function ProductPhotosModalInner({
 
   const persistGallery = async (nextGallery: ProductGalleryItem[], successMsg?: string) => {
     setIsBusy(true);
+    setUploadError(null);
     try {
       const nextPrimary = nextGallery[0]?.url || "";
       const res = await apiFetch<{ product: Product }>(
@@ -198,8 +200,10 @@ function ProductPhotosModalInner({
       setPhotos(nextGallery);
       onUpdated?.(res.product);
       if (successMsg) toast.success(successMsg);
-    } catch {
-      // apiFetch displays error toast
+    } catch (err) {
+      const msg = (err as Error)?.message || "Failed to save product media gallery.";
+      setUploadError(msg);
+      throw err;
     } finally {
       setIsBusy(false);
     }
@@ -211,6 +215,7 @@ function ProductPhotosModalInner({
     if (files.length === 0) return;
 
     setIsUploading(true);
+    setUploadError(null);
     try {
       const uploadedItems: ProductGalleryItem[] = [];
       for (const rawFile of files) {
@@ -225,9 +230,11 @@ function ProductPhotosModalInner({
           {
             method: "POST",
             body: fd,
-            skipRefresh: true,
           },
         );
+        if (!data?.url) {
+          throw new Error("Server did not return a valid media URL.");
+        }
         uploadedItems.push({
           url: data.url,
           alt: product.name,
@@ -241,8 +248,12 @@ function ProductPhotosModalInner({
         `${uploadedItems.length} photo${uploadedItems.length > 1 ? "s" : ""} added to ${product.name}`,
       );
       setActiveIndex(photos.length);
-    } catch {
-      // error toast shown by apiFetch
+    } catch (err) {
+      const msg = (err as Error)?.message || "Image upload failed. Please try again.";
+      setUploadError(msg);
+      if (!(err as { status?: number })?.status) {
+        toast.error(msg);
+      }
     } finally {
       setIsUploading(false);
     }
@@ -450,6 +461,18 @@ function ProductPhotosModalInner({
           </div>
 
           {/* Main Stage */}
+          {uploadError && (
+            <div className="mx-4 mt-3 flex items-center justify-between gap-2 rounded-xl border border-rose-500/40 bg-rose-500/12 px-3.5 py-2 text-xs font-semibold text-rose-700 dark:text-rose-300">
+              <span>{uploadError}</span>
+              <button
+                type="button"
+                onClick={() => setUploadError(null)}
+                className="text-rose-700 hover:underline dark:text-rose-300 cursor-pointer shrink-0"
+              >
+                Dismiss
+              </button>
+            </div>
+          )}
           <div className="relative flex flex-1 min-h-[340px] sm:min-h-[430px] items-center justify-center bg-neutral-950 p-4 sm:p-8 overflow-hidden select-none">
             {activePhoto?.url ? (
               activePhoto.isVideo || /\.(mp4|webm)(\?.*)?$/i.test(activePhoto.url) ? (

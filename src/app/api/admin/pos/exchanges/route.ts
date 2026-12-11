@@ -5,6 +5,7 @@ import {
   jsonError,
   generateId,
   phoneDigits,
+  pushAdminNotification,
   restoreCatalogStockForItems,
   syncProductStockFromVariants,
   validateAndDecrementCatalogStock,
@@ -27,6 +28,7 @@ import { parseIndianPhone } from "../_phone";
 import {
   findMatchingSaleItemIndices,
   generateUniqueVoucherCode,
+  recomputeSaleReturnState,
 } from "../returns/_helpers";
 
 export async function POST(req: Request) {
@@ -79,6 +81,12 @@ export async function POST(req: Request) {
     if (customerGstin && !isValidGstin(customerGstin)) {
       return jsonError("Invalid 15-character GSTIN format.", 400);
     }
+
+    const rawRemainderRefundMethod = String(body?.remainderRefundMethod || "StoreCredit");
+    const remainderRefundMethod: POSReturn["refundMethod"] =
+      rawRemainderRefundMethod === "Cash" || rawRemainderRefundMethod === "UPI"
+        ? rawRemainderRefundMethod
+        : "StoreCredit";
 
     const restockItems = body?.restockItems !== false;
     const reason = String(body?.reason || "Size / Style Exchange").trim();
@@ -620,7 +628,7 @@ export async function POST(req: Request) {
         undefined;
 
       let remainingVoucher: ReturnVoucher | null = null;
-      if (remainingCredit > 0) {
+      if (remainingCredit > 0 && remainderRefundMethod === "StoreCredit") {
         const code = generateUniqueVoucherCode(db);
         if (!code) {
           return {
@@ -730,7 +738,7 @@ export async function POST(req: Request) {
         dueOffsetAmount: exchangeDueOffset > 0 ? exchangeDueOffset : undefined,
         reason,
         notes,
-        refundMethod: "StoreCredit",
+        refundMethod: remainingCredit > 0 ? remainderRefundMethod : "StoreCredit",
         voucherCode: remainingVoucher?.code,
         restockItems,
         exchangeSaleId: exchangeSale?.id,
@@ -740,6 +748,7 @@ export async function POST(req: Request) {
       };
 
       db.posReturns.unshift(posReturn);
+      recomputeSaleReturnState(originalSale, db.posReturns);
 
       if (remainingVoucher) {
         db.returnVouchers.unshift(remainingVoucher);
@@ -759,8 +768,7 @@ export async function POST(req: Request) {
         }
       }
 
-      db.notifications.unshift({
-        id: generateId("notif"),
+      pushAdminNotification(db, {
         channel: "offline_pos",
         title: exchangeSale
           ? `1-Step Exchange ${returnNumber} → ${exchangeSale.invoiceNumber}`
@@ -769,7 +777,6 @@ export async function POST(req: Request) {
         targetTab: "billing",
         targetSubtab: "returns",
         entityId: posReturn.id,
-        isRead: false,
         createdAt: ts,
       });
 

@@ -3,9 +3,11 @@ import {
   requireAdminPermission,
   jsonOk,
   jsonError,
+  generateId,
   isValidEmail,
   phoneDigits,
 } from "@/lib/db";
+import { nowISO } from "@/lib/date-utils";
 import { isValidGstin, normalizeGstin } from "@/lib/pricing";
 import { parseIndianPhone } from "../../pos/_phone";
 
@@ -82,6 +84,14 @@ export async function PATCH(
       if (hasGstinUpdate) {
         target.customerGstin = nextCustomerGstin || undefined;
       }
+      db.activities.unshift({
+        id: generateId("act"),
+        type: "customer",
+        title: `Updated Customer: ${target.name}`,
+        detail: `${target.phone} · ${target.city}`,
+        actor: auth.admin.name,
+        createdAt: nowISO(),
+      });
       return { customer: target, status: 200 as const };
     });
 
@@ -104,9 +114,18 @@ export async function DELETE(
   const { id } = await params;
 
   const removed = await withDbWrite((db) => {
-    const before = db.customers.length;
+    const victim = db.customers.find((c) => c.id === id);
+    if (!victim) return false;
     db.customers = db.customers.filter((c) => c.id !== id);
-    return db.customers.length < before;
+    db.activities.unshift({
+      id: generateId("act"),
+      type: "customer",
+      title: `Deleted Customer: ${victim.name}`,
+      detail: `${victim.phone} removed by ${auth.admin.name}.`,
+      actor: auth.admin.name,
+      createdAt: nowISO(),
+    });
+    return true;
   });
 
   if (!removed) return jsonError("Customer not found.", 404);

@@ -65,8 +65,11 @@ import {
   buildSalesTrend,
   calculateFinancialMetrics,
   calculateISTDateBounds,
+  calculateSaleDueSummary,
+  getEffectiveSaleReturnStatus,
   isValidPOSSale,
 } from "@/lib/financial-reporting";
+import { CollectDueModal } from "@/components/admin/CollectDueModal";
 import { formatINR, round2 } from "@/lib/pricing";
 import {
   formatISTDateTime,
@@ -130,6 +133,12 @@ function getActivityMeta(type: ActivityLog["type"]) {
         color: "text-teal-700 bg-teal-500/12 border border-teal-500/25 dark:text-teal-300",
         tag: "Inventory",
       };
+    case "customer":
+      return {
+        icon: Users,
+        color: "text-sky-700 bg-sky-500/12 border border-sky-500/25 dark:text-sky-300",
+        tag: "Customer",
+      };
     case "settings":
       return {
         icon: Settings,
@@ -182,6 +191,7 @@ export function DashboardTab({
   const [isDateDropdownOpen, setIsDateDropdownOpen] = useState(false);
   const dateDropdownRef = useRef<HTMLDivElement>(null);
   const [salesOverviewWindow, setSalesOverviewWindow] = useState<7 | 30 | 90>(7);
+  const [collectDueSale, setCollectDueSale] = useState<POSSale | null>(null);
 
   // Table Filters & Search
   const [salesChannelFilter, setSalesChannelFilter] = useState<"all" | "online" | "pos">("pos");
@@ -250,9 +260,10 @@ export function DashboardTab({
         onlineReturns,
         returnVouchers,
         products,
+        defaultLowStockThreshold: db?.settings?.defaultLowStockThreshold,
         filterDate: reportingBounds.inCurrentPeriod,
       }),
-    [orders, posSales, posReturns, onlineReturns, returnVouchers, products, reportingBounds],
+    [orders, posSales, posReturns, onlineReturns, returnVouchers, products, db?.settings?.defaultLowStockThreshold, reportingBounds],
   );
 
   const prevPeriodMetrics = useMemo(
@@ -264,30 +275,31 @@ export function DashboardTab({
         onlineReturns,
         returnVouchers,
         products,
+        defaultLowStockThreshold: db?.settings?.defaultLowStockThreshold,
         filterDate: reportingBounds.inPrevPeriod,
       }),
-    [orders, posSales, posReturns, onlineReturns, returnVouchers, products, reportingBounds],
+    [orders, posSales, posReturns, onlineReturns, returnVouchers, products, db?.settings?.defaultLowStockThreshold, reportingBounds],
   );
 
   const salesTrendBadge = useMemo(() => {
     if (datePreset === "all" || reportingBounds.prevEndMsExclusive === 0) {
       return { pill: "All-time total", compare: "" };
     }
-    const prevGross = prevPeriodMetrics.grossSales;
-    const currGross = metrics.grossSales;
+    const prevNet = prevPeriodMetrics.netSales;
+    const currNet = metrics.netSales;
     const periodLabel = datePreset === "7d" ? "last week" : reportingBounds.compareLabel;
-    if (prevGross <= 0 && currGross === 0) {
+    if (prevNet <= 0 && currNet === 0) {
       return { pill: "↑ 0%", compare: `vs ${periodLabel}` };
     }
-    if (prevGross <= 0 && currGross > 0) {
+    if (prevNet <= 0 && currNet > 0) {
       return { pill: "↑ 100%", compare: `vs ${periodLabel}` };
     }
-    const rawPct = Math.round(((currGross - prevGross) / prevGross) * 100);
+    const rawPct = Math.round(((currNet - prevNet) / prevNet) * 100);
     return {
       pill: `${rawPct >= 0 ? "↑" : "↓"} ${Math.abs(rawPct)}%`,
       compare: `vs ${periodLabel}`,
     };
-  }, [datePreset, reportingBounds, prevPeriodMetrics.grossSales, metrics.grossSales]);
+  }, [datePreset, reportingBounds, prevPeriodMetrics.netSales, metrics.netSales]);
 
   const costSharePct =
     metrics.netSales > 0 ? Math.round((metrics.totalCogs / metrics.netSales) * 100) : 0;
@@ -301,7 +313,14 @@ export function DashboardTab({
 
   // Pure SVG Chart Datasets
   const salesTrendData = useMemo(() => {
-    const pts = buildSalesTrend(orders, posSales, salesOverviewWindow);
+    const pts = buildSalesTrend(
+      orders,
+      posSales,
+      salesOverviewWindow,
+      new Date(),
+      posReturns,
+      db?.onlineReturns || [],
+    );
     return pts.map((pt) => ({
       label: pt.label,
       value1: pt.posRevenue,
@@ -309,96 +328,201 @@ export function DashboardTab({
       meta1: `${pt.posCount} ${pt.posCount === 1 ? "bill" : "bills"}`,
       meta2: `${pt.onlineCount} ${pt.onlineCount === 1 ? "order" : "orders"}`,
     }));
-  }, [orders, posSales, salesOverviewWindow]);
+  }, [orders, posSales, posReturns, db?.onlineReturns, salesOverviewWindow]);
 
   const channelSummary = useMemo(() => {
     const periodPosSales = posSales.filter(
-      (s) => s.status !== "voided" && reportingBounds.inCurrentPeriod(s.createdAt),
+      (s) => isValidPOSSale(s) && reportingBounds.inCurrentPeriod(s.createdAt),
     );
-    const periodPosReturns = posReturns.filter((r) =>
-      reportingBounds.inCurrentPeriod(r.createdAt),
+    const periodPosReturns = posReturns.filter(
+      (r) => !(r as { isDeleted?: boolean }).isDeleted && reportingBounds.inCurrentPeriod(r.createdAt),
     );
-    const cashRefundsTotal = round2(
-      periodPosReturns
-        .filter((r) => r.refundMethod === "Cash")
-        .reduce(
-          (sum, r) =>
-            sum + Math.max(0, round2(Number(r.totalRefund || 0) - Number(r.dueOffsetAmount || 0))),
-          0,
-        ),
-    );
-    const upiRefundsTotal = round2(
-      periodPosReturns
-        .filter((r) => r.refundMethod === "UPI")
-        .reduce(
-          (sum, r) =>
-            sum + Math.max(0, round2(Number(r.totalRefund || 0) - Number(r.dueOffsetAmount || 0))),
-          0,
-        ),
-    );
-    const creditRefundsBySale = new Map<string, number>();
-    for (const r of periodPosReturns) {
-      if (r.refundMethod === "StoreCredit") {
-        creditRefundsBySale.set(
-          r.posSaleId,
-          round2(
-            (creditRefundsBySale.get(r.posSaleId) || 0) +
-              Math.max(0, round2(Number(r.totalRefund || 0) - Number(r.dueOffsetAmount || 0))),
-          ),
-        );
-      }
+    const allReturnedBySale = new Map<string, number>();
+    for (const r of posReturns) {
+      if ((r as { isDeleted?: boolean }).isDeleted || !r.posSaleId) continue;
+      allReturnedBySale.set(
+        r.posSaleId,
+        round2((allReturnedBySale.get(r.posSaleId) || 0) + Math.max(0, Number(r.totalRefund || 0))),
+      );
     }
+
+    type SaleChannelShare = {
+      cash: number;
+      upi: number;
+      card: number;
+      other: number;
+      credit: number;
+      due: number;
+    };
+    const shareBySaleId = new Map<string, SaleChannelShare>();
 
     let cashRev = 0;
     let upiRev = 0;
     let cardRev = 0;
     let creditRev = 0;
     let otherRev = 0;
+    let dueRev = 0;
     let posCount = 0;
     let cashCount = 0;
     let upiCount = 0;
     let cardCount = 0;
+    let otherCount = 0;
+    let creditCount = 0;
+    let dueCount = 0;
 
     for (const s of periodPosSales) {
       const saleTotal = Math.max(0, Number(s.total || 0));
       const creditUsed = Math.min(saleTotal, Math.max(0, Number(s.creditApplied || 0)));
-      const collected =
-        s.paymentMethod === "Due"
-          ? 0
-          : s.moneyCollected !== undefined && Number.isFinite(Number(s.moneyCollected))
-            ? Math.max(0, Number(s.moneyCollected))
-            : Math.max(0, round2(saleTotal - creditUsed));
-      const netCredit = Math.max(0, round2(creditUsed - (creditRefundsBySale.get(s.id) || 0)));
-      if (collected <= 0 && netCredit <= 0) continue;
-      posCount++;
-      creditRev = round2(creditRev + netCredit);
+      const dueCols = Array.isArray(s.dueCollections) ? s.dueCollections : [];
+      const allColsSum = round2(
+        dueCols.reduce((sum, c) => sum + Math.max(0, Number(c.amount || 0)), 0),
+      );
+      const summary = calculateSaleDueSummary(s, posReturns);
+      const initialCollected = Math.max(
+        0,
+        round2(summary.saleCollectedGross - allColsSum),
+      );
+      let sCash = 0;
+      let sUpi = 0;
+      let sCard = 0;
+      let sOther = 0;
+      const sCredit = creditUsed;
+      let sDue = Math.max(0, round2(saleTotal - creditUsed - initialCollected));
 
       if (s.paymentMethod === "Split" && s.splitBreakdown) {
-        const rawSplitSum =
-          (s.splitBreakdown.cash || 0) + (s.splitBreakdown.upi || 0) + (s.splitBreakdown.card || 0);
+        const cashPart = Math.max(0, Number(s.splitBreakdown.cash || 0));
+        const upiPart = Math.max(0, Number(s.splitBreakdown.upi || 0));
+        const cardPart = Math.max(0, Number(s.splitBreakdown.card || 0));
+        const rawSplitSum = cashPart + upiPart + cardPart;
         if (rawSplitSum > 0) {
-          cashRev = round2(cashRev + (collected * (s.splitBreakdown.cash || 0)) / rawSplitSum);
-          upiRev = round2(upiRev + (collected * (s.splitBreakdown.upi || 0)) / rawSplitSum);
-          cardRev = round2(cardRev + (collected * (s.splitBreakdown.card || 0)) / rawSplitSum);
+          sCash = round2((initialCollected * cashPart) / rawSplitSum);
+          sUpi = round2((initialCollected * upiPart) / rawSplitSum);
+          sCard = round2((initialCollected * cardPart) / rawSplitSum);
+        } else {
+          sCash = initialCollected;
         }
-        if ((s.splitBreakdown.cash || 0) > 0) cashCount++;
-        if ((s.splitBreakdown.upi || 0) > 0) upiCount++;
-        if ((s.splitBreakdown.card || 0) > 0) cardCount++;
+        if (sCash > 0) cashCount++;
+        if (sUpi > 0) upiCount++;
+        if (sCard > 0) cardCount++;
+      } else if (s.paymentMethod === "Due") {
+        if (initialCollected > 0) {
+          sCash = initialCollected;
+          cashCount++;
+        }
       } else if (s.paymentMethod === "UPI") {
-        upiRev = round2(upiRev + collected);
-        upiCount++;
+        sUpi = initialCollected;
+        if (sUpi > 0) upiCount++;
       } else if (s.paymentMethod === "Card") {
-        cardRev = round2(cardRev + collected);
-        cardCount++;
+        sCard = initialCollected;
+        if (sCard > 0) cardCount++;
       } else if (s.paymentMethod === "Other") {
-        otherRev = round2(otherRev + collected);
-      } else if (s.paymentMethod === "Cash") {
-        cashRev = round2(cashRev + collected);
-        cashCount++;
+        sOther = initialCollected;
+        if (sOther > 0) otherCount++;
+      } else {
+        sCash = initialCollected;
+        if (sCash > 0) cashCount++;
+      }
+
+      // Apply due collections occurring inside this reporting period
+      for (const col of dueCols) {
+        if (!reportingBounds.inCurrentPeriod(col.collectedAt)) continue;
+        const amt = Math.min(sDue, Math.max(0, round2(Number(col.amount || 0))));
+        if (amt <= 0) continue;
+        sDue = round2(sDue - amt);
+        if (col.method === "UPI") {
+          sUpi = round2(sUpi + amt);
+          upiCount++;
+        } else if (col.method === "Card") {
+          sCard = round2(sCard + amt);
+          cardCount++;
+        } else {
+          sCash = round2(sCash + amt);
+          cashCount++;
+        }
+      }
+
+      if (sCredit > 0) creditCount++;
+      if (sDue > 0.01) dueCount++;
+
+      const netRemaining = round2(saleTotal - (allReturnedBySale.get(s.id) || 0));
+      if (netRemaining > 0.01) {
+        posCount++;
+      }
+
+      cashRev = round2(cashRev + sCash);
+      upiRev = round2(upiRev + sUpi);
+      cardRev = round2(cardRev + sCard);
+      otherRev = round2(otherRev + sOther);
+      creditRev = round2(creditRev + sCredit);
+      dueRev = round2(dueRev + sDue);
+
+      shareBySaleId.set(s.id, {
+        cash: sCash,
+        upi: sUpi,
+        card: sCard,
+        other: sOther,
+        credit: sCredit,
+        due: sDue,
+      });
+    }
+
+    // Reconcile returns strictly in-period:
+    // - dueOffsetAmount reduces Due on that sale
+    // - Cash refund reduces Cash; UPI refund reduces UPI (per tender rules)
+    // - StoreCredit / Voucher refund reduces the linked sale's revenue attribution proportionally
+    let unattributedReturnDeduction = 0;
+    for (const r of periodPosReturns) {
+      const dueOff = Math.max(0, round2(Number(r.dueOffsetAmount || 0)));
+      if (dueOff > 0) {
+        dueRev = Math.max(0, round2(dueRev - dueOff));
+      }
+      let exchangeApplied = Math.max(0, round2(Number(r.exchangeCreditApplied || 0)));
+      if (exchangeApplied > 0) {
+        const creditCut = Math.min(creditRev, exchangeApplied);
+        creditRev = round2(creditRev - creditCut);
+        exchangeApplied = round2(exchangeApplied - creditCut);
+      }
+      const netRef = Math.max(
+        0,
+        round2(Number(r.totalRefund || 0) - dueOff - Number(r.exchangeCreditApplied || 0) + exchangeApplied),
+      );
+      if (netRef <= 0) continue;
+
+      if (r.refundMethod === "Cash") {
+        cashRev = round2(cashRev - netRef);
+      } else if (r.refundMethod === "UPI") {
+        upiRev = round2(upiRev - netRef);
+      } else {
+        const share = r.posSaleId ? shareBySaleId.get(r.posSaleId) : undefined;
+        if (share) {
+          let rem = netRef;
+          const creditCut = Math.min(share.credit, rem);
+          if (creditCut > 0) {
+            share.credit = round2(share.credit - creditCut);
+            creditRev = round2(creditRev - creditCut);
+            rem = round2(rem - creditCut);
+          }
+          const cashLike = round2(share.cash + share.upi + share.card + share.other);
+          if (rem > 0 && cashLike > 0) {
+            const cCut = Math.min(cashRev, round2((rem * share.cash) / cashLike));
+            const uCut = Math.min(upiRev, round2((rem * share.upi) / cashLike));
+            const cardCut = Math.min(cardRev, round2((rem * share.card) / cashLike));
+            const oCut = Math.min(otherRev, round2((rem * share.other) / cashLike));
+            cashRev = round2(cashRev - cCut);
+            upiRev = round2(upiRev - uCut);
+            cardRev = round2(cardRev - cardCut);
+            otherRev = round2(otherRev - oCut);
+            const applied = round2(cCut + uCut + cardCut + oCut);
+            rem = Math.max(0, round2(rem - applied));
+          }
+          if (rem > 0) {
+            unattributedReturnDeduction = round2(unattributedReturnDeduction + rem);
+          }
+        } else {
+          unattributedReturnDeduction = round2(unattributedReturnDeduction + netRef);
+        }
       }
     }
-    cashRev = Math.max(0, round2(cashRev - cashRefundsTotal));
-    upiRev = Math.max(0, round2(upiRev - upiRefundsTotal));
 
     const onlineValid = orders.filter(
       (o) =>
@@ -407,34 +531,68 @@ export function DashboardTab({
         o.paymentStatus !== "refunded" &&
         reportingBounds.inCurrentPeriod(o.createdAt),
     );
-    const onlineRev = round2(onlineValid.reduce((sum, o) => sum + Math.max(0, Number(o.total || 0)), 0));
+    const onlineOrderById = new Map(onlineValid.map((o) => [o.id, o]));
+    let onlinePartialRefunds = 0;
+    for (const r of db?.onlineReturns || []) {
+      if (r.status !== "refunded" || !reportingBounds.inCurrentPeriod(r.updatedAt || r.createdAt)) {
+        continue;
+      }
+      const linked = onlineOrderById.get(r.orderId);
+      if (linked) {
+        onlinePartialRefunds = round2(
+          onlinePartialRefunds +
+            Math.min(Math.max(0, Number(linked.total || 0)), Math.max(0, Number(r.refundAmount || 0))),
+        );
+      }
+    }
+    const onlineRev = Math.max(
+      0,
+      round2(
+        onlineValid.reduce((sum, o) => sum + Math.max(0, Number(o.total || 0)), 0) -
+          onlinePartialRefunds,
+      ),
+    );
     const onlineCount = onlineValid.length;
 
-    const total = round2(cashRev + upiRev + cardRev + creditRev + otherRev + onlineRev);
-    const pct = (val: number) => (total > 0 ? round2((val / total) * 100) : 0);
+    const clampedCash = Math.max(0, round2(cashRev));
+    const clampedUpi = Math.max(0, round2(upiRev));
+    const clampedCard = Math.max(0, round2(cardRev));
+    const clampedOther = Math.max(0, round2(otherRev));
+    const clampedCredit = Math.max(0, round2(creditRev));
+    const clampedDue = Math.max(0, round2(dueRev));
+
+    const total = metrics.netSales;
+    const denom = round2(
+      clampedCash + clampedUpi + clampedCard + clampedOther + clampedCredit + clampedDue + onlineRev,
+    );
+    const pct = (val: number) => (denom > 0 ? round2((val / denom) * 100) : 0);
 
     const segments = [
-      { label: "Cash", value: cashRev, count: cashCount, percentage: pct(cashRev), color: "#2D362E" },
-      { label: "UPI / QR", value: upiRev, count: upiCount, percentage: pct(upiRev), color: "#0F766E" },
-      { label: "Card / POS", value: cardRev, count: cardCount, percentage: pct(cardRev), color: "#8B6F4E" },
-      ...(otherRev > 0
-        ? [{ label: "Other", value: otherRev, count: posCount, percentage: pct(otherRev), color: "#475569" }]
+      { label: "Cash", value: clampedCash, count: cashCount, percentage: pct(clampedCash), color: "#2D362E" },
+      { label: "UPI / QR", value: clampedUpi, count: upiCount, percentage: pct(clampedUpi), color: "#0F766E" },
+      { label: "Card / POS", value: clampedCard, count: cardCount, percentage: pct(clampedCard), color: "#8B6F4E" },
+      ...(clampedOther > 0
+        ? [{ label: "Other", value: clampedOther, count: otherCount, percentage: pct(clampedOther), color: "#475569" }]
         : []),
-      ...(creditRev > 0
-        ? [{ label: "Store Credit", value: creditRev, count: posCount, percentage: pct(creditRev), color: "#6D28D9" }]
+      ...(clampedCredit > 0
+        ? [{ label: "Store Credit", value: clampedCredit, count: creditCount, percentage: pct(clampedCredit), color: "#6D28D9" }]
+        : []),
+      ...(clampedDue > 0
+        ? [{ label: "Udhaar / Due", value: clampedDue, count: dueCount, percentage: pct(clampedDue), color: "#DC2626" }]
         : []),
       ...(onlineRev > 0
         ? [{ label: "Online / WA", value: onlineRev, count: onlineCount, percentage: pct(onlineRev), color: "#B45309" }]
         : []),
-    ].filter((seg) => seg.value > 0 || (seg.label === "Cash" && total === 0));
+    ].filter((seg) => seg.value > 0 || (seg.label === "Cash" && denom === 0));
 
     return {
-      posCount,
+      posCount: metrics.posSalesCount,
       onlineCount,
       total,
+      unattributedReturnDeduction,
       segments,
     };
-  }, [orders, posReturns, posSales, reportingBounds]);
+  }, [orders, posReturns, posSales, db?.onlineReturns, metrics.netSales, metrics.posSalesCount, reportingBounds]);
 
   // Unified Omnichannel Sales History (period-filtered & net of returns)
   const allSalesHistory = useMemo<UnifiedSaleRow[]>(() => {
@@ -499,24 +657,32 @@ export function DashboardTab({
         return { s, netAmount, remainingUnits };
       })
       .filter(({ netAmount, remainingUnits }) => netAmount > 0 || remainingUnits > 0)
-      .map(({ s, netAmount, remainingUnits }) => ({
-        key: `pos-${s.id}`,
-        refNumber: s.invoiceNumber,
-        rawId: s.id,
-        customer: s.customerName || "Walk-in Customer",
-        phone: s.customerPhone || "",
-        amount: netAmount,
-        paymentMethod: s.paymentMethod,
-        status: s.status,
-        source: "POS",
-        channelLabel: "POS Register",
-        createdAt: s.createdAt,
-        itemCount: remainingUnits,
-        itemsSummary:
-          (s.items || [])
-            .map((i) => `${i.name}${i.quantity > 1 ? ` ×${i.quantity}` : ""}`)
-            .join(", ") || "POS items",
-      }));
+      .map(({ s, netAmount, remainingUnits }) => {
+        const effStatus = getEffectiveSaleReturnStatus(s, posReturns);
+          return {
+            key: `pos-${s.id}`,
+            refNumber: s.invoiceNumber,
+            rawId: s.id,
+            customer: s.customerName || "Walk-in Customer",
+            phone: s.customerPhone || "",
+            amount: netAmount,
+            paymentMethod: s.paymentMethod,
+            status:
+              effStatus === "returned"
+                ? "Fully Returned"
+                : effStatus === "partially_returned"
+                  ? "Partially Returned"
+                  : s.status,
+            source: "POS",
+            channelLabel: "POS Register",
+            createdAt: s.createdAt,
+            itemCount: remainingUnits,
+            itemsSummary:
+              (s.items || [])
+                .map((i) => `${i.name}${i.quantity > 1 ? ` ×${i.quantity}` : ""}`)
+                .join(", ") || "POS items",
+          };
+        });
 
     return [...onlineRows, ...posRows].sort(
       (a, b) => toEpochMs(b.createdAt) - toEpochMs(a.createdAt),
@@ -558,13 +724,26 @@ export function DashboardTab({
     return posSales.find((s) => s.id === selectedSale.rawId) || null;
   }, [selectedSale, posSales]);
 
-  // Low Stock Watchlist (active products sorted by stock ascending)
+  const globalLowThreshold = Math.max(1, db?.settings?.defaultLowStockThreshold || 5);
+
+  // Low Stock Watchlist (active products sorted by stock or lowest variant stock ascending)
   const watchlistProducts = useMemo<Product[]>(() => {
     const active = products.filter((p) => p.isActive);
-    const lowOrOut = active.filter((p) => p.stock <= Math.max(1, p.lowStockAt || 5));
+    const getEffectiveLowestStock = (p: Product) => {
+      if (p.variants && p.variants.length > 0) {
+        return Math.min(p.stock, ...p.variants.map((v) => v.stock));
+      }
+      return p.stock;
+    };
+    const lowOrOut = active.filter((p) => {
+      const lowAt = Math.max(1, p.lowStockAt || globalLowThreshold);
+      return p.stock <= lowAt || (p.variants || []).some((v) => v.stock <= lowAt);
+    });
     const pool = lowOrOut.length > 0 ? lowOrOut : active;
-    return [...pool].sort((a, b) => a.stock - b.stock).slice(0, 6);
-  }, [products]);
+    return [...pool]
+      .sort((a, b) => getEffectiveLowestStock(a) - getEffectiveLowestStock(b))
+      .slice(0, 6);
+  }, [products, globalLowThreshold]);
 
   const visibleActivities = useMemo(
     () =>
@@ -719,10 +898,10 @@ export function DashboardTab({
         <div className="pointer-events-none absolute inset-0 overflow-hidden rounded-2xl">
           <img
             src="/hero-boutique-rack.png"
-            alt="Teena Collections boutique rack"
-            className="h-full w-full object-cover object-right opacity-90 sm:opacity-100 dark:opacity-30 sm:dark:opacity-25"
+            alt="Teena Collection boutique rack"
+            className="h-full w-full object-cover object-right opacity-85 sm:opacity-95 dark:opacity-30 sm:dark:opacity-25"
           />
-          <div className="absolute inset-0 bg-gradient-to-r from-[#EFE8DE] from-30% via-[#EFE8DE]/78 via-50% to-transparent to-72% sm:from-24% sm:via-[#EFE8DE]/80 sm:via-40% sm:to-transparent sm:to-56% dark:from-card dark:via-card/85 dark:to-transparent" />
+          <div className="absolute inset-0 bg-gradient-to-r from-[#EFE8DE] from-38% via-[#EFE8DE]/92 via-58% to-[#EFE8DE]/35 to-84% sm:from-30% sm:via-[#EFE8DE]/88 sm:via-48% sm:to-[#EFE8DE]/25 sm:to-72% dark:from-card dark:via-card/90 dark:to-transparent" />
 
           {/* Bottom-right soft sage drape accent */}
           <svg
@@ -914,7 +1093,7 @@ export function DashboardTab({
               />
             </span>
             <h2 className="font-serif text-xl sm:text-[30px] font-semibold tracking-tight text-[#1E241F] dark:text-foreground leading-none">
-              Teena Collections
+              Teena Collection
             </h2>
           </div>
           <p className="mt-1 text-[9.5px] sm:text-[10.5px] font-medium uppercase tracking-[0.2em] sm:tracking-[0.24em] text-[#4A463F] dark:text-muted-foreground">
@@ -943,8 +1122,8 @@ export function DashboardTab({
               onDrillDown("revenue");
             }
           }}
-          aria-label={`Total Sales ${formatINR(metrics.grossSales)}. Open revenue breakdown.`}
-          className="group relative overflow-hidden rounded-2xl border border-[#E6DFD3] dark:border-border bg-[#FAF7F2] dark:bg-card px-4 py-3.5 shadow-[var(--shadow-card)] hover:shadow-[var(--shadow-card-hover)] hover:border-[#D3CBC0] hover:-translate-y-0.5 transition-all duration-200 cursor-pointer flex flex-col justify-between min-h-[122px]"
+          aria-label={`Total Sales ${formatINR(metrics.netSales)}. Open revenue breakdown.`}
+          className="group relative overflow-hidden rounded-2xl border border-[#E6DFD3] dark:border-border bg-[#FAF7F2] dark:bg-card px-3 py-3 sm:px-4 sm:py-3.5 shadow-[var(--shadow-card)] hover:shadow-[var(--shadow-card-hover)] hover:border-[#D3CBC0] hover:-translate-y-0.5 transition-all duration-200 cursor-pointer flex flex-col justify-between min-h-[118px] sm:min-h-[122px]"
         >
           <svg
             viewBox="0 0 240 120"
@@ -957,39 +1136,43 @@ export function DashboardTab({
               fill="#EFE8DC"
             />
           </svg>
-          <div className="relative flex items-start gap-3">
-            <div className="flex size-11 shrink-0 items-center justify-center rounded-full bg-[#D9DFD3] text-[#2D362E] dark:bg-emerald-500/15 dark:text-emerald-300 group-hover:scale-105 transition-transform">
-              <ShoppingBag className="size-5 stroke-[1.75]" />
+          <div className="relative flex items-start gap-2 sm:gap-3">
+            <div className="flex size-8 sm:size-11 shrink-0 items-center justify-center rounded-full bg-[#D9DFD3] text-[#2D362E] dark:bg-emerald-500/15 dark:text-emerald-300 group-hover:scale-105 transition-transform">
+              <ShoppingBag className="size-4 sm:size-5 stroke-[1.75]" />
             </div>
             <div className="min-w-0 flex-1">
-              <p className="text-[11.5px] font-medium text-[#55524C] dark:text-muted-foreground truncate">
-                Total Sales
+              <p className="text-[11px] sm:text-[11.5px] font-medium text-[#55524C] dark:text-muted-foreground">
+                Total Sales (Net)
               </p>
-              <h3 className="mt-0.5 truncate text-[22px] font-bold tracking-tight text-foreground tabular-nums leading-tight">
-                {loading && !db ? "…" : formatINR(metrics.grossSales)}
+              <h3 className="mt-0.5 whitespace-nowrap text-lg sm:text-[22px] font-bold tracking-tight text-foreground tabular-nums leading-tight">
+                {loading && !db ? "…" : formatINR(metrics.netSales)}
               </h3>
-              <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[10.5px]">
+              <div className="mt-1.5 flex flex-wrap items-center gap-1 text-[10px] sm:text-[10.5px]">
                 <span className="text-muted-foreground tabular-nums">
                   {metrics.totalTransactionsCount}{" "}
                   {metrics.totalTransactionsCount === 1 ? "sale" : "sales"}
                 </span>
-                {metrics.creditUsed > 0 ? (
-                  <span className="inline-flex items-center rounded-full bg-[#E3E7DF] dark:bg-emerald-500/15 px-2 py-0.5 font-semibold text-[#354036] dark:text-emerald-300 tabular-nums">
-                    Credit Used: {formatINR(metrics.creditUsed)}
+                {metrics.totalReturns > 0 ? (
+                  <span className="inline-flex items-center rounded-full bg-amber-500/15 px-1.5 sm:px-2 py-0.5 font-semibold text-amber-800 dark:text-amber-300 tabular-nums">
+                    Gross {formatINR(metrics.grossSales)} · -{formatINR(metrics.totalReturns)}
+                  </span>
+                ) : metrics.creditUsed > 0 ? (
+                  <span className="inline-flex items-center rounded-full bg-[#E3E7DF] dark:bg-emerald-500/15 px-1.5 sm:px-2 py-0.5 font-semibold text-[#354036] dark:text-emerald-300 tabular-nums">
+                    Credit: {formatINR(metrics.creditUsed)}
                   </span>
                 ) : (
-                  <span className="inline-flex items-center rounded-full bg-[#E3E7DF] dark:bg-emerald-500/15 px-2 py-0.5 font-semibold text-[#354036] dark:text-emerald-300 tabular-nums">
+                  <span className="inline-flex items-center rounded-full bg-[#E3E7DF] dark:bg-emerald-500/15 px-1.5 sm:px-2 py-0.5 font-semibold text-[#354036] dark:text-emerald-300 tabular-nums">
                     {salesTrendBadge.pill}
                   </span>
                 )}
               </div>
             </div>
           </div>
-          <div className="relative mt-2 flex items-center justify-between gap-2">
-            <span className="text-[10.5px] font-semibold text-[#354036] dark:text-emerald-300 tabular-nums truncate">
+          <div className="relative mt-2 flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+            <span className="text-[10px] sm:text-[10.5px] font-semibold text-[#354036] dark:text-emerald-300 tabular-nums">
               Collected: {formatINR(metrics.moneyCollected)}
             </span>
-            <span className="inline-flex items-center gap-1 text-[10.5px] font-medium text-[#4A463F] dark:text-muted-foreground group-hover:text-foreground transition-colors shrink-0">
+            <span className="inline-flex items-center gap-1 text-[10px] sm:text-[10.5px] font-medium text-[#4A463F] dark:text-muted-foreground group-hover:text-foreground transition-colors shrink-0 ml-auto">
               <span>View Details</span>
               <ArrowRight className="size-3" />
             </span>
@@ -1008,7 +1191,7 @@ export function DashboardTab({
             }
           }}
           aria-label={`My Cost ${formatINR(metrics.totalCogs)}. Open profit and cost breakdown.`}
-          className="group relative overflow-hidden rounded-2xl border border-[#E6DFD3] dark:border-border bg-[#FAF7F2] dark:bg-card px-4 py-3.5 shadow-[var(--shadow-card)] hover:shadow-[var(--shadow-card-hover)] hover:border-[#D3CBC0] hover:-translate-y-0.5 transition-all duration-200 cursor-pointer flex flex-col justify-between min-h-[122px]"
+          className="group relative overflow-hidden rounded-2xl border border-[#E6DFD3] dark:border-border bg-[#FAF7F2] dark:bg-card px-3 py-3 sm:px-4 sm:py-3.5 shadow-[var(--shadow-card)] hover:shadow-[var(--shadow-card-hover)] hover:border-[#D3CBC0] hover:-translate-y-0.5 transition-all duration-200 cursor-pointer flex flex-col justify-between min-h-[118px] sm:min-h-[122px]"
         >
           <svg
             viewBox="0 0 240 120"
@@ -1021,21 +1204,21 @@ export function DashboardTab({
               fill="#EFE8DC"
             />
           </svg>
-          <div className="relative flex items-start gap-3">
-            <div className="flex size-11 shrink-0 items-center justify-center rounded-full bg-[#E9D5D3] text-[#7A3E3B] dark:bg-rose-500/15 dark:text-rose-300 group-hover:scale-105 transition-transform">
-              <Wallet className="size-5 stroke-[1.75]" />
+          <div className="relative flex items-start gap-2 sm:gap-3">
+            <div className="flex size-8 sm:size-11 shrink-0 items-center justify-center rounded-full bg-[#E9D5D3] text-[#7A3E3B] dark:bg-rose-500/15 dark:text-rose-300 group-hover:scale-105 transition-transform">
+              <Wallet className="size-4 sm:size-5 stroke-[1.75]" />
             </div>
             <div className="min-w-0 flex-1">
-              <p className="text-[11.5px] font-medium text-[#55524C] dark:text-muted-foreground truncate">
+              <p className="text-[11px] sm:text-[11.5px] font-medium text-[#55524C] dark:text-muted-foreground">
                 My Cost
               </p>
-              <h3 className="mt-0.5 truncate text-[22px] font-bold tracking-tight text-foreground tabular-nums leading-tight">
+              <h3 className="mt-0.5 whitespace-nowrap text-lg sm:text-[22px] font-bold tracking-tight text-foreground tabular-nums leading-tight">
                 {loading && !db ? "…" : formatINR(metrics.totalCogs)}
               </h3>
-              <p className="mt-1 text-[10.5px] text-muted-foreground truncate">
+              <p className="mt-1 text-[10px] sm:text-[10.5px] text-muted-foreground">
                 Cost of sold items
               </p>
-              <span className="mt-1 inline-flex items-center rounded-full bg-[#EFE0D8] dark:bg-rose-500/15 px-2 py-0.5 text-[10px] font-semibold text-[#7A3E3B] dark:text-rose-300 tabular-nums">
+              <span className="mt-1 inline-flex items-center rounded-full bg-[#EFE0D8] dark:bg-rose-500/15 px-1.5 sm:px-2 py-0.5 text-[10px] font-semibold text-[#7A3E3B] dark:text-rose-300 tabular-nums">
                 {costSharePct}% of sales
               </span>
             </div>
@@ -1060,7 +1243,7 @@ export function DashboardTab({
             }
           }}
           aria-label={`Total Profit ${formatINR(metrics.netProfit)}. Open profit analysis.`}
-          className="group relative overflow-hidden rounded-2xl border border-[#E6DFD3] dark:border-border bg-[#FAF7F2] dark:bg-card px-4 py-3.5 shadow-[var(--shadow-card)] hover:shadow-[var(--shadow-card-hover)] hover:border-[#D3CBC0] hover:-translate-y-0.5 transition-all duration-200 cursor-pointer flex flex-col justify-between min-h-[122px]"
+          className="group relative overflow-hidden rounded-2xl border border-[#E6DFD3] dark:border-border bg-[#FAF7F2] dark:bg-card px-3 py-3 sm:px-4 sm:py-3.5 shadow-[var(--shadow-card)] hover:shadow-[var(--shadow-card-hover)] hover:border-[#D3CBC0] hover:-translate-y-0.5 transition-all duration-200 cursor-pointer flex flex-col justify-between min-h-[118px] sm:min-h-[122px]"
         >
           <svg
             viewBox="0 0 240 120"
@@ -1073,21 +1256,21 @@ export function DashboardTab({
               fill="#EFE8DC"
             />
           </svg>
-          <div className="relative flex items-start gap-3">
-            <div className="flex size-11 shrink-0 items-center justify-center rounded-full bg-[#DDE2D7] text-[#2D362E] dark:bg-teal-500/15 dark:text-teal-300 group-hover:scale-105 transition-transform">
-              <TrendingUp className="size-5 stroke-[1.75]" />
+          <div className="relative flex items-start gap-2 sm:gap-3">
+            <div className="flex size-8 sm:size-11 shrink-0 items-center justify-center rounded-full bg-[#DDE2D7] text-[#2D362E] dark:bg-teal-500/15 dark:text-teal-300 group-hover:scale-105 transition-transform">
+              <TrendingUp className="size-4 sm:size-5 stroke-[1.75]" />
             </div>
             <div className="min-w-0 flex-1">
-              <p className="text-[11.5px] font-medium text-[#55524C] dark:text-muted-foreground truncate">
+              <p className="text-[11px] sm:text-[11.5px] font-medium text-[#55524C] dark:text-muted-foreground">
                 Total Profit
               </p>
-              <h3 className="mt-0.5 truncate text-[22px] font-bold tracking-tight text-foreground tabular-nums leading-tight">
+              <h3 className="mt-0.5 whitespace-nowrap text-lg sm:text-[22px] font-bold tracking-tight text-foreground tabular-nums leading-tight">
                 {loading && !db ? "…" : formatINR(metrics.netProfit)}
               </h3>
-              <p className="mt-1 text-[10.5px] text-muted-foreground truncate">
+              <p className="mt-1 text-[10px] sm:text-[10.5px] text-muted-foreground">
                 Sales − My Cost
               </p>
-              <span className="mt-1 inline-flex items-center rounded-full bg-[#EFE0D8] dark:bg-amber-500/15 px-2 py-0.5 text-[10px] font-semibold text-[#7D4F3B] dark:text-amber-300 tabular-nums">
+              <span className="mt-1 inline-flex items-center rounded-full bg-[#EFE0D8] dark:bg-amber-500/15 px-1.5 sm:px-2 py-0.5 text-[10px] font-semibold text-[#7D4F3B] dark:text-amber-300 tabular-nums">
                 {marginDisplayPct}% margin
               </span>
             </div>
@@ -1112,7 +1295,7 @@ export function DashboardTab({
             }
           }}
           aria-label={`Total Credits ${formatINR(metrics.activeVoucherBalance)}. Manage return vouchers.`}
-          className="group relative overflow-hidden rounded-2xl border border-[#E6DFD3] dark:border-border bg-[#FAF7F2] dark:bg-card px-4 py-3.5 shadow-[var(--shadow-card)] hover:shadow-[var(--shadow-card-hover)] hover:border-[#D3CBC0] hover:-translate-y-0.5 transition-all duration-200 cursor-pointer flex flex-col justify-between min-h-[122px]"
+          className="group relative overflow-hidden rounded-2xl border border-[#E6DFD3] dark:border-border bg-[#FAF7F2] dark:bg-card px-3 py-3 sm:px-4 sm:py-3.5 shadow-[var(--shadow-card)] hover:shadow-[var(--shadow-card-hover)] hover:border-[#D3CBC0] hover:-translate-y-0.5 transition-all duration-200 cursor-pointer flex flex-col justify-between min-h-[118px] sm:min-h-[122px]"
         >
           <svg
             viewBox="0 0 240 120"
@@ -1125,18 +1308,18 @@ export function DashboardTab({
               fill="#EFE8DC"
             />
           </svg>
-          <div className="relative flex items-start gap-3">
-            <div className="flex size-11 shrink-0 items-center justify-center rounded-full bg-[#EBDDD0] text-[#7D5836] dark:bg-amber-500/15 dark:text-amber-300 group-hover:scale-105 transition-transform">
-              <CreditCard className="size-5 stroke-[1.75]" />
+          <div className="relative flex items-start gap-2 sm:gap-3">
+            <div className="flex size-8 sm:size-11 shrink-0 items-center justify-center rounded-full bg-[#EBDDD0] text-[#7D5836] dark:bg-amber-500/15 dark:text-amber-300 group-hover:scale-105 transition-transform">
+              <CreditCard className="size-4 sm:size-5 stroke-[1.75]" />
             </div>
             <div className="min-w-0 flex-1">
-              <p className="text-[11.5px] font-medium text-[#55524C] dark:text-muted-foreground truncate">
+              <p className="text-[11px] sm:text-[11.5px] font-medium text-[#55524C] dark:text-muted-foreground">
                 Total Credits
               </p>
-              <h3 className="mt-0.5 truncate text-[22px] font-bold tracking-tight text-foreground tabular-nums leading-tight">
+              <h3 className="mt-0.5 whitespace-nowrap text-lg sm:text-[22px] font-bold tracking-tight text-foreground tabular-nums leading-tight">
                 {loading && !db ? "…" : formatINR(metrics.activeVoucherBalance)}
               </h3>
-              <p className="mt-1.5 text-[10.5px] text-muted-foreground tabular-nums truncate">
+              <p className="mt-1.5 text-[10px] sm:text-[10.5px] text-muted-foreground tabular-nums">
                 {activeVouchersCount} {activeVouchersCount === 1 ? "voucher" : "vouchers"}
               </p>
             </div>
@@ -1161,7 +1344,7 @@ export function DashboardTab({
             }
           }}
           aria-label={`Cash Outstanding ${formatINR(metrics.cashOutstanding)}. View pending COD orders.`}
-          className="col-span-2 sm:col-span-1 group relative overflow-hidden rounded-2xl border border-[#E6DFD3] dark:border-border bg-[#FAF7F2] dark:bg-card px-4 py-3.5 shadow-[var(--shadow-card)] hover:shadow-[var(--shadow-card-hover)] hover:border-[#D3CBC0] hover:-translate-y-0.5 transition-all duration-200 cursor-pointer flex flex-col justify-between min-h-[122px]"
+          className="col-span-2 sm:col-span-1 group relative overflow-hidden rounded-2xl border border-[#E6DFD3] dark:border-border bg-[#FAF7F2] dark:bg-card px-3 py-3 sm:px-4 sm:py-3.5 shadow-[var(--shadow-card)] hover:shadow-[var(--shadow-card-hover)] hover:border-[#D3CBC0] hover:-translate-y-0.5 transition-all duration-200 cursor-pointer flex flex-col justify-between min-h-[118px] sm:min-h-[122px]"
         >
           <svg
             viewBox="0 0 240 120"
@@ -1174,15 +1357,15 @@ export function DashboardTab({
               fill="#EFE8DC"
             />
           </svg>
-          <div className="relative flex items-start gap-3">
-            <div className="flex size-11 shrink-0 items-center justify-center rounded-full bg-[#D7DCD3] text-[#2D362E] dark:bg-slate-500/15 dark:text-slate-300 group-hover:scale-105 transition-transform">
-              <Banknote className="size-5 stroke-[1.75]" />
+          <div className="relative flex items-start gap-2 sm:gap-3">
+            <div className="flex size-8 sm:size-11 shrink-0 items-center justify-center rounded-full bg-[#D7DCD3] text-[#2D362E] dark:bg-slate-500/15 dark:text-slate-300 group-hover:scale-105 transition-transform">
+              <Banknote className="size-4 sm:size-5 stroke-[1.75]" />
             </div>
             <div className="min-w-0 flex-1">
-              <p className="text-[11.5px] font-medium text-[#55524C] dark:text-muted-foreground truncate">
+              <p className="text-[11px] sm:text-[11.5px] font-medium text-[#55524C] dark:text-muted-foreground">
                 Cash Outstanding
               </p>
-              <h3 className="mt-0.5 truncate text-[22px] font-bold tracking-tight text-foreground tabular-nums leading-tight">
+              <h3 className="mt-0.5 whitespace-nowrap text-lg sm:text-[22px] font-bold tracking-tight text-foreground tabular-nums leading-tight">
                 {loading && !db ? "…" : formatINR(metrics.cashOutstanding)}
               </h3>
               <div className="mt-1.5">
@@ -1453,9 +1636,9 @@ export function DashboardTab({
           >
             <Info className="size-3.5 shrink-0 text-[#4A463F] dark:text-muted-foreground" />
             <span>
-              {metrics.grossSales <= 0
-                ? "No POS sales recorded yet."
-                : `${channelSummary.posCount} transactions at Store POS Register.`}
+              {metrics.netSales <= 0
+                ? "No net POS sales in period."
+                : `${channelSummary.posCount} active bill${channelSummary.posCount === 1 ? "" : "s"} at Store POS Register.`}
             </span>
           </button>
         </div>
@@ -1746,8 +1929,11 @@ export function DashboardTab({
                 ) : (
                   watchlistProducts.map((p) => {
                     const isBusy = Boolean(updatingStockIds[p.id]);
-                    const isOut = p.stock <= 0;
-                    const isLow = p.stock > 0 && p.stock <= (p.lowStockAt || 5);
+                    const lowAt = Math.max(1, p.lowStockAt || globalLowThreshold);
+                    const zeroVariants = (p.variants || []).filter((v) => v.stock <= 0).length;
+                    const lowVariants = (p.variants || []).filter((v) => v.stock > 0 && v.stock <= lowAt).length;
+                    const isOut = p.stock <= 0 || zeroVariants > 0;
+                    const isLow = !isOut && (p.stock <= lowAt || lowVariants > 0);
                     return (
                       <tr key={p.id} className="hover:bg-[var(--surface-hover)] transition-colors">
                         <td className="py-2.5 pl-5 pr-3">
@@ -1779,9 +1965,21 @@ export function DashboardTab({
                               >
                                 {p.name}
                               </button>
-                              <span className="font-mono text-[10px] text-muted-foreground">
-                                {p.sku}
-                              </span>
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <span className="font-mono text-[10px] text-muted-foreground">
+                                  {p.sku}
+                                </span>
+                                {zeroVariants > 0 && (
+                                  <span className="rounded bg-rose-500/12 border border-rose-500/30 px-1.5 py-0.2 text-[9.5px] font-bold text-rose-700 dark:text-rose-300 tabular-nums">
+                                    {zeroVariants} var out
+                                  </span>
+                                )}
+                                {zeroVariants === 0 && lowVariants > 0 && (
+                                  <span className="rounded bg-amber-500/12 border border-amber-500/30 px-1.5 py-0.2 text-[9.5px] font-bold text-amber-800 dark:text-amber-300 tabular-nums">
+                                    {lowVariants} var low
+                                  </span>
+                                )}
+                              </div>
                             </div>
                           </div>
                         </td>
@@ -1926,6 +2124,7 @@ export function DashboardTab({
                 { id: "pos_sale", label: "POS Sales" },
                 { id: "return", label: "Returns" },
                 { id: "product", label: "Products" },
+                { id: "customer", label: "Customers" },
                 { id: "settings", label: "Settings" },
               ].map((f) => (
                 <button
@@ -2197,7 +2396,9 @@ export function DashboardTab({
                   {matchingOrder ? ` · ${matchingOrder.paymentStatus}` : ""}
                 </span>
               </div>
-              {matchingPos && (
+              {matchingPos && (() => {
+                const posDueSummary = calculateSaleDueSummary(matchingPos, posReturns);
+                return (
                 <>
                   <div className="flex justify-between text-muted-foreground">
                     <span>Money Collected</span>
@@ -2205,6 +2406,38 @@ export function DashboardTab({
                       {formatINR(matchingPos.moneyCollected)}
                     </span>
                   </div>
+                  {posDueSummary.balanceDue > 0 && (
+                    <div className="flex items-center justify-between text-rose-700 dark:text-rose-300 pt-0.5">
+                      <span className="font-bold">Outstanding (Udhaar)</span>
+                      <div className="flex items-center gap-2">
+                        <span className="font-black tabular-nums">
+                          {formatINR(posDueSummary.balanceDue)}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectedSale(null);
+                            setCollectDueSale(matchingPos);
+                          }}
+                          className="rounded-lg bg-rose-600 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-rose-700 cursor-pointer"
+                        >
+                          Collect Due
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                  {(matchingPos.dueCollections || []).length > 0 && (
+                    <div className="rounded-lg border border-emerald-500/25 bg-emerald-500/[0.05] px-2.5 py-1.5 text-[11px] space-y-0.5 my-1">
+                      <p className="font-bold text-emerald-800 dark:text-emerald-300">
+                        Udhaar Collections
+                      </p>
+                      {(matchingPos.dueCollections || []).map((col) => (
+                        <p key={col.id} className="text-muted-foreground tabular-nums">
+                          {formatISTDateTime(col.collectedAt)} · {formatINR(col.amount)} ({col.method}) → Bal: {formatINR(col.balanceAfter)}
+                        </p>
+                      ))}
+                    </div>
+                  )}
                   {matchingPos.creditApplied > 0 && (
                     <div className="flex justify-between text-muted-foreground">
                       <span>Store Credit Applied ({matchingPos.creditVoucherCode})</span>
@@ -2214,7 +2447,8 @@ export function DashboardTab({
                     </div>
                   )}
                 </>
-              )}
+                );
+              })()}
               <div className="flex justify-between text-sm font-black text-foreground pt-1">
                 <span>Billed Total</span>
                 <span className="tabular-nums">{formatINR(round2(selectedSale.amount))}</span>
@@ -2245,6 +2479,12 @@ export function DashboardTab({
         open={Boolean(variantStockProduct)}
         product={variantStockProduct}
         onClose={() => setVariantStockProduct(null)}
+      />
+
+      <CollectDueModal
+        sale={collectDueSale}
+        posReturns={posReturns}
+        onClose={() => setCollectDueSale(null)}
       />
     </div>
   );

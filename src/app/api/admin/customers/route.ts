@@ -77,6 +77,14 @@ export async function POST(req: Request) {
         createdAt: nowISO(),
       };
       db.customers.unshift(customer);
+      db.activities.unshift({
+        id: generateId("act"),
+        type: "customer",
+        title: `Added Customer: ${customer.name}`,
+        detail: `${customer.phone} · ${customer.city} (${customer.channel})`,
+        actor: auth.admin.name,
+        createdAt: customer.createdAt,
+      });
       return { customer, status: 201 as const };
     });
 
