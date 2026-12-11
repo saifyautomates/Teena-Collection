@@ -1146,20 +1146,18 @@ export function AdminShell({
               <Menu className="size-4" />
             </button>
 
-            {activeTab !== "dashboard" && (
-              <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-2">
-                  <h1 className="truncate font-serif text-[19px] sm:text-[23px] font-semibold tracking-tight text-foreground leading-none">
-                    {activeNavMeta.label}
-                  </h1>
-                  {activeTab === "billing" && activeSubtab && (
-                    <span className="hidden sm:inline-flex rounded-full bg-primary/10 border border-primary/25 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-primary dark:text-rose-300 dark:border-rose-500/30">
-                      {activeSubtab}
-                    </span>
-                  )}
-                </div>
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-2">
+                <h1 className="truncate font-serif text-[19px] sm:text-[23px] font-semibold tracking-tight text-foreground leading-none">
+                  {activeNavMeta.label}
+                </h1>
+                {activeTab === "billing" && activeSubtab && (
+                  <span className="hidden sm:inline-flex rounded-full bg-primary/10 border border-primary/25 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-primary dark:text-rose-300 dark:border-rose-500/30">
+                    {activeSubtab}
+                  </span>
+                )}
               </div>
-            )}
+            </div>
           </div>
 
           {/* Right Controls: Search Pill, Bell, Theme Toggle, Profile Pill */}
