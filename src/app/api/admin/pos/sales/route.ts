@@ -522,10 +522,12 @@ export async function POST(req: Request) {
         });
       }
 
+      let updatedCoupon = undefined;
       if (coupon && totals.couponDiscount > 0) {
         coupon.usageCount += 1;
         coupon.totalRevenue = round2(coupon.totalRevenue + finalTotal);
         coupon.totalSavings = round2(coupon.totalSavings + totals.couponDiscount);
+        updatedCoupon = coupon;
       }
 
       const rawCustomerName = String(body?.customerName || "").trim();
@@ -658,6 +660,7 @@ export async function POST(req: Request) {
         duplicate: false,
         sale,
         voucher,
+        coupon: updatedCoupon,
         notifications: db.notifications.slice(0, 30),
         status: 201 as const,
       };
@@ -670,6 +673,7 @@ export async function POST(req: Request) {
       {
         sale: result.sale,
         voucher: result.voucher,
+        coupon: result.coupon,
         duplicate: result.duplicate,
         notifications: result.notifications,
       },

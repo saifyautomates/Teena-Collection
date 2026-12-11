@@ -88,6 +88,7 @@ export async function DELETE(
         }
       }
 
+      let updatedCoupon = undefined;
       if (sale.couponCode) {
         const coupon = db.coupons.find(
           (c) => c.code.toUpperCase() === sale.couponCode!.toUpperCase(),
@@ -103,6 +104,7 @@ export async function DELETE(
                   calculateCouponDiscount(sale.subtotal, coupon),
                 );
           coupon.totalSavings = Math.max(0, round2(coupon.totalSavings - couponSavings));
+          updatedCoupon = coupon;
         }
       }
 
@@ -142,6 +144,7 @@ export async function DELETE(
         deletedId: id,
         voucher: exchangeReversal.voucher,
         linkedReturn: exchangeReversal.linkedReturn,
+        coupon: updatedCoupon,
         notifications: db.notifications.slice(0, 30),
         status: 200 as const,
       };
@@ -177,6 +180,7 @@ export async function DELETE(
     deletedId: result.deletedId,
     voucher: "voucher" in result ? result.voucher : undefined,
     linkedReturn: "linkedReturn" in result ? result.linkedReturn : undefined,
+    coupon: "coupon" in result ? result.coupon : undefined,
     notifications: result.notifications,
   });
 }

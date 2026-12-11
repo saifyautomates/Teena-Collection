@@ -615,6 +615,7 @@ function applyMutationPatch(
       );
     }
 
+    const updatedCoupon = data.coupon as Coupon | undefined;
     return {
       ...prev,
       posSales: upsertById(prev.posSales, sale, true),
@@ -622,6 +623,7 @@ function applyMutationPatch(
       returnVouchers: nextVouchers,
       customers: nextCustomers,
       posReturns: nextReturns,
+      coupons: updatedCoupon ? upsertById(prev.coupons, updatedCoupon, false) : prev.coupons,
     };
   }
 
@@ -680,6 +682,7 @@ function applyMutationPatch(
       );
     }
 
+    const updatedCoupon = data.coupon as Coupon | undefined;
     return {
       ...prev,
       posSales: prev.posSales.filter((s) => s.id !== deletedId),
@@ -687,6 +690,7 @@ function applyMutationPatch(
       returnVouchers: nextVouchers,
       customers: nextCustomers,
       posReturns: nextReturns,
+      coupons: updatedCoupon ? upsertById(prev.coupons, updatedCoupon, false) : prev.coupons,
     };
   }
 
@@ -752,12 +756,14 @@ function applyMutationPatch(
       }
     }
 
+    const updatedCoupon = data.coupon as Coupon | undefined;
     return {
       ...prev,
       posSales: upsertById(prev.posSales, sale, true),
       products: nextProducts,
       returnVouchers: nextVouchers,
       customers: nextCustomers,
+      coupons: updatedCoupon ? upsertById(prev.coupons, updatedCoupon, false) : prev.coupons,
     };
   }
 

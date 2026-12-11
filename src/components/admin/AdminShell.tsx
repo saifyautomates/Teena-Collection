@@ -122,6 +122,14 @@ export const ADMIN_NAV_ITEMS: NavItemConfig[] = [
     icon: FileText,
   },
   {
+    id: "coupons",
+    key: "coupons",
+    label: "Coupons",
+    description: "POS promo codes, discount caps & validity",
+    group: "Operations",
+    icon: Tag,
+  },
+  {
     id: "products",
     key: "products",
     label: "Products & Stock",

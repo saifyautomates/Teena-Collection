@@ -355,7 +355,7 @@ export function ProductsTab({
 
       return true;
     });
-  }, [products, deferredSearch, categoryFilter, channelTab, statusFilter]);
+  }, [products, deferredSearch, searchBlobById, categoryFilter, channelTab, statusFilter]);
 
   const totalPages = Math.max(1, Math.ceil(filteredProducts.length / PRODUCTS_PER_PAGE));
   const safePage = Math.min(currentPage, totalPages);

@@ -107,6 +107,7 @@ export async function POST(
 
       const exchangeReversal = preserveExchangeCreditOnSaleReversal(db, sale, ts, "void");
 
+      let updatedCoupon = undefined;
       if (sale.couponCode) {
         const coupon = db.coupons.find(
           (c) => c.code.toUpperCase() === sale.couponCode!.toUpperCase(),
@@ -122,6 +123,7 @@ export async function POST(
                   calculateCouponDiscount(sale.subtotal, coupon),
                 );
           coupon.totalSavings = Math.max(0, round2(coupon.totalSavings - couponSavings));
+          updatedCoupon = coupon;
         }
       }
 
@@ -162,6 +164,7 @@ export async function POST(
         sale,
         voucher: exchangeReversal.voucher,
         linkedReturn: exchangeReversal.linkedReturn,
+        coupon: updatedCoupon,
         alreadyVoided: false,
         notifications: db.notifications.slice(0, 30),
         status: 200 as const,
@@ -175,6 +178,7 @@ export async function POST(
       sale: result.sale,
       voucher: result.voucher,
       linkedReturn: result.linkedReturn,
+      coupon: result.coupon,
       alreadyVoided: result.alreadyVoided,
       notifications: result.notifications,
     });
