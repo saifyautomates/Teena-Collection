@@ -48,11 +48,19 @@ export async function POST(
     }
 
     const note = body?.note ? String(body.note).trim() : undefined;
+    const idempotencyKey = body?.idempotencyKey ? String(body.idempotencyKey).trim() : undefined;
 
     const result = await withDbWrite((db) => {
       const sale = db.posSales.find((s) => s.id === id);
       if (!sale) {
         return { error: "POS sale not found.", status: 404 as const };
+      }
+      if (
+        idempotencyKey &&
+        Array.isArray(sale.dueCollections) &&
+        sale.dueCollections.some((c) => (c as { idempotencyKey?: string }).idempotencyKey === idempotencyKey)
+      ) {
+        return { sale, duplicate: true };
       }
       if (sale.status === "voided") {
         return {

@@ -43,23 +43,9 @@ import {
 } from "./auth-utils";
 import {
   getGoogleAuthMode,
-  hasGoogleCredentials,
-  resolveStorageDriver,
   type GoogleAuthMode,
   type StorageDriver,
 } from "./google-auth";
-import {
-  clearDriveResourcesCache,
-  ensureDriveResources,
-  type DriveResources,
-} from "./google-drive";
-import {
-  ensureSheetsInitialized,
-  loadDatabaseFromSheets,
-  writeDatabaseChangesToSheets,
-  type SheetCellValue,
-  type SheetTabName,
-} from "./google-sheets-db";
 
 export {
   type AdminPermission,
@@ -98,10 +84,10 @@ interface GlobalStoreState {
   db: StoreDatabase | null;
   loadedAtMs: number;
   lastSyncedAt: string | null;
-  lastRowCounts: Partial<Record<SheetTabName, number>>;
-  lastSerializedTabs: Partial<Record<SheetTabName, SheetCellValue[][]>> | null;
-  initPromise: Promise<DriveResources> | null;
-  driveResources: DriveResources | null;
+  lastRowCounts: Partial<Record<string, number>>;
+  lastSerializedTabs: Partial<Record<string, unknown[][]>> | null;
+  initPromise: Promise<unknown> | null;
+  driveResources: unknown | null;
   inflightLoad: Promise<StoreDatabase> | null;
   writeQueue: Promise<unknown>;
   driverKey: string;
@@ -203,7 +189,6 @@ export function clearInMemoryStoreCache(): void {
   state.initPromise = null;
   state.driveResources = null;
   state.inflightLoad = null;
-  clearDriveResourcesCache();
 }
 
 const TRANSIENT_RENAME_ERRORS = new Set(["EPERM", "EBUSY", "EACCES"]);
@@ -395,89 +380,6 @@ async function loadOrSeedJsonDb(): Promise<StoreDatabase> {
   return seeded;
 }
 
-async function ensureGoogleInitialized(): Promise<DriveResources> {
-  const state = getStoreState("google");
-  if (state.driveResources && state.initPromise) {
-    return state.driveResources;
-  }
-
-  if (!state.initPromise) {
-    state.initPromise = (async () => {
-      const resources = await ensureDriveResources();
-      const { db, rowCounts } = await ensureSheetsInitialized(
-        resources.spreadsheetId,
-        loadInitialDbForMigration,
-      );
-      normalizeLoadedDb(db);
-      state.driveResources = resources;
-      state.db = db;
-      state.lastRowCounts = rowCounts;
-      state.lastSerializedTabs = null;
-      state.loadedAtMs = Date.now();
-      state.lastSyncedAt = nowISO();
-      return resources;
-    })().catch((err) => {
-      state.initPromise = null;
-      state.driveResources = null;
-      throw err;
-    });
-  }
-
-  return state.initPromise;
-}
-
-async function loadGoogleDb(options: { forceRefresh?: boolean } = {}): Promise<StoreDatabase> {
-  const state = getStoreState("google");
-  const ttlMs = getSheetsCacheTtlMs();
-
-  if (
-    !options.forceRefresh &&
-    state.db &&
-    Date.now() - state.loadedAtMs < ttlMs
-  ) {
-    return state.db;
-  }
-
-  if (!state.inflightLoad) {
-    state.inflightLoad = (async () => {
-      const hadInitializedDb = Boolean(state.initPromise && state.db);
-      const resources = await ensureGoogleInitialized();
-
-      if (
-        !options.forceRefresh &&
-        !hadInitializedDb &&
-        state.db &&
-        Date.now() - state.loadedAtMs < Math.max(1000, ttlMs)
-      ) {
-        return state.db;
-      }
-
-      if (
-        !options.forceRefresh &&
-        state.db &&
-        Date.now() - state.loadedAtMs < ttlMs
-      ) {
-        return state.db;
-      }
-
-      const { db, rowCounts } = await loadDatabaseFromSheets(
-        resources.spreadsheetId,
-      );
-      normalizeLoadedDb(db);
-      state.db = db;
-      state.lastRowCounts = rowCounts;
-      state.lastSerializedTabs = null;
-      state.loadedAtMs = Date.now();
-      state.lastSyncedAt = nowISO();
-      return db;
-    })().finally(() => {
-      state.inflightLoad = null;
-    });
-  }
-
-  return state.inflightLoad;
-}
-
 function isLocalSupabaseHybrid(): boolean {
   return (
     process.env.VERCEL !== "1" &&
@@ -545,20 +447,7 @@ async function flushPendingSupabaseSync(state: GlobalStoreState): Promise<void> 
       while (true) {
         const targetVersion = state.supabaseWriteVersion ?? 0;
         const localDb = state.db ?? (await loadOrSeedJsonDb());
-        try {
-          await withTimeout(saveSupabaseDb(localDb), 5000, "Supabase sync");
-        } catch (err) {
-          if (err instanceof SupabaseConcurrencyError) {
-            // Hybrid local-first mode owns active POS counter writes: preserve local state on timestamp drift
-            await withTimeout(
-              saveSupabaseDb(localDb, { forceOverwrite: true }),
-              5000,
-              "Supabase force sync",
-            );
-          } else {
-            throw err;
-          }
-        }
+        await withTimeout(saveSupabaseDb(localDb), 5000, "Supabase sync");
         if ((state.supabaseWriteVersion ?? 0) === targetVersion) {
           state.pendingSupabaseSync = false;
           state.lastSyncedAt = nowISO();
@@ -587,128 +476,47 @@ async function isPendingSupabaseCached(state: GlobalStoreState): Promise<boolean
 }
 
 export async function readDb(options?: { maxAgeMs?: number }): Promise<StoreDatabase> {
-  const driver = resolveStorageDriver();
-  const state = getStoreState(driver);
+  if (!isSupabaseConfigured()) {
+    throw new Error("Supabase is not configured. Fail-closed mode requires NEXT_PUBLIC_SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY.");
+  }
+  const state = getStoreState("json");
   await state.writeQueue.catch(() => undefined);
   const cacheTtlMs = options?.maxAgeMs ?? getSheetsCacheTtlMs();
 
-  if (driver === "google") {
-    return loadGoogleDb();
+  if (state.db && Date.now() - state.loadedAtMs < cacheTtlMs) {
+    return state.db;
   }
-  if (isLocalSupabaseHybrid()) {
-    const pending = await isPendingSupabaseCached(state);
-    if (pending) {
-      const localDb = state.db ?? (await loadOrSeedJsonDb());
-      state.db = localDb;
-      void flushPendingSupabaseSync(state);
-      return localDb;
-    }
-    if (state.db && Date.now() - state.loadedAtMs < cacheTtlMs) {
-      return state.db;
-    }
-    try {
-      const startWriteVersion = state.supabaseWriteVersion ?? 0;
-      const db = await withTimeout(loadSupabaseDb(loadOrSeedJsonDb), 3500, "Supabase read");
-      normalizeLoadedDb(db);
-      if ((state.supabaseWriteVersion ?? 0) !== startWriteVersion && state.db) {
-        return state.db;
-      }
-      if (!state.db) {
-        await writeDbAtomic(db);
-      } else {
-        void writeDbAtomic(db).catch(() => undefined);
-      }
-      state.db = db;
-      state.loadedAtMs = Date.now();
-      state.lastSyncedAt = nowISO();
-      return db;
-    } catch {
-      return state.db ?? loadOrSeedJsonDb();
-    }
+  const startWriteVersion = state.supabaseWriteVersion ?? 0;
+  const db = await loadSupabaseDb();
+  normalizeLoadedDb(db);
+  if ((state.supabaseWriteVersion ?? 0) !== startWriteVersion && state.db) {
+    return state.db;
   }
-  if (!process.env.TEENA_DATA_DIR?.trim() && isSupabaseConfigured()) {
-    if (state.db && Date.now() - state.loadedAtMs < cacheTtlMs) {
-      return state.db;
-    }
-    const startWriteVersion = state.supabaseWriteVersion ?? 0;
-    const db = await loadSupabaseDb(loadOrSeedJsonDb);
-    normalizeLoadedDb(db);
-    if ((state.supabaseWriteVersion ?? 0) !== startWriteVersion && state.db) {
-      return state.db;
-    }
-    state.db = db;
-    state.loadedAtMs = Date.now();
-    state.lastSyncedAt = nowISO();
-    return db;
-  }
-  return loadOrSeedJsonDb();
+  state.db = db;
+  state.loadedAtMs = Date.now();
+  state.lastSyncedAt = nowISO();
+  return db;
 }
 
 export async function withDbWrite<T>(
   mutator: (db: StoreDatabase) => T | Promise<T>,
 ): Promise<T> {
-  const driver = resolveStorageDriver();
-  const state = getStoreState(driver);
+  if (!isSupabaseConfigured()) {
+    throw new Error("Supabase is not configured. Fail-closed mode requires NEXT_PUBLIC_SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY.");
+  }
+  const state = getStoreState("json");
 
   const run = async (): Promise<T> => {
-    if (driver === "google") {
-      const resources = await ensureGoogleInitialized();
-      if (!state.db || Date.now() - state.loadedAtMs > getPreMutationFreshnessMs()) {
-        if (state.inflightLoad) {
-          await state.inflightLoad;
-        } else {
-          const fresh = await loadDatabaseFromSheets(resources.spreadsheetId);
-          normalizeLoadedDb(fresh.db);
-          state.db = fresh.db;
-          state.lastRowCounts = fresh.rowCounts;
-          state.lastSerializedTabs = null;
-          state.loadedAtMs = Date.now();
-          state.lastSyncedAt = nowISO();
-        }
+    const maxAttempts = 4;
+    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+      const useWarmCache =
+        attempt === 1 &&
+        state.db &&
+        Date.now() - state.loadedAtMs < getPreMutationFreshnessMs();
+      const current = useWarmCache ? state.db! : await loadSupabaseDb();
+      if (!useWarmCache) {
+        normalizeLoadedDb(current);
       }
-
-      const before = state.db!;
-      const snapshot = structuredClone(before);
-      const result = await mutator(snapshot);
-      const isAborted =
-        result !== null &&
-        typeof result === "object" &&
-        "error" in result &&
-        Boolean((result as { error?: unknown }).error);
-
-      if (!isAborted) {
-        const { updatedRowCounts, serializedAfterTabs } = await writeDatabaseChangesToSheets(
-          resources.spreadsheetId,
-          before,
-          snapshot,
-          state.lastRowCounts,
-          state.lastSerializedTabs,
-        );
-        state.db = snapshot;
-        state.lastRowCounts = updatedRowCounts;
-        state.lastSerializedTabs = serializedAfterTabs;
-        state.loadedAtMs = Date.now();
-        state.lastSyncedAt = nowISO();
-      }
-      return result;
-    }
-
-    if (isLocalSupabaseHybrid()) {
-      const pending = await isPendingSupabaseCached(state);
-      let current: StoreDatabase;
-      if (pending) {
-        current = state.db ?? (await loadOrSeedJsonDb());
-      } else if (state.db && Date.now() - state.loadedAtMs < getPreMutationFreshnessMs()) {
-        current = state.db;
-      } else {
-        try {
-          current = await withTimeout(loadSupabaseDb(loadOrSeedJsonDb), 3500, "Supabase read");
-          normalizeLoadedDb(current);
-        } catch {
-          current = state.db ?? (await loadOrSeedJsonDb());
-        }
-      }
-
       const snapshot = structuredClone(current);
       const result = await mutator(snapshot);
       const isAborted =
@@ -716,79 +524,26 @@ export async function withDbWrite<T>(
         typeof result === "object" &&
         "error" in result &&
         Boolean((result as { error?: unknown }).error);
-      if (!isAborted) {
-        const wasAlreadyPending = state.pendingSupabaseSync === true;
-        await writeDbAtomic(snapshot);
+      if (isAborted) {
+        return result;
+      }
+      try {
+        await saveSupabaseDb(snapshot);
         state.db = snapshot;
         state.loadedAtMs = Date.now();
-        state.pendingSupabaseSync = true;
-        state.pendingFlagChecked = true;
+        state.lastSyncedAt = nowISO();
         state.supabaseWriteVersion = (state.supabaseWriteVersion ?? 0) + 1;
-        if (!wasAlreadyPending) {
-          void setPendingSupabaseFlag(true).catch(() => undefined);
+        return result;
+      } catch (err) {
+        if (err instanceof SupabaseConcurrencyError && attempt < maxAttempts) {
+          state.db = null;
+          await new Promise((r) => setTimeout(r, 25 * attempt));
+          continue;
         }
-        // Push immediately to Supabase in background so local UI saves in <2ms
-        void flushPendingSupabaseSync(state);
-      }
-      return result;
-    }
-
-    if (!process.env.TEENA_DATA_DIR?.trim() && isSupabaseConfigured()) {
-      const maxAttempts = 4;
-      for (let attempt = 1; attempt <= maxAttempts; attempt++) {
-        const useWarmCache =
-          attempt === 1 &&
-          state.db &&
-          Date.now() - state.loadedAtMs < getPreMutationFreshnessMs();
-        const current = useWarmCache
-          ? state.db!
-          : await loadSupabaseDb(loadOrSeedJsonDb);
-        if (!useWarmCache) {
-          normalizeLoadedDb(current);
-        }
-        const snapshot = structuredClone(current);
-        const result = await mutator(snapshot);
-        const isAborted =
-          result !== null &&
-          typeof result === "object" &&
-          "error" in result &&
-          Boolean((result as { error?: unknown }).error);
-        if (isAborted) {
-          return result;
-        }
-        try {
-          await saveSupabaseDb(snapshot);
-          state.db = snapshot;
-          state.loadedAtMs = Date.now();
-          state.lastSyncedAt = nowISO();
-          state.supabaseWriteVersion = (state.supabaseWriteVersion ?? 0) + 1;
-          return result;
-        } catch (err) {
-          if (err instanceof SupabaseConcurrencyError && attempt < maxAttempts) {
-            state.db = null;
-            await new Promise((r) => setTimeout(r, 25 * attempt));
-            continue;
-          }
-          throw err;
-        }
+        throw err;
       }
     }
-
-    const current = await loadOrSeedJsonDb();
-    const snapshot = structuredClone(current);
-    const result = await mutator(snapshot);
-    const isAborted =
-      result !== null &&
-      typeof result === "object" &&
-      "error" in result &&
-      Boolean((result as { error?: unknown }).error);
-    if (!isAborted) {
-      await writeDbAtomic(snapshot);
-      state.db = snapshot;
-      state.loadedAtMs = Date.now();
-      state.lastSyncedAt = nowISO();
-    }
-    return result;
+    throw new Error("Supabase write failed after CAS retries.");
   };
 
   const next = state.writeQueue.then(run, run);
@@ -828,44 +583,22 @@ export interface StorageStatusInfo {
   lastSyncedAt: string | null;
 }
 
-export async function getStorageStatus(options: {
-  ensureResources?: boolean;
-} = {}): Promise<StorageStatusInfo> {
-  const driver = resolveStorageDriver();
+export async function getStorageStatus(): Promise<StorageStatusInfo> {
   const authMode = getGoogleAuthMode();
-  const state = getStoreState(driver);
+  const state = getStoreState("json");
   const cacheTtlMs = getSheetsCacheTtlMs();
-
-  if (driver === "google" && options.ensureResources) {
-    await ensureGoogleInitialized();
-  }
-
   const cacheAgeMs =
     state.loadedAtMs > 0 ? Math.max(0, Date.now() - state.loadedAtMs) : null;
 
   return {
-    driver,
+    driver: "json",
     authMode,
-    configured: hasGoogleCredentials(),
-    folderId:
-      state.driveResources?.folderId ||
-      process.env.GOOGLE_DRIVE_FOLDER_ID?.trim() ||
-      null,
-    folderName:
-      state.driveResources?.folderName ||
-      process.env.GOOGLE_DRIVE_FOLDER_NAME?.trim() ||
-      (driver === "google" ? "teena collection" : null),
-    imagesFolderId:
-      state.driveResources?.imagesFolderId ||
-      process.env.GOOGLE_IMAGES_FOLDER_ID?.trim() ||
-      null,
-    spreadsheetId:
-      state.driveResources?.spreadsheetId ||
-      process.env.GOOGLE_SPREADSHEET_ID?.trim() ||
-      null,
-    spreadsheetName:
-      state.driveResources?.spreadsheetName ||
-      (driver === "google" ? "Teena Collection Database" : null),
+    configured: isSupabaseConfigured(),
+    folderId: null,
+    folderName: null,
+    imagesFolderId: null,
+    spreadsheetId: null,
+    spreadsheetName: "Supabase (teena_kv)",
     cacheTtlMs,
     cacheAgeMs,
     lastSyncedAt: state.lastSyncedAt,
@@ -873,32 +606,18 @@ export async function getStorageStatus(options: {
 }
 
 export async function forceRefreshStorageCache(): Promise<StorageStatusInfo> {
-  const driver = resolveStorageDriver();
-  const state = getStoreState(driver);
-  await state.writeQueue.catch(() => undefined);
-
-  if (driver === "google") {
-    await loadGoogleDb({ forceRefresh: true });
-    return getStorageStatus({ ensureResources: true });
+  if (!isSupabaseConfigured()) {
+    throw new Error("Supabase is not configured.");
   }
-
+  const state = getStoreState("json");
+  await state.writeQueue.catch(() => undefined);
   state.db = null;
   state.loadedAtMs = 0;
-  if (!process.env.TEENA_DATA_DIR?.trim() && isSupabaseConfigured()) {
-    if (isLocalSupabaseHybrid() && (await isPendingSupabaseCached(state))) {
-      await flushPendingSupabaseSync(state);
-    }
-    const fresh = await loadSupabaseDb(loadOrSeedJsonDb);
-    normalizeLoadedDb(fresh);
-    state.db = fresh;
-    state.loadedAtMs = Date.now();
-    state.lastSyncedAt = nowISO();
-    if (isLocalSupabaseHybrid() && !state.pendingSupabaseSync) {
-      await writeDbAtomic(fresh);
-    }
-    return getStorageStatus();
-  }
-  await loadOrSeedJsonDb();
+  const fresh = await loadSupabaseDb();
+  normalizeLoadedDb(fresh);
+  state.db = fresh;
+  state.loadedAtMs = Date.now();
+  state.lastSyncedAt = nowISO();
   return getStorageStatus();
 }
 

@@ -21,6 +21,12 @@ export async function PATCH(
     }
 
     const result = await withDbWrite((db) => {
+    if (db.products.some((p) => p.categoryId === id)) {
+      return {
+        error: "Cannot delete category while products are assigned to it. Reassign products first.",
+        status: 409 as const,
+      };
+    }
       const cat = db.categories.find((c) => c.id === id);
       if (!cat) return null;
       if (body.name !== undefined) cat.name = String(body.name).trim() || cat.name;

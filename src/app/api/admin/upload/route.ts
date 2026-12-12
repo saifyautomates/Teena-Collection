@@ -2,8 +2,6 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { withDbWrite, requireAdminPermission, jsonOk, jsonError, generateId } from "@/lib/db";
 import { nowISO, slugify } from "@/lib/date-utils";
-import { resolveStorageDriver } from "@/lib/google-auth";
-import { deleteDriveFile, ensureDriveResources, uploadDriveFile } from "@/lib/google-drive";
 import {
   deleteFileFromSupabaseStorage,
   isSupabaseConfigured,
@@ -208,40 +206,6 @@ export async function POST(req: Request) {
     const diskFilename = `${Date.now()}-${safeSlug}.${ext}`;
     const isVideo = ext === "mp4" || ext === "webm";
     const canonicalMime = EXT_TO_CANONICAL_MIME[ext] || "application/octet-stream";
-
-    const driver = resolveStorageDriver();
-
-    if (driver === "google") {
-      const resources = await ensureDriveResources();
-      const driveFile = await uploadDriveFile({
-        buffer,
-        filename: diskFilename,
-        mimeType: canonicalMime,
-        folderId: resources.imagesFolderId,
-      });
-
-      const url = `/api/media/drive/${driveFile.id}`;
-      try {
-        const mediaAsset = await withDbWrite((db) => {
-          const asset: MediaAsset = {
-            id: generateId("med"),
-            name: customName || baseName || safeSlug,
-            url,
-            driveFileId: driveFile.id,
-            type: isVideo ? "video" : "image",
-            tags: tags.length > 0 ? tags : ["uploaded"],
-            createdAt: nowISO(),
-          };
-          db.mediaAssets.unshift(asset);
-          return asset;
-        });
-
-        return jsonOk({ url, driveFileId: driveFile.id, mediaAsset }, 201);
-      } catch (dbErr) {
-        await deleteDriveFile(driveFile.id).catch(() => false);
-        throw dbErr;
-      }
-    }
 
     if (isSupabaseConfigured()) {
       const uploaded = await uploadFileToSupabaseStorage({

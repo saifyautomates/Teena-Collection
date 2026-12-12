@@ -155,9 +155,6 @@ async function syncNormalizedTables(
         console.warn(`[supabase-sync] ${table} upsert error:`, error.message);
         return false;
       }
-      if (keepIds) {
-        await pruneMissingIds(table, keepIds);
-      }
       lastSyncedSliceJson.set(key, serialized);
       return true;
     };
@@ -725,9 +722,7 @@ async function syncNormalizedTables(
   }
 }
 
-export async function loadSupabaseDb(
-  seedFallback: () => Promise<StoreDatabase>,
-): Promise<StoreDatabase> {
+export async function loadSupabaseDb(): Promise<StoreDatabase> {
   const client = getSupabaseClient();
   const { data, error } = await client
     .from("teena_kv")
@@ -738,69 +733,43 @@ export async function loadSupabaseDb(
   if (error) {
     throw new Error(`Supabase read failed: ${error.message}`);
   }
-  if (data?.value && typeof data.value === "object") {
-    lastLoadedUpdatedAt =
-      typeof data.updated_at === "string" ? data.updated_at : null;
-    return data.value as StoreDatabase;
+  if (!data?.value || typeof data.value !== "object") {
+    throw new Error("Supabase teena_kv store_db row is missing. Run operator migration before starting.");
   }
-
-  const seeded = await seedFallback();
-  lastLoadedUpdatedAt = null;
-  await saveSupabaseDb(seeded, { forceOverwrite: true });
-  return seeded;
+  if (typeof data.updated_at !== "string" || !data.updated_at) {
+    throw new Error("Supabase teena_kv store_db row is missing updated_at CAS version.");
+  }
+  lastLoadedUpdatedAt = data.updated_at;
+  return data.value as StoreDatabase;
 }
 
-export async function saveSupabaseDb(
-  db: StoreDatabase,
-  options?: { forceOverwrite?: boolean },
-): Promise<void> {
+export async function saveSupabaseDb(db: StoreDatabase): Promise<void> {
   const client = getSupabaseClient();
   const nextUpdatedAt = new Date().toISOString();
 
-  if (!options?.forceOverwrite && lastLoadedUpdatedAt) {
-    const { data, error } = await client
-      .from("teena_kv")
-      .update({
-        value: db,
-        updated_at: nextUpdatedAt,
-      })
-      .eq("key", "store_db")
-      .eq("updated_at", lastLoadedUpdatedAt)
-      .select("updated_at")
-      .maybeSingle();
-
-    if (error) {
-      throw new Error(`Supabase write failed: ${error.message}`);
-    }
-    if (!data) {
-      throw new SupabaseConcurrencyError();
-    }
-    lastLoadedUpdatedAt =
-      typeof data.updated_at === "string" ? data.updated_at : nextUpdatedAt;
-    const mirrorPromise = scheduleNormalizedSync(client, db);
-    if (process.env.VERCEL) {
-      await Promise.race([mirrorPromise, new Promise<void>((r) => setTimeout(r, 1500))]);
-    }
-    return;
+  if (!lastLoadedUpdatedAt) {
+    throw new SupabaseConcurrencyError("Missing CAS version token; read Supabase DB before writing.");
   }
 
   const { data, error } = await client
     .from("teena_kv")
-    .upsert(
-      {
-        key: "store_db",
-        value: db,
-        updated_at: nextUpdatedAt,
-      },
-      { onConflict: "key" },
-    )
+    .update({
+      value: db,
+      updated_at: nextUpdatedAt,
+    })
+    .eq("key", "store_db")
+    .eq("updated_at", lastLoadedUpdatedAt)
     .select("updated_at")
     .maybeSingle();
+
   if (error) {
     throw new Error(`Supabase write failed: ${error.message}`);
   }
+  if (!data) {
+    throw new SupabaseConcurrencyError();
+  }
   lastLoadedUpdatedAt =
-    typeof data?.updated_at === "string" ? data.updated_at : nextUpdatedAt;
+    typeof data.updated_at === "string" ? data.updated_at : nextUpdatedAt;
   const mirrorPromise = scheduleNormalizedSync(client, db);
   if (process.env.VERCEL) {
     await Promise.race([mirrorPromise, new Promise<void>((r) => setTimeout(r, 1500))]);

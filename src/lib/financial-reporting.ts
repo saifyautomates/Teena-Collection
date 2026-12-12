@@ -412,6 +412,10 @@ export function calculatePosTenderTotals(
                 : result.Cash;
         bucket.count += 1;
         bucket.amount = round2(bucket.amount + initialCollected);
+        if (summary.balanceDue > 0) {
+          result.Due.count += 1;
+          result.Due.amount = round2(result.Due.amount + summary.balanceDue);
+        }
       }
     }
 

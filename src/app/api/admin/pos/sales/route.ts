@@ -152,17 +152,27 @@ export async function POST(req: Request) {
           };
         }
 
-        let unitPrice = variant?.priceOverride ?? prod.price;
+        const catalogPrice = variant?.priceOverride ?? prod.price;
+        let unitPrice = catalogPrice;
         if (
           raw?.unitPrice !== undefined &&
           raw?.unitPrice !== null &&
           String(raw.unitPrice).trim() !== ""
         ) {
           const parsedUnitPrice = Number(raw.unitPrice);
-          if (!Number.isFinite(parsedUnitPrice) || parsedUnitPrice < 0) {
+          if (!Number.isFinite(parsedUnitPrice) || parsedUnitPrice < 0 || parsedUnitPrice > 10_000_000) {
             return {
               error: `Invalid unitPrice for "${prod.name}".`,
               status: 400 as const,
+            };
+          }
+          if (
+            auth.admin.role === "cashier" &&
+            round2(parsedUnitPrice) < round2(catalogPrice)
+          ) {
+            return {
+              error: `Cashier cannot reduce catalog price below ₹${catalogPrice} for "${prod.name}".`,
+              status: 403 as const,
             };
           }
           if (parsedUnitPrice >= 0) {

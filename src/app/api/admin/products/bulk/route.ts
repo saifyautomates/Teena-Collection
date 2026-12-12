@@ -25,6 +25,13 @@ export async function POST(req: Request) {
   try {
     const body = await req.json();
     const action = String(body?.action || "");
+    if (
+      action === "delete_all" &&
+      auth.admin.role !== "admin" &&
+      auth.admin.role !== "super_admin"
+    ) {
+      return jsonError("Only Admin or Super Admin can wipe the entire product catalog.", 403);
+    }
     const ids: string[] = Array.isArray(body?.ids) ? body.ids.map(String) : [];
     const value =
       body?.value === undefined

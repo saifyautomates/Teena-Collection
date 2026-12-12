@@ -40,6 +40,7 @@ export async function GET(req: Request) {
         scope: "core",
         products: safeDb.products.map((p) => ({
           ...p,
+          costPrice: auth.admin.role === "cashier" ? 0 : p.costPrice,
           image: stripInlineDataImage(p.image),
           gallery: [],
           sectionIds: [],
@@ -62,11 +63,12 @@ export async function GET(req: Request) {
           ...s,
           items: s.items.map((it) => {
             const cleanImage = stripInlineDataImage(it.image);
-            return cleanImage ? { ...it, image: cleanImage } : { ...it, image: undefined };
+            const nextIt = auth.admin.role === "cashier" ? { ...it, unitCost: 0 } : it;
+            return cleanImage ? { ...nextIt, image: cleanImage } : { ...nextIt, image: undefined };
           }),
         })),
         posReturns: safeDb.posReturns,
-        returnVouchers: safeDb.returnVouchers,
+        returnVouchers: auth.admin.role === "cashier" ? [] : safeDb.returnVouchers,
         onlineReturns: canOrders ? safeDb.onlineReturns : [],
         customers: safeDb.customers.map((c) => ({
           ...c,

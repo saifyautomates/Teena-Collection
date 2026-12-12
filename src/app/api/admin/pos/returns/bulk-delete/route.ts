@@ -18,6 +18,9 @@ import {
 export async function POST(req: Request) {
   const auth = await requireAdminPermission(req, "returns:write");
   if (!auth.ok) return auth.response;
+  if (auth.admin.role !== "admin" && auth.admin.role !== "super_admin") {
+    return jsonError("Only Admin or Super Admin can bulk-delete POS returns.", 403);
+  }
 
   try {
     const body = await req.json();

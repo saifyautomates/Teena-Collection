@@ -11,7 +11,7 @@ export async function GET(req: Request) {
   if (!auth.ok) return auth.response;
 
   try {
-    const status = await getStorageStatus({ ensureResources: true });
+    const status = await getStorageStatus();
     return jsonOk(status);
   } catch (err) {
     return jsonError((err as Error).message || "Failed to read storage status.", 500);

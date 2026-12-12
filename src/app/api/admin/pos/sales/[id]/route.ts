@@ -18,6 +18,9 @@ export async function DELETE(
 ) {
   const auth = await requireAdminPermission(req, "pos:write");
   if (!auth.ok) return auth.response;
+  if (auth.admin.role !== "admin" && auth.admin.role !== "super_admin") {
+    return jsonError("Only Admin or Super Admin can delete historical POS sales.", 403);
+  }
 
   const { id } = await params;
 

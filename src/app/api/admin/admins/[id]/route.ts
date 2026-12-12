@@ -137,10 +137,15 @@ export async function PATCH(
       }
       target.email = nextEmail;
       target.phone = nextPhone;
+      const credentialsOrRoleChanged =
+        (typeof body?.password === "string" && body.password.length > 0) ||
+        nextStatus !== "active" ||
+        target.role !== nextRole ||
+        (target.email || "").toLowerCase() !== (nextEmail || "").toLowerCase();
       target.role = nextRole;
       target.status = nextStatus;
 
-      if (nextStatus !== "active") {
+      if (credentialsOrRoleChanged) {
         db.sessions = db.sessions.filter(
           (s) => !(s.role === "admin" && s.userId === id),
         );
