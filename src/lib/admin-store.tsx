@@ -1808,6 +1808,19 @@ export function AdminDataProvider({ children }: { children: React.ReactNode }) {
     };
   }, [fetchBootstrap, toast]);
 
+  useEffect(() => {
+    if (typeof window === "undefined") return undefined;
+    const liveRefreshId = window.setInterval(() => {
+      if (!mountedRef.current) return;
+      if (authStateRef.current !== "authenticated") return;
+      if (typeof document !== "undefined" && document.visibilityState !== "visible") return;
+      if (typeof navigator !== "undefined" && navigator.onLine === false) return;
+      if (coreInFlightRef.current || fullInFlightRef.current) return;
+      void fetchBootstrap(true, fullLoadedRef.current ? "full" : "core");
+    }, 1000);
+    return () => window.clearInterval(liveRefreshId);
+  }, [fetchBootstrap]);
+
   const refresh = useCallback(
     async (silent = false) => {
       await fetchBootstrap(silent, fullLoadedRef.current ? "full" : "core");

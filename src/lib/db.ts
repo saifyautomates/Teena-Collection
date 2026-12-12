@@ -607,8 +607,12 @@ export async function readDb(options?: { maxAgeMs?: number }): Promise<StoreData
       return state.db;
     }
     try {
+      const startWriteVersion = state.supabaseWriteVersion ?? 0;
       const db = await withTimeout(loadSupabaseDb(loadOrSeedJsonDb), 3500, "Supabase read");
       normalizeLoadedDb(db);
+      if ((state.supabaseWriteVersion ?? 0) !== startWriteVersion && state.db) {
+        return state.db;
+      }
       if (!state.db) {
         await writeDbAtomic(db);
       } else {
@@ -626,8 +630,12 @@ export async function readDb(options?: { maxAgeMs?: number }): Promise<StoreData
     if (state.db && Date.now() - state.loadedAtMs < cacheTtlMs) {
       return state.db;
     }
+    const startWriteVersion = state.supabaseWriteVersion ?? 0;
     const db = await loadSupabaseDb(loadOrSeedJsonDb);
     normalizeLoadedDb(db);
+    if ((state.supabaseWriteVersion ?? 0) !== startWriteVersion && state.db) {
+      return state.db;
+    }
     state.db = db;
     state.loadedAtMs = Date.now();
     state.lastSyncedAt = nowISO();
@@ -753,6 +761,7 @@ export async function withDbWrite<T>(
           state.db = snapshot;
           state.loadedAtMs = Date.now();
           state.lastSyncedAt = nowISO();
+          state.supabaseWriteVersion = (state.supabaseWriteVersion ?? 0) + 1;
           return result;
         } catch (err) {
           if (err instanceof SupabaseConcurrencyError && attempt < maxAttempts) {

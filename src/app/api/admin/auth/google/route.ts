@@ -58,11 +58,19 @@ export async function POST(req: Request) {
 
     const supabase = getAuthSupabaseClient(supabaseUrl, supabaseKey);
     const { data: userRes, error: userErr } = await supabase.auth.getUser(accessToken);
-    if (userErr || !userRes?.user?.email) {
-      return jsonError("Invalid or expired Google session. Please sign in again.", 401);
+    const supaUser = userRes?.user;
+    const isEmailConfirmed = Boolean(
+      supaUser?.email_confirmed_at || (supaUser as { confirmed_at?: string } | undefined)?.confirmed_at,
+    );
+    const isGoogleProvider =
+      supaUser?.app_metadata?.provider === "google" ||
+      (Array.isArray(supaUser?.identities) &&
+        supaUser.identities.some((ident) => ident.provider === "google"));
+    if (userErr || !supaUser?.email || !isEmailConfirmed || !isGoogleProvider) {
+      return jsonError("Verified Google sign-in is required. Please sign in with Google.", 401);
     }
 
-    const verifiedEmail = userRes.user.email.trim().toLowerCase();
+    const verifiedEmail = supaUser.email.trim().toLowerCase();
     const meta = detectDeviceMetadata(req);
 
     const result = await withDbWrite((db) => {

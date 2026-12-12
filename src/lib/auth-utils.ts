@@ -97,6 +97,7 @@ export function hasPermission(
 
 export function isStrictProductionAuth(): boolean {
   return (
+    process.env.NODE_ENV === "production" ||
     process.env.VERCEL_ENV === "production" ||
     process.env.ENFORCE_PRODUCTION_AUTH === "true" ||
     process.env.ALLOW_COOKIELESS_ADMIN_AUTH === "false"

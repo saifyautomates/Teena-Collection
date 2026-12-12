@@ -53,7 +53,11 @@ export async function POST(req: Request) {
         ).trim();
         if (!pin || pin !== expectedPin) {
           const prev = pinFailureBuckets.get(auth.admin.id);
-          const nextCount = (prev && prev.lockUntilMs > Date.now() ? prev.count : (prev?.count ?? 0)) + 1;
+          const baseCount =
+            prev && prev.lockUntilMs > 0 && prev.lockUntilMs <= Date.now()
+              ? 0
+              : (prev?.count ?? 0);
+          const nextCount = baseCount + 1;
           pinFailureBuckets.set(auth.admin.id, {
             count: nextCount,
             lockUntilMs: nextCount >= PIN_MAX_ATTEMPTS ? Date.now() + PIN_LOCKOUT_MS : 0,

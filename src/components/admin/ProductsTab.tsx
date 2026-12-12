@@ -1032,7 +1032,8 @@ export function ProductsTab({
               <th className="px-4 py-3.5">Product</th>
               <th className="px-4 py-3.5">Category</th>
               <th className="px-4 py-3.5">SKU / Barcode</th>
-              <th className="px-4 py-3.5">Pricing &amp; Profit</th>
+              <th className="px-4 py-3.5">Pricing</th>
+              <th className="px-4 py-3.5">Profit</th>
               <th className="px-4 py-3.5">Stock</th>
               <th className="px-4 py-3.5">Status</th>
               <th className="px-4 py-3.5 text-right">Actions</th>
@@ -1042,7 +1043,7 @@ export function ProductsTab({
             {filteredProducts.length === 0 ? (
               <tr>
                 <td
-                  colSpan={9}
+                  colSpan={10}
                   className="px-4 py-14 text-center text-sm text-muted-foreground"
                 >
                   No products match the active filters.
@@ -1121,30 +1122,30 @@ export function ProductsTab({
                       </p>
                     </td>
                     <td className="px-4 py-3.5 tabular-nums">
-                      <div className="flex items-center justify-between gap-4">
-                        <div>
-                          <p className="font-bold text-foreground">
-                            {formatINR(p.price)}
-                          </p>
-                          <p className="text-[10px] text-muted-foreground">
-                            Cost: {formatINR(p.costPrice || 0)}
-                          </p>
-                        </div>
-                        <div className="text-right">
-                          <p
-                            className={`text-xs font-bold ${
-                              profitInfo.profit < 0
-                                ? "text-rose-600 dark:text-rose-400"
-                                : "text-emerald-600 dark:text-emerald-400"
-                            }`}
-                          >
-                            {profitInfo.profit < 0 ? "-" : "+"}
-                            {formatINR(Math.abs(profitInfo.profit))}
-                          </p>
-                          <p className="text-[10px] font-semibold text-muted-foreground">
-                            {profitInfo.marginPct.toFixed(1)}% margin
-                          </p>
-                        </div>
+                      <div>
+                        <p className="font-bold text-foreground">
+                          {formatINR(p.price)}
+                        </p>
+                        <p className="text-[10px] text-muted-foreground">
+                          Cost: {formatINR(p.costPrice || 0)}
+                        </p>
+                      </div>
+                    </td>
+                    <td className="px-4 py-3.5 tabular-nums">
+                      <div>
+                        <p
+                          className={`text-xs font-bold ${
+                            profitInfo.profit < 0
+                              ? "text-rose-600 dark:text-rose-400"
+                              : "text-emerald-600 dark:text-emerald-400"
+                          }`}
+                        >
+                          {profitInfo.profit < 0 ? "-" : "+"}
+                          {formatINR(Math.abs(profitInfo.profit))}
+                        </p>
+                        <p className="text-[10px] font-semibold text-muted-foreground">
+                          {profitInfo.marginPct.toFixed(1)}% margin
+                        </p>
                       </div>
                     </td>
                     <td className="px-4 py-3.5">

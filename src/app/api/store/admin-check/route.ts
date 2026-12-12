@@ -32,11 +32,19 @@ export async function POST(req: Request) {
       auth: { persistSession: false, autoRefreshToken: false },
     });
     const { data: userRes, error } = await supabase.auth.getUser(accessToken);
-    if (error || !userRes?.user?.email) {
+    const supaUser = userRes?.user;
+    const isEmailConfirmed = Boolean(
+      supaUser?.email_confirmed_at || (supaUser as { confirmed_at?: string } | undefined)?.confirmed_at,
+    );
+    const isGoogleProvider =
+      supaUser?.app_metadata?.provider === "google" ||
+      (Array.isArray(supaUser?.identities) &&
+        supaUser.identities.some((ident) => ident.provider === "google"));
+    if (error || !supaUser?.email || !isEmailConfirmed || !isGoogleProvider) {
       return NextResponse.json({ ok: true, isAdmin: false });
     }
 
-    const verifiedEmail = userRes.user.email.trim().toLowerCase();
+    const verifiedEmail = supaUser.email.trim().toLowerCase();
     const db = await readDb();
     const isAdmin = db.admins.some(
       (a) =>

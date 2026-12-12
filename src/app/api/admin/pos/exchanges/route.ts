@@ -188,6 +188,7 @@ export async function POST(req: Request) {
               Number.isFinite(originalSale.moneyCollected)
             ? originalSale.moneyCollected
             : round2(Math.max(0, originalSale.total - (originalSale.creditApplied || 0)));
+      const maxRemainingCashRefund = round2(Math.max(0, origCashCollected - priorCashRefunds));
       const origPaidNet = round2(
         Math.min(originalSale.total, Math.max(0, Number(originalSale.creditApplied || 0))) +
           Math.max(0, round2(origCashCollected - priorCashRefunds)),
@@ -636,6 +637,17 @@ export async function POST(req: Request) {
         originalSale.customerGstin ||
         linkedCustomer?.customerGstin ||
         undefined;
+
+      if (
+        remainingCredit > 0 &&
+        remainderRefundMethod !== "StoreCredit" &&
+        remainingCredit > maxRemainingCashRefund
+      ) {
+        return {
+          error: `Remainder ${remainderRefundMethod} refund (₹${remainingCredit}) exceeds remaining cash/UPI/card collected on ${originalSale.invoiceNumber} (₹${maxRemainingCashRefund}). Use Store Credit instead.`,
+          status: 409 as const,
+        };
+      }
 
       let remainingVoucher: ReturnVoucher | null = null;
       if (remainingCredit > 0 && remainderRefundMethod === "StoreCredit") {

@@ -8,6 +8,9 @@ export async function POST(
 ) {
   const auth = await requireAdminPermission(req, "returns:write");
   if (!auth.ok) return auth.response;
+  if (auth.admin.role !== "admin" && auth.admin.role !== "super_admin") {
+    return jsonError("Only Admin or Super Admin can adjust or settle store credit vouchers.", 403);
+  }
 
   const { id } = await params;
 

@@ -331,6 +331,13 @@ export async function deleteDriveFile(fileId: string): Promise<boolean> {
   const trimmed = String(fileId || "").trim();
   if (!trimmed) return false;
   try {
+    const resources = await ensureDriveResources();
+    const meta = await googleFetchJson<{ id: string; parents?: string[] }>(
+      `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(trimmed)}?fields=id,parents&supportsAllDrives=true`,
+    );
+    if (!meta.parents?.includes(resources.imagesFolderId)) {
+      return false;
+    }
     await googleFetchResponse(
       `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(trimmed)}?supportsAllDrives=true`,
       { method: "DELETE" },

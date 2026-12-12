@@ -333,6 +333,9 @@ export function preserveExchangeCreditOnSaleReversal(
         };
         db.returnVouchers.unshift(createdVoucher);
         linkedReturn.voucherCode = code;
+        if (linkedReturn.refundMethod !== "StoreCredit") {
+          linkedReturn.refundMethod = "StoreCredit";
+        }
         affectedVoucher = createdVoucher;
       }
     }

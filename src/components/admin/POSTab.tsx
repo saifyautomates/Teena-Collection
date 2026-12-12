@@ -1296,7 +1296,17 @@ export function POSTab({
         return item;
       });
 
-      await apiFetch(`/api/admin/pos/held/${held.id}`, { method: "DELETE" });
+      try {
+        await apiFetch(`/api/admin/pos/held/${held.id}`, {
+          method: "DELETE",
+          silent: true,
+        });
+      } catch (err) {
+        const status = (err as { status?: number })?.status;
+        if (status !== 404) {
+          throw err;
+        }
+      }
       const resumedCustomer = held.customerId
         ? customers.find((c) => c.id === held.customerId)
         : held.customerPhone
@@ -3989,7 +3999,8 @@ export function POSTab({
               return (
                 <div
                   key={held.id}
-                  className="rounded-2xl border border-border bg-[var(--surface-subtle)] p-3.5 space-y-2.5 shadow-2xs"
+                  onClick={() => void handleResumeHeldCart(held)}
+                  className="rounded-2xl border border-border bg-[var(--surface-subtle)] p-3.5 space-y-2.5 shadow-2xs hover:border-primary/40 transition cursor-pointer"
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div>
@@ -4034,14 +4045,20 @@ export function POSTab({
                   <div className="flex items-center justify-end gap-2">
                     <button
                       type="button"
-                      onClick={() => void handleDeleteHeldCart(held.id)}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        void handleDeleteHeldCart(held.id);
+                      }}
                       className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-3 py-1.5 text-xs font-bold text-rose-600 dark:text-rose-400 hover:bg-rose-500/20 transition cursor-pointer"
                     >
                       Delete
                     </button>
                     <button
                       type="button"
-                      onClick={() => void handleResumeHeldCart(held)}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        void handleResumeHeldCart(held);
+                      }}
                       className="rounded-xl bg-primary px-3.5 py-1.5 text-xs font-bold text-primary-foreground shadow-2xs hover:bg-[var(--primary-hover)] transition cursor-pointer"
                     >
                       Resume Cart

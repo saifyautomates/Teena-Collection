@@ -341,10 +341,12 @@ export async function POST(req: Request) {
           status: 400 as const,
         };
       }
+      const isFullWaiverDiscount =
+        (discountType === "percentage" && discountValue >= 100 && preOverrideSubtotal > 0) ||
+        (discountType === "fixed" && discountValue >= preOverrideSubtotal && preOverrideSubtotal > 0);
       if (
-        hasOverride &&
-        finalPaidOverride === 0 &&
-        preOverrideSubtotal > 0 &&
+        ((hasOverride && finalPaidOverride === 0 && preOverrideSubtotal > 0) ||
+          isFullWaiverDiscount) &&
         auth.admin.role !== "super_admin" &&
         auth.admin.role !== "admin"
       ) {

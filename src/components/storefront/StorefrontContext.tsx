@@ -238,6 +238,21 @@ export function StorefrontProvider({
     };
   }, [fetchStoreBootstrapWithRetry, normalizedInitial, readCachedStorefrontSnapshot]);
 
+  useEffect(() => {
+    if (typeof window === "undefined") return undefined;
+    let refreshing = false;
+    const intervalId = window.setInterval(() => {
+      if (refreshing) return;
+      if (typeof document !== "undefined" && document.visibilityState !== "visible") return;
+      if (typeof navigator !== "undefined" && navigator.onLine === false) return;
+      refreshing = true;
+      void fetchBootstrap().finally(() => {
+        refreshing = false;
+      });
+    }, 1000);
+    return () => window.clearInterval(intervalId);
+  }, [fetchBootstrap]);
+
   // Visitor telemetry (at most once per browser tab session)
   useEffect(() => {
     if (typeof window === "undefined") return;

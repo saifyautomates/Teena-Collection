@@ -92,8 +92,13 @@ export async function DELETE(
     const marker = "/storage/v1/object/public/product-media/";
     const idx = removedAsset.url.indexOf(marker);
     if (idx !== -1) {
-      const storagePath = decodeURIComponent(removedAsset.url.slice(idx + marker.length));
-      if (storagePath) {
+      let storagePath = "";
+      try {
+        storagePath = decodeURIComponent(removedAsset.url.slice(idx + marker.length));
+      } catch {
+        storagePath = "";
+      }
+      if (storagePath && storagePath.startsWith("uploads/") && !storagePath.includes("..")) {
         await deleteFileFromSupabaseStorage(storagePath).catch(() => undefined);
       }
     }
