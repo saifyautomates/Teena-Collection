@@ -1,5 +1,6 @@
 import { withDbWrite, requireAdminAuth, jsonOk, jsonError } from "@/lib/db";
 import { hasPermission } from "@/lib/auth-utils";
+import { checkSharedRateLimit } from "@/lib/supabase-db";
 
 const RETENTION_MS = 15 * 24 * 60 * 60 * 1000;
 const PIN_MAX_ATTEMPTS = 5;
@@ -29,6 +30,13 @@ export async function POST(req: Request) {
       }
 
       const bucketKey = auth.admin.id;
+      const shared = await checkSharedRateLimit(`notif_pin:${bucketKey}`, PIN_MAX_ATTEMPTS, 900);
+      if (shared && !shared.allowed) {
+        return jsonError(
+          "Too many failed PIN attempts. Please wait 15 minutes.",
+          429,
+        );
+      }
       const now = Date.now();
       const bucket = pinFailureBuckets.get(bucketKey);
       if (bucket && bucket.lockUntilMs > now) {

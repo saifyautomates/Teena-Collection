@@ -836,3 +836,22 @@ export async function deleteFileFromSupabaseStorage(storagePath: string): Promis
     // best-effort cleanup
   }
 }
+
+export async function checkSharedRateLimit(
+  bucketKey: string,
+  limit: number,
+  windowSeconds: number,
+): Promise<{ allowed: boolean } | null> {
+  try {
+    const client = getSupabaseClient();
+    const { data, error } = await client.rpc("tc_check_rate_limit", {
+      p_key: bucketKey,
+      p_limit: limit,
+      p_window_seconds: windowSeconds,
+    });
+    if (error || typeof data !== "boolean") return null;
+    return { allowed: data };
+  } catch {
+    return null;
+  }
+}
