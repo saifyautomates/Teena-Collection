@@ -106,7 +106,9 @@ export function normalizeGstRate(gstRate: unknown, fallback = 5): number {
 
 export function round2(amount: number): number {
   if (!Number.isFinite(amount)) return 0;
-  return Math.round((amount + Number.EPSILON) * 100) / 100;
+  const scaled = (amount + Number.EPSILON) * 100;
+  if (!Number.isFinite(scaled)) return 0;
+  return Math.round(scaled) / 100;
 }
 
 export function formatINR(amount: number, decimals?: number): string {
