@@ -44,3 +44,6 @@ next-env.d.ts
 supabase/.temp/
 
 backups/
+
+data/
+public/uploads/
