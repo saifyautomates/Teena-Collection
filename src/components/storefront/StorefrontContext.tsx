@@ -249,7 +249,7 @@ export function StorefrontProvider({
       void fetchBootstrap().finally(() => {
         refreshing = false;
       });
-    }, 1000);
+    }, 10000);
     return () => window.clearInterval(intervalId);
   }, [fetchBootstrap]);
 

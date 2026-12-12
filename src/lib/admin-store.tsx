@@ -1817,7 +1817,7 @@ export function AdminDataProvider({ children }: { children: React.ReactNode }) {
       if (typeof navigator !== "undefined" && navigator.onLine === false) return;
       if (coreInFlightRef.current || fullInFlightRef.current) return;
       void fetchBootstrap(true, fullLoadedRef.current ? "full" : "core");
-    }, 1000);
+    }, 3000);
     return () => window.clearInterval(liveRefreshId);
   }, [fetchBootstrap]);
 
