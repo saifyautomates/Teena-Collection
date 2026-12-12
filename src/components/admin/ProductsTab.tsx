@@ -49,10 +49,6 @@ const PrintLabelsModal = dynamic(
   () => import("@/components/admin/PrintLabelsModal").then((m) => m.PrintLabelsModal),
   { ssr: false },
 );
-const ProductPhotosModal = dynamic(
-  () => import("@/components/admin/ProductPhotosModal").then((m) => m.ProductPhotosModal),
-  { ssr: false },
-);
 
 export interface ProductsTabProps {
   initialFilter?: string;
@@ -1490,18 +1486,6 @@ export function ProductsTab({
         loading={busyAction}
         onCancel={() => setDeleteSelectedOpen(false)}
         onConfirm={() => void handleBulkAction("delete")}
-      />
-
-      {/* Product Photos Modal */}
-      <ProductPhotosModal
-        open={Boolean(photosModalProduct)}
-        product={
-          photosModalProduct
-            ? products.find((p) => p.id === photosModalProduct.id) || photosModalProduct
-            : null
-        }
-        onUpdated={(updated) => setPhotosModalProduct(updated)}
-        onClose={() => setPhotosModalProduct(null)}
       />
 
       {/* Delete All Prompt (requires typing DELETE ALL) */}

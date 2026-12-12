@@ -41,11 +41,9 @@ import {
   verifyPassword,
   verifySignedSessionCookieValue,
 } from "./auth-utils";
-import {
-  getGoogleAuthMode,
-  type GoogleAuthMode,
-  type StorageDriver,
-} from "./google-auth";
+
+type StorageDriver = "json";
+type GoogleAuthMode = "none";
 
 export {
   type AdminPermission,
@@ -122,16 +120,8 @@ function getSheetsCacheTtlMs(): number {
   return Number.isFinite(parsed) && parsed >= 0 ? parsed : DEFAULT_SHEETS_CACHE_TTL_MS;
 }
 
-function computeDriverKey(driver: StorageDriver): string {
-  if (driver === "json") {
-    return `json:${getDbFilePath()}`;
-  }
-  const folder =
-    process.env.GOOGLE_DRIVE_FOLDER_ID?.trim() ||
-    process.env.GOOGLE_DRIVE_FOLDER_NAME?.trim() ||
-    "teena collection";
-  const sheet = process.env.GOOGLE_SPREADSHEET_ID?.trim() || "";
-  return `google:${getGoogleAuthMode()}:${folder}:${sheet}`;
+function computeDriverKey(): string {
+  return "supabase:teena_kv";
 }
 
 function getPreMutationFreshnessMs(): number {
@@ -163,7 +153,7 @@ function getStoreState(driver?: StorageDriver): GlobalStoreState {
   }
   const state = globalForStore.__teenaStoreState;
   if (driver) {
-    const nextKey = computeDriverKey(driver);
+    const nextKey = computeDriverKey();
     if (state.driverKey && state.driverKey !== nextKey) {
       state.db = null;
       state.loadedAtMs = 0;
@@ -584,7 +574,6 @@ export interface StorageStatusInfo {
 }
 
 export async function getStorageStatus(): Promise<StorageStatusInfo> {
-  const authMode = getGoogleAuthMode();
   const state = getStoreState("json");
   const cacheTtlMs = getSheetsCacheTtlMs();
   const cacheAgeMs =
@@ -592,7 +581,7 @@ export async function getStorageStatus(): Promise<StorageStatusInfo> {
 
   return {
     driver: "json",
-    authMode,
+    authMode: "none",
     configured: isSupabaseConfigured(),
     folderId: null,
     folderName: null,

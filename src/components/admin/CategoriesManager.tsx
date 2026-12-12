@@ -14,7 +14,6 @@ import type { Category, MediaAsset } from "@/lib/types";
 import { useAdminStore } from "@/lib/admin-store";
 import { useToast } from "@/components/admin/ui/Toast";
 import { ConfirmDialog } from "@/components/admin/ui/Overlays";
-import { MediaLibraryPicker } from "@/components/admin/MediaLibrary";
 import { sanitizeSlugInput, slugify } from "@/lib/date-utils";
 
 async function compressCategoryImage(file: File): Promise<File> {
@@ -581,20 +580,7 @@ export function CategoriesManager() {
         onConfirm={() => void handleConfirmDelete()}
       />
 
-      <MediaLibraryPicker
-        open={pickerTarget !== null}
-        onClose={() => setPickerTarget(null)}
-        onSelect={(asset: MediaAsset) => {
-          if (pickerTarget === "new") {
-            setDraft((prev) => ({ ...prev, image: asset.url }));
-          } else if (pickerTarget) {
-            updateItems((prev) =>
-              prev.map((c) => (c.id === pickerTarget ? { ...c, image: asset.url } : c)),
-            );
-          }
-          setPickerTarget(null);
-        }}
-      />
+      {/* MediaLibraryPicker removed */}
     </div>
   );
 }

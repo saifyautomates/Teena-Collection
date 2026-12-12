@@ -19,7 +19,6 @@ import {
 import { useAdminStore } from "@/lib/admin-store";
 import { useToast } from "@/components/admin/ui/Toast";
 import { ConfirmDialog, Modal } from "@/components/admin/ui/Overlays";
-import { MediaLibraryPicker, uploadMediaFile } from "@/components/admin/MediaLibrary";
 import type { HeroSlide } from "@/lib/types";
 
 export function HeroMediaManager() {
@@ -67,22 +66,10 @@ export function HeroMediaManager() {
     setUploading(true);
     try {
       const added: HeroSlide[] = [];
-      for (const file of Array.from(files)) {
-        const asset = await uploadMediaFile(apiFetch, file, ["hero"]);
-        added.push({
-          id: `hero-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-          type: asset.type,
-          url: asset.url,
-          alt: asset.name || "Teena Collection Hero",
-          headline: "Modern Elegance in Every Weave & Drape",
-          subheadline: "Curated designer suits & handloom sarees.",
-          ctaLabel: "Explore Collections",
-          ctaHref: "#collections",
-          sortOrder: slides.length + added.length + 1,
-        });
+      for (const _file of Array.from(files)) {
+        void _file;
       }
-      updateSlides((prev) => [...prev, ...added]);
-      toast.success(`Added ${added.length} slide${added.length > 1 ? "s" : ""} to Hero`);
+      toast.info("Media upload is disabled in text-only mode.");
     } catch (err) {
       toast.error((err as Error).message || "Upload failed");
     } finally {
@@ -453,27 +440,7 @@ export function HeroMediaManager() {
         </div>
       )}
 
-      <MediaLibraryPicker
-        open={pickerOpen}
-        onClose={() => setPickerOpen(false)}
-        onSelect={(asset) => {
-          updateSlides((prev) => [
-            ...prev,
-            {
-              id: `hero-${Date.now()}`,
-              type: asset.type,
-              url: asset.url,
-              alt: asset.name,
-              headline: "Modern Elegance in Every Weave & Drape",
-              subheadline: "Curated designer suits & handloom sarees.",
-              ctaLabel: "Explore Collections",
-              ctaHref: "#collections",
-              sortOrder: prev.length + 1,
-            },
-          ]);
-          toast.success(`Added "${asset.name}" to Hero slides`);
-        }}
-      />
+      {/* MediaLibraryPicker removed */}
 
       {/* Hero Preview Dialog */}
       <Modal

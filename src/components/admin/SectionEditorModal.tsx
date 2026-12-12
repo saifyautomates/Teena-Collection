@@ -23,7 +23,6 @@ import {
 import { Modal } from "@/components/admin/ui/Overlays";
 import { useAdminStore } from "@/lib/admin-store";
 import { useToast } from "@/components/admin/ui/Toast";
-import { MediaLibraryPicker } from "@/components/admin/MediaLibrary";
 import {
   CAMPAIGN_PRESETS,
   THEME_PRESETS,
@@ -980,11 +979,7 @@ export function SectionEditorModal({
         </div>
       </Modal>
 
-      <MediaLibraryPicker
-        open={bgPickerOpen}
-        onClose={() => setBgPickerOpen(false)}
-        onSelect={(asset) => setBgImageUrl(asset.url)}
-      />
+      {/* MediaLibraryPicker removed */}
     </>
   );
 }
